@@ -580,10 +580,46 @@ function updateAnims(dt) {
 function settle(o) { if (o.settle) o.settle(); else animTo(o, o.homeP.clone(), o.homeQ.clone(), 0.45); }
 function sendHome(o) { o.anim = null; o.root.position.copy(o.homeP); o.root.quaternion.copy(o.homeQ); }
 function recenter() { if (renderer.xr.isPresenting) placed = false; else { camera.position.copy(CAM0); controls.target.copy(TGT0); } }
+/* ---- XR comfort / performance ----
+   Galaxy XR panels are very high resolution, so XR renders at a reduced framebuffer scale,
+   with cheaper shadows, and steps quality down further if frames are being dropped. */
+const XR_SCALE = 0.72;
+const perf = { ema: 0, lvl: 0, t: 0, sh: 0 };
+function setShadowSoft(soft) {
+  const type = soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+  if (renderer.shadowMap.type === type) return;
+  renderer.shadowMap.type = type;
+  scene.traverse(o => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; });
+  shadowDirty = true;
+}
+function xrPerfTick(dt) {
+  const s = renderer.xr.getSession(); if (!s) return;
+  const rate = s.frameRate || 72, target = 1 / rate;
+  perf.ema = perf.ema ? perf.ema * 0.94 + dt * 0.06 : target;
+  perf.t += dt;
+  if (perf.t > 2.5 && perf.ema > target * 1.25 && perf.lvl < 2) {
+    perf.lvl++; perf.t = 0; perf.ema = 0; shadowDirty = true;
+    if (perf.lvl === 2 && s.updateTargetFrameRate && s.supportedFrameRates) {
+      const lower = [...s.supportedFrameRates].filter(f => f >= 60 && f < rate - 1).sort((a, b) => b - a);
+      if (lower.length) s.updateTargetFrameRate(lower[0]).catch(() => {});
+    }
+  }
+}
+const dperf = { ema: 0, t: -3, steps: 0 };
+function deskPerfTick(dt) { // screen mode: if the view keeps stuttering, step quality down by itself
+  if (document.hidden) { dperf.t = -1; dperf.ema = 0; return; }
+  dperf.t += dt; if (dperf.t < 0) return;
+  dperf.ema = dperf.ema ? dperf.ema * 0.95 + dt * 0.05 : dt;
+  if (dperf.t > 3 && dperf.ema > 1 / 40 && dperf.steps < 3) {
+    dperf.steps++; dperf.t = 0; dperf.ema = 0;
+    if (highQuality) { setQuality(false); log('화면이 끊겨서 보통 화질로 바꿨어요. 화질 버튼으로 다시 바꿀 수 있어요', true); }
+    else renderer.setPixelRatio(Math.max(0.6, renderer.getPixelRatio() * 0.8));
+  }
+}
 function setQuality(hq) {
   highQuality = hq;
-  for (const m of glassObjects) m.material = hq ? M.glassHi : M.glassLo;
-  if (!renderer.xr.isPresenting) renderer.setPixelRatio(hq ? Math.min(devicePixelRatio, 2) : 1);
+  for (const m of glassObjects) m.material = (hq && !renderer.xr.isPresenting) ? M.glassHi : M.glassLo; // transmission glass costs a full extra scene pass per eye
+  if (!renderer.xr.isPresenting) renderer.setPixelRatio(hq ? Math.min(devicePixelRatio, 1.75) : 1);
   renderer.xr.setFoveation(hq ? 0.4 : 1);
   const size = hq ? 2048 : 1024;
   if (sun && sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
@@ -641,7 +677,7 @@ function initFluid() {
   const mk = () => new THREE.WebGLRenderTarget(DS.NX, DS.NY, opt);
   FS.vel = [mk(), mk()]; FS.scal = [mk(), mk()]; FS.tA = mk(); FS.tB = mk(); FS.p = [mk(), mk()]; FS.div = mk(); FS.curl = mk();
   FS.ana = new THREE.WebGLRenderTarget(DS.NX, 1, { type: THREE.UnsignedByteType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false, stencilBuffer: false });
-  FS.buf = new Uint8Array(DS.NX * 4);
+  FS.buf = new Uint8Array(DS.NX * 4); FS.buf2 = new Uint8Array(DS.NX * 4);
   FS.scene = new THREE.Scene(); FS.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   FS.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); FS.quad.frustumCulled = false; FS.scene.add(FS.quad);
   const VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
@@ -678,7 +714,7 @@ function fsReset(h1, S1, Y1) {
     m.init.uniforms.h1.value = h1; m.init.uniforms.S1.value = S1; m.force.uniforms.refH.value = h1 > 0 ? h1 : 0; m.force.uniforms.refS.value = h1 > 0 ? S1 : 0; m.init.uniforms.Y1.value = Y1; m.init.uniforms.Tw.value = ROOM_T;
     fsPass(m.init, FS.scal[0]); fsPass(m.init, FS.scal[1]);
   });
-  FS.t = 0;
+  FS.t = 0; FS.gen = (FS.gen | 0) + 1; FS.has = false;
 }
 function fsStep(dt, src) {
   if (!FS.ok) return;
@@ -702,7 +738,17 @@ function fsStep(dt, src) {
 }
 function fsAnalyze() {
   if (!FS.ok) return null;
-  fsWrap(() => { FS.m.ana.uniforms.uScal.value = FS.scal[0].texture; fsPass(FS.m.ana, FS.ana); renderer.readRenderTargetPixels(FS.ana, 0, 0, DS.NX, 1, FS.buf); });
+  const pass = () => { FS.m.ana.uniforms.uScal.value = FS.scal[0].texture; fsPass(FS.m.ana, FS.ana); };
+  if (renderer.readRenderTargetPixelsAsync && !FS.syncRead) { // async readback: no GPU stall (a stall shows as a judder in the headset)
+    if (!FS.pending) {
+      fsWrap(pass); FS.pending = true; const gen = FS.gen | 0;
+      renderer.readRenderTargetPixelsAsync(FS.ana, 0, 0, DS.NX, 1, FS.buf2)
+        .then(() => { if (gen === (FS.gen | 0)) { FS.buf.set(FS.buf2); FS.has = true; } }, () => { FS.syncRead = true; })
+        .finally(() => { FS.pending = false; });
+    }
+    return FS.has ? FS.buf : null;
+  }
+  fsWrap(() => { pass(); renderer.readRenderTargetPixels(FS.ana, 0, 0, DS.NX, 1, FS.buf); });
   return FS.buf;
 }
 
@@ -718,10 +764,10 @@ function makeVolume() {
   const L = DS.L, D = DS.D, H = DS.HW;
   const geo = new THREE.BoxGeometry(L - 0.0004, H, D - 0.0004); geo.translate(0, H / 2, 0);
   const mat = new THREE.ShaderMaterial({
-    uniforms: { uField: { value: null }, uNoise: { value: noise3 }, uInvModel: { value: new THREE.Matrix4() }, uMin: { value: V3(-L / 2, 0, -D / 2) }, uMax: { value: V3(L / 2, H, D / 2) }, uTime: { value: 0 }, uHas: { value: 0 }, uYS: { value: 1 }, kB: { value: V3(...DYE_K).multiplyScalar(4.2) }, kY: { value: V3(...YEL_K).multiplyScalar(1.4) }, kW: { value: V3(...WAT_K) } },
+    uniforms: { uN: { value: 30 }, uField: { value: null }, uNoise: { value: noise3 }, uInvModel: { value: new THREE.Matrix4() }, uMin: { value: V3(-L / 2, 0, -D / 2) }, uMax: { value: V3(L / 2, H, D / 2) }, uTime: { value: 0 }, uHas: { value: 0 }, uYS: { value: 1 }, kB: { value: V3(...DYE_K).multiplyScalar(4.2) }, kY: { value: V3(...YEL_K).multiplyScalar(1.4) }, kW: { value: V3(...WAT_K) } },
     vertexShader: 'varying vec3 vObj; void main(){ vObj = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `precision highp sampler3D;
-uniform sampler2D uField; uniform sampler3D uNoise; uniform mat4 uInvModel; uniform vec3 uMin, uMax, kB, kY, kW; uniform float uTime, uHas, uYS; varying vec3 vObj;
+uniform sampler2D uField; uniform sampler3D uNoise; uniform mat4 uInvModel; uniform vec3 uMin, uMax, kB, kY, kW; uniform float uTime, uHas, uYS; uniform int uN; varying vec3 vObj;
 void main(){
   vec3 ro = (uInvModel * vec4(cameraPosition, 1.0)).xyz; vec3 rd = normalize(vObj - ro);
   vec3 t0 = (uMin - ro) / rd, t1 = (uMax - ro) / rd; vec3 tn3 = min(t0, t1), tf3 = max(t0, t1);
@@ -729,10 +775,11 @@ void main(){
   if (tf <= tn) discard;
   float len = tf - tn; vec3 od = kW * len * 100.0;
   if (uHas > 0.5) {
-    const int N = 30; float ds = len / float(N);
+    float ds = len / float(uN);
     float j = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
     vec3 acc = vec3(0.0); vec3 sz = uMax - uMin;
-    for (int i = 0; i < N; i++) {
+    for (int i = 0; i < 30; i++) {
+      if (i >= uN) break;
       vec3 p = ro + rd * (tn + (float(i) + j) * ds); vec3 q = (p - uMin) / sz; float zc = q.z * 2.0 - 1.0;
       vec3 n = texture(uNoise, vec3(q.x * 5.0 + uTime * 0.013, q.y * 1.3, q.z * 1.1 - uTime * 0.007)).rgb - 0.5;
       vec2 uv = vec2(q.x + 0.03 * pow(abs(zc), 3.0) + n.x * 0.005, (q.y + n.y * 0.03) * uYS);
@@ -1252,6 +1299,7 @@ deep.update = function (dt, now) {
     FS.rect.set(0.0005, 1 - 0.9 / DS.HC, 1.15 / DS.LC, 1);
     fsStep(sdt, src);
     T_.vol.material.uniforms.uHas.value = FS.ok ? 1 : 0;
+    T_.vol.material.uniforms.uN.value = renderer.xr.isPresenting ? [16, 12, 10][perf.lvl] : 30;
     if (this.phase === 'run') {
       this.runT += sdt;
       anaT += dt;
@@ -1912,6 +1960,8 @@ async function enterXR(mode) {
   room.visible = bench.visible = !arMode; scene.background = arMode ? null : BG; renderer.setClearColor(0x000000, arMode ? 0 : 1);
   renderer.xr.setReferenceSpaceType(floorRef ? 'local-floor' : 'local');
   userQuality = highQuality; if (highQuality) setQuality(false);
+  perf.ema = 0; perf.lvl = 0; perf.t = 0; setShadowSoft(false);
+  renderer.xr.setFramebufferScaleFactor(XR_SCALE);
   await renderer.xr.setSession(session);
   placed = false; markScreens();
   if (userQuality) setTimeout(() => log('VR에서는 부드럽게 움직이도록 보통 화질로 시작해요. 메뉴에서 고화질로 바꿀 수 있어요', true), 1500);
@@ -1919,7 +1969,7 @@ async function enterXR(mode) {
     arMode = false; room.visible = bench.visible = true; scene.background = BG; renderer.setClearColor(0x000000, 1);
     for (const st of inputs) { if (st.holding) release(st); st.viz.g.visible = false; st.cursor.visible = false; }
     labRoot.position.set(0, 0.9, 0); labRoot.rotation.set(0, 0, 0); placed = true;
-    camera.position.copy(CAM0); controls.target.copy(TGT0); setQuality(userQuality); markScreens();
+    camera.position.copy(CAM0); controls.target.copy(TGT0); setShadowSoft(true); setQuality(userQuality); markScreens();
   });
 }
 $('#btnVR').addEventListener('click', () => enterXR('immersive-vr'));
@@ -1940,6 +1990,7 @@ let last = performance.now(), lastRead = 0;
 function loop(t, frame) {
   const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now;
   const xr = renderer.xr.isPresenting;
+  if (xr) xrPerfTick(dt); else deskPerfTick(dt);
   if (xr && frame && !placed) placeLab(frame);
   labRoot.updateMatrixWorld(true); labInv.copy(labRoot.matrixWorld).invert();
   if (xr) renderer.xr.getCamera().getWorldPosition(camWorld); else camWorld.copy(camera.position);
@@ -1951,7 +2002,7 @@ function loop(t, frame) {
   }
   updateAnims(dt);
   { const bt = arMode ? 0 : blackoutT; if (Math.abs(blackout - bt) > 0.002) applyBlackout(Math.abs(blackout - bt) < 0.01 ? bt : blackout + (bt - blackout) * Math.min(1, dt * 1.5)); }
-  if (shadowDirty || deskObj || inputs.some(s => s.holding) || allGrabs.some(o => o.anim) || (EXP && EXP.needShadow && EXP.needShadow())) { renderer.shadowMap.needsUpdate = true; shadowDirty = false; }
+  if ((shadowDirty || deskObj || inputs.some(s => s.holding) || allGrabs.some(o => o.anim) || (EXP && EXP.needShadow && EXP.needShadow())) && (!xr || shadowDirty || ++perf.sh % [2, 5, 8][perf.lvl] === 0)) { renderer.shadowMap.needsUpdate = true; shadowDirty = false; }
   if (EXP) EXP.update(dt, now);
   updateScreens(now);
   if (drawerDirty && now - drawerLast > 300) renderDrawer();
