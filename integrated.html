@@ -515,29 +515,39 @@ function drawResultScreen(g, s) {
   const ms = EXP.missions();
   g.fillStyle = '#6a7773'; g.font = `700 22px ${FONT}`; g.fillText('미션', 890, 534);
   ms.forEach((m, i) => { const y = 572 + i * 32; checkMark(g, 902, y - 8, 11, m.done); g.fillStyle = m.done ? '#7b8682' : '#13201c'; fitFont(g, m.t, 500, 21, W - 960); g.fillText(m.t, 922, y); });
-  // conclusions
-  g.fillStyle = '#e1e7e4'; g.fillRect(32, 704, W - 64, 2);
-  const cs = conclState(EXP);
-  g.fillStyle = '#6a7773'; g.font = `700 22px ${FONT}`; g.fillText('결론 정리 (빈칸을 눌러 고르세요)', 44, 742);
-  if (cs.filled) { g.fillStyle = cs.correct ? '#1f8f5f' : '#c4412f'; g.font = `800 24px ${FONT}`; g.textAlign = 'right'; g.fillText(cs.correct ? '결론이 실험 결과와 맞아요' : '빨간 빈칸을 다시 생각해 보세요', W - 44, 742); g.textAlign = 'left'; }
-  let y = 798;
-  EXP.conclusions().forEach(sent => {
+  // conclusions — laid out at the largest size that keeps every blank on the board
+  g.fillStyle = '#e1e7e4'; g.fillRect(32, 700, W - 64, 2);
+  const cs = conclState(EXP), sents = conclOf(EXP);
+  g.fillStyle = '#6a7773'; g.font = `700 22px ${FONT}`; g.fillText('결론 정리 (빈칸을 눌러 고르세요)', 44, 736);
+  if (cs.filled) { g.fillStyle = cs.correct ? '#1f8f5f' : '#c4412f'; g.font = `800 24px ${FONT}`; g.textAlign = 'right'; g.fillText(cs.correct ? '결론이 실험 결과와 맞아요' : '빨간 빈칸을 다시 생각해 보세요', W - 44, 736); g.textAlign = 'left'; }
+  let lay = null;
+  for (const k of [1, 0.92, 0.85, 0.78, 0.72, 0.66, 0.6]) { lay = conclLayout(g, sents, k, W, 790 - Math.round(16 * (1 - k))); if (lay.bottom <= H - 12) break; }
+  s.conclFit = lay.bottom <= H - 12; s.conclK = lay.k;
+  for (const it of lay.items) {
+    if (it.w != null) { g.font = `500 ${lay.fs}px ${FONT}`; g.fillStyle = '#1f2b27'; g.fillText(it.w, it.x, it.y); continue; }
+    const p = it.p, v = EXP.cAns[p.k], border = cs.filled ? (v === p.ans ? '#1f8f5f' : '#c4412f') : null;
+    sbtn(s, g, 'c-' + p.k, it.x + 4, it.y - lay.up, it.bw, lay.bh, v || '고르기', { size: lay.bfs, border, faint: !v, bg: v ? '#e6f2ee' : '#eef1f0', click: () => cycleConcl(p) });
+  }
+}
+function conclLayout(g, sents, k, W, y0) {
+  const fs = Math.round(29 * k), bfs = Math.round(28 * k), lh = Math.round(62 * k), sg = Math.round(64 * k), bh = Math.round(52 * k), up = Math.round(38 * k), gap = Math.round(10 * k), pad = Math.round(44 * k);
+  const items = []; let y = y0, bottom = 0;
+  for (const sent of sents) {
     let x = 44;
     for (const p of sent) {
       if (typeof p === 'string') {
-        g.font = `500 29px ${FONT}`;
-        for (const word of p.split(/(?<= )/)) { const ww = g.measureText(word).width; if (x + ww > W - 40) { x = 44; y += 62; } g.fillStyle = '#1f2b27'; g.fillText(word, x, y); x += ww; }
+        g.font = `500 ${fs}px ${FONT}`;
+        for (const word of p.split(/(?<= )/)) { const ww = g.measureText(word).width; if (x + ww > W - 40 && x > 44) { x = 44; y += lh; } items.push({ w: word, x, y }); x += ww; bottom = Math.max(bottom, y + 8); }
       } else {
-        g.font = `700 28px ${FONT}`;
-        const bw = Math.max(...p.opts.map(o => g.measureText(o).width)) + 44;
-        if (x + bw > W - 40) { x = 44; y += 62; }
-        const v = EXP.cAns[p.k], border = cs.filled ? (v === p.ans ? '#1f8f5f' : '#c4412f') : null;
-        sbtn(s, g, 'c-' + p.k, x + 4, y - 38, bw, 52, v || '고르기', { size: 28, border, faint: !v, bg: v ? '#e6f2ee' : '#eef1f0', click: () => cycleConcl(p) });
-        x += bw + 10;
+        g.font = `700 ${bfs}px ${FONT}`;
+        const bw = Math.max(...p.opts.map(o => g.measureText(o).width), g.measureText('고르기').width) + pad;
+        if (x + bw > W - 40 && x > 44) { x = 44; y += lh; }
+        items.push({ p, x, y, bw }); x += bw + gap; bottom = Math.max(bottom, y - up + bh);
       }
     }
-    y += 64;
-  });
+    y += sg;
+  }
+  return { items, bottom, k, fs, bfs, bh, up };
 }
 function cellText(c) { return c && typeof c === 'object' ? c.t : String(c); }
 function drawTable(g, x, y, w, cols, rows, minRows, rh, empty) {
@@ -590,6 +600,17 @@ function drawGraph(g, x, y, w, h, gd) {
 }
 
 /* ================= conclusions, missions, history, log ================= */
+// answer choices are shown in a random order each time an experiment starts (the answer is not always first)
+const conclOrder = new Map();
+function conclShuffle(opts) { const a = opts.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function conclOf(E) {
+  return E.conclusions().map(sent => sent.map(p => {
+    if (typeof p === 'string') return p;
+    const id = `${E.key}|${state.level}|${p.k}|${p.opts.join('\u0001')}`; let o = conclOrder.get(id);
+    if (!o) { o = conclShuffle(p.opts); conclOrder.set(id, o); }
+    return { ...p, opts: o };
+  }));
+}
 function conclState(E) {
   const blanks = E.conclusions().flat().filter(p => typeof p !== 'string');
   const filled = blanks.length > 0 && blanks.every(b => E.cAns[b.k]);
@@ -3650,8 +3671,8 @@ fall.missions = function () {
   return [{ t: '달에 가기 전에 결과 예측하기', done: st[0].done }, { t: '지구와 달에서 동시 발사 비교하기', done: st[2].done && st[3].done }, { t: '달에서 망치와 깃털 떨어뜨리기', done: st[4].done }, { t: '결론 빈칸을 모두 맞게 채우기', done: st[5].done }];
 };
 const FALL_PRED = [
-  { q: '달에서 같은 높이(80 cm)에서 떨어뜨리면 걸리는 시간은?', opts: ['지구보다 길다', '지구와 같다', '지구보다 짧다'], ans: '지구보다 길다', test: s => s.env === 'moon' },
-  { q: '같은 속력으로 수평 발사하면 달에서의 수평 거리는?', opts: ['지구보다 길다', '지구와 같다', '지구보다 짧다'], ans: '지구보다 길다', test: s => s.env === 'moon' && s.bodies.some(r => r.fk === 'B') },
+  { q: '달에서 같은 높이(80 cm)에서 떨어뜨리면 걸리는 시간은?', opts: ['지구보다 짧다', '지구와 같다', '지구보다 길다'], ans: '지구보다 길다', test: s => s.env === 'moon' },
+  { q: '같은 속력으로 수평 발사하면 달에서의 수평 거리는?', opts: ['지구보다 짧다', '지구와 같다', '지구보다 길다'], ans: '지구보다 길다', test: s => s.env === 'moon' && s.bodies.some(r => r.fk === 'B') },
   { q: '달에서 망치와 깃털을 함께 놓으면?', opts: ['망치가 먼저', '동시에', '깃털이 먼저'], ans: '동시에', test: s => s.env === 'moon' && s.bodies.some(r => r.fk === 'feather') }];
 fall.drawPredict = function (g, s) {
   const W = s.cw;
@@ -5853,6 +5874,7 @@ function startExp(exp, level) {
   for (const st of inputs) if (st.holding) release(st);
   if (deskObj) deskDrop(false);
   state.exp = exp; state.level = level; menuSel = { exp, level };
+  conclOrder.clear();
   const prevE = EXP; if (prevE && prevE !== EXPS[exp] && prevE.onLeave) prevE.onLeave();
   EXP = EXPS[exp];
   for (const k in EXPS) EXPS[k].g.visible = k === exp;
@@ -5883,7 +5905,7 @@ const inputs = [0, 1].map(makeInput);
 function makeInput(i) {
   const ctrl = renderer.xr.getController(i), grip = renderer.xr.getControllerGrip(i), hand = renderer.xr.getHand(i);
   scene.add(ctrl, grip, hand);
-  const st = { i, ctrl, grip, hand, source: null, isHand: false, hasGrip: false, holding: null, grabBtn: null, offset: new THREE.Matrix4(), frame: new THREE.Matrix4(), pinch: false, mid: false, squeezingOther: null, pokeZ: new Map(), pokeCool: 0, hover: null };
+  const st = { i, ctrl, grip, hand, source: null, isHand: false, hasGrip: false, holding: null, grabBtn: null, offset: new THREE.Matrix4(), frame: new THREE.Matrix4(), pinch: false, mid: false, squeezingOther: null, pokeZ: new Map(), pokeArm: new Map(), pokeCool: 0, hover: null, nearScr: null };
   st.ray = new THREE.Line(new THREE.BufferGeometry().setFromPoints([V3(), V3(0, 0, -1)]), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5 })); st.ray.visible = false; ctrl.add(st.ray);
   st.cursor = new THREE.Mesh(new THREE.SphereGeometry(0.004, 12, 8), new THREE.MeshBasicMaterial({ color: 0x19c79f, toneMapped: false })); st.cursor.visible = false; scene.add(st.cursor);
   st.model = cmf.createControllerModel(grip); grip.add(st.model);
@@ -5929,7 +5951,7 @@ function press(st, b) {
   const near = findNear(V3().setFromMatrixPosition(f), st.isHand ? 0.04 : 0.07, st);
   if (near) return grab(st, near, f, false, b);
   const h = rayHit(st);
-  if (h && h.button) return clickScreen(h.screen, h.button);
+  if (h && h.button) { if (st.isHand && st.nearScr) return; return clickScreen(h.screen, h.button); }
   if (h && h.obj && !(h.obj.held && h.obj.held !== st)) return grab(st, h.obj, f, true, b);
   const other = inputs[1 - st.i];
   if (other.holding && other.holding.kind === 'dropper') { setSqueeze(other.holding, true); st.squeezingOther = other.holding; }
@@ -5955,6 +5977,30 @@ function btnUp(st, b) {
   if (st.holding) { if (b === st.grabBtn) release(st); else setSqueeze(st.holding, false); return; }
   if (st.squeezingOther) { setSqueeze(st.squeezingOther, false); st.squeezingOther = null; }
 }
+/* index-finger touch: the fingertip's surface (not its centre) has to reach the screen; a press re-arms only after the finger backs off,
+   the hit test forgives ~9 mm around a button, and screens of any scale are measured in metres */
+const _pk = V3(), _ws = V3();
+function screenBtnNear(s, px, py, pad) {
+  let best = null, bd = Infinity;
+  for (const b of s.buttons) { const dx = Math.max(b.x - px, 0, px - (b.x + b.w)), dy = Math.max(b.y - py, 0, py - (b.y + b.h)), d = Math.hypot(dx, dy); if (d <= pad && d < bd) { bd = d; best = b; } }
+  return best;
+}
+function pokeScreens(st, ix) {
+  const tipR = clamp(st.hand.joints['index-finger-tip']?.jointRadius || 0.008, 0.005, 0.012);
+  let best = null;
+  for (const s of screens) {
+    if (!s.live() || !isShown(s.mesh)) { st.pokeArm.delete(s); continue; }
+    s.mesh.getWorldScale(_ws);
+    const lp = s.mesh.worldToLocal(_pk.copy(ix)), zW = lp.z * _ws.z;
+    if (Math.abs(lp.x) > s.w / 2 + 0.015 / _ws.x || Math.abs(lp.y) > s.h / 2 + 0.015 / _ws.y || zW < -0.08 || zW > 0.15) { st.pokeArm.delete(s); continue; }
+    const px = (lp.x / s.w + 0.5) * s.cw, py = (0.5 - lp.y / s.h) * s.ch, b = screenBtnNear(s, px, py, 0.009 / (s.w * _ws.x) * s.cw), gap = zW - tipR;
+    if (!best || zW < best.z) best = { s, z: zW, b, lp: lp.clone() };
+    const armed = st.pokeArm.has(s) ? st.pokeArm.get(s) : gap > 0.004;
+    if (armed && gap <= 0.004) { st.pokeArm.set(s, false); if (b && !st.pokeCool) { clickScreen(s, b.id); st.pokeCool = 0.3; haptic(st, 0.35, 18); } }
+    else st.pokeArm.set(s, armed || gap > 0.016);
+  }
+  return best && best.z < 0.12 ? best : null;
+}
 function updateHandViz(st) {
   const v = st.viz; v.g.visible = st.isHand && !arMode; if (!v.g.visible) return;
   JOINTS.forEach((n, k) => { const j = st.hand.joints[n], m = v.js[k]; if (!j || !j.visible) { m.visible = false; return; } m.visible = true; j.getWorldPosition(m.position); m.scale.setScalar((j.jointRadius || 0.008) * 0.95); });
@@ -5974,6 +6020,7 @@ function updateInput(st, dt) {
   if (st.isHand) {
     updateHandViz(st);
     const t = jw(st, 'thumb-tip', _a), ix = jw(st, 'index-finger-tip', _b), md = jw(st, 'middle-finger-tip', _c);
+    st.nearScr = ix && !st.holding ? pokeScreens(st, ix) : null;
     if (t && ix) {
       const d = t.distanceTo(ix);
       if (!st.pinch && d < 0.018) { st.pinch = true; st.pinchMin = d; press(st, 'pinch'); }
@@ -5993,16 +6040,16 @@ function updateInput(st, dt) {
         if (!st.bulbPoke && bd < 0.016) { st.bulbPoke = true; setSqueeze(od, true); haptic(st, 0.3, 15); }
         else if (st.bulbPoke && bd > 0.026) { st.bulbPoke = false; setSqueeze(od, false); }
       } else st.bulbPoke = false;
-      for (const s of screens) {
-        if (!s.live()) continue;
-        const lp = s.mesh.worldToLocal(ix.clone()), prev = st.pokeZ.get(s) ?? 1;
-        if (Math.abs(lp.x) < s.w / 2 && Math.abs(lp.y) < s.h / 2) {
-          if (prev > 0.004 && lp.z <= 0.004 && lp.z > -0.03 && !st.pokeCool) { const b = screenBtnAt(s, (lp.x / s.w + 0.5) * s.cw, (0.5 - lp.y / s.h) * s.ch); if (b) { clickScreen(s, b.id); st.pokeCool = 0.5; haptic(st, 0.3, 15); } }
-          st.pokeZ.set(s, lp.z);
-        } else st.pokeZ.set(s, 1);
-      }
     }
   }
+  if (st.isHand && st.nearScr) { // finger close to a screen: show exactly where the fingertip will touch, no pointer ray
+    const n = st.nearScr; st.ray.visible = false;
+    st.cursor.position.copy(n.lp.setZ(0.002)).applyMatrix4(n.s.mesh.matrixWorld); st.cursor.visible = true;
+    const k = clamp(n.z / 0.12, 0, 1); st.cursor.scale.setScalar(1.6 - 0.9 * k); st.cursor.material.color.setHex(n.b ? 0x0e7a66 : 0x9aa6a2);
+    if (n.b) st.hover = { s: n.s, id: n.b.id };
+    return;
+  }
+  st.cursor.scale.setScalar(1); st.cursor.material.color.setHex(0x19c79f);
   let hit = null; if (!st.holding) hit = rayHit(st);
   const showRay = !st.holding && (!st.isHand || (hit && hit.screen));
   st.ray.visible = showRay; st.ray.scale.z = hit ? hit.dist : 0.45;
@@ -6176,7 +6223,7 @@ function renderDrawer() {
   if (drawer.contains(document.activeElement) && document.activeElement.tagName === 'SELECT') return;
   const td = EXP.tableData(), gd = EXP.graphData(), cs = conclState(EXP), ms = EXP.missions();
   const table = td.rows.length ? `<div class="scroll"><table><thead><tr>${td.cols.map(c => `<th>${esc(c.t)}</th>`).join('')}</tr></thead><tbody>${td.rows.map(r => `<tr>${r.map(c => `<td>${c && typeof c === 'object' && c.sw ? `<span class="sw" style="background:${esc(c.sw)}"></span>` : ''}${esc(cellText(c))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : `<p class="empty">${esc(td.empty)}</p>`;
-  const concl = EXP.conclusions().map(sent => `<p class="cl">${sent.map(p => typeof p === 'string' ? esc(p) : `<select data-c="${p.k}" aria-label="빈칸" class="${cs.filled ? (EXP.cAns[p.k] === p.ans ? 'ok' : 'bad') : ''}"><option value="">고르기</option>${p.opts.map(o => `<option${EXP.cAns[p.k] === o ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`).join('')}</p>`).join('');
+  const concl = conclOf(EXP).map(sent => `<p class="cl">${sent.map(p => typeof p === 'string' ? esc(p) : `<select data-c="${p.k}" aria-label="빈칸" class="${cs.filled ? (EXP.cAns[p.k] === p.ans ? 'ok' : 'bad') : ''}"><option value="">고르기</option>${p.opts.map(o => `<option${EXP.cAns[p.k] === o ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`).join('')}</p>`).join('');
   const cmsg = cs.filled ? `<p class="cmsg ${cs.correct ? 'ok' : 'bad'}">${cs.correct ? '결론이 실험 결과와 맞아요.' : '빨간 빈칸을 실험 결과와 비교해 다시 생각해 보세요.'}</p>` : '';
   let pred = '';
   if (EXP === em && em.predict) pred = `<p class="sec">바늘 방향 예측</p>` + EM_SCEN.map((sc, i) => { const r = em.predRes[i], p = em.preds[i]; return `<div class="pred"><span>${esc(sc.t)}${r ? ` — 결과 ${esc(r)} ${r === p ? '✓' : '✗'}` : ''}</span>${['왼쪽', '오른쪽'].map(d => `<button data-pred="${i}" data-d="${d}" aria-pressed="${p === d}">${d}</button>`).join('')}</div>`; }).join('');
@@ -6334,7 +6381,7 @@ async function boot() {
   renderer.setAnimationLoop(loop);
   checkXR();
   const ld = $('#loading'); ld.style.opacity = '0'; setTimeout(() => ld.remove(), 600);
-  window.__lab = { renderer, scene, labRoot, applyBlackout, mouse, get EXP() { return EXP; }, get state() { return state; }, ab, abEvent, abWells, abChem, spec, SP_SRC, spSpectrum, spSetPower, spToggleDark, spWearGloves, spDeskNext, fall, FALL, fallFire, fallToggleRec, fallTravel, fallReset, camera, controls, acid, em, wells, droppers, startExp, undo, redo, setConcl, acidEvent, deskPick, deskDrop, get thermo() { return thermo; }, cu, cuSkip, cuWearGear, ox, oxSkip, oxWearGear, oxIgnite, oxCapOn, oxTubeDrop, oxStopDrop, oxEndDrop, oxLampDrop, oxAddPowder, oxNewTube, oxConv, oxTubeMass, cuShape, cuWireDrop, cuDepMg, cuWireMass, loop, perf, diag, get blackout() { return blackout; } };
+  window.__lab = { renderer, scene, labRoot, applyBlackout, mouse, get EXP() { return EXP; }, get state() { return state; }, ab, abEvent, abWells, abChem, spec, SP_SRC, spSpectrum, spSetPower, spToggleDark, spWearGloves, spDeskNext, fall, FALL, fallFire, fallToggleRec, fallTravel, fallReset, camera, controls, acid, em, wells, droppers, startExp, undo, redo, setConcl, acidEvent, deskPick, deskDrop, get thermo() { return thermo; }, cu, cuSkip, cuWearGear, ox, oxSkip, oxWearGear, oxIgnite, oxCapOn, oxTubeDrop, oxStopDrop, oxEndDrop, oxLampDrop, oxAddPowder, oxNewTube, oxConv, oxTubeMass, cuShape, cuWireDrop, cuDepMg, cuWireMass, loop, perf, diag, screens, inputs, pokeScreens, conclOf, get blackout() { return blackout; } };
 }
 boot();
 }
