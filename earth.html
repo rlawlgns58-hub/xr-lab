@@ -76,6 +76,14 @@ label.nm input{flex:1;font:inherit;font-size:16px;min-height:40px;padding:0 10px
 .graph{width:100%;height:auto;display:block;background:light-dark(#fff,#101816);border-radius:12px;border:1px solid var(--line)}
 .modal{position:fixed;inset:0;display:grid;place-items:center;background:rgba(18,30,27,.38);z-index:8;padding:16px}
 .modal[hidden]{display:none}
+.htgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 16px}
+.htitem{display:flex;gap:12px;align-items:center;background:var(--soft,#eef5f2);border-radius:14px;padding:10px 12px}
+.htitem canvas{width:64px;height:64px;flex:none}
+.htitem b{display:block;font-size:15px}.htitem span{display:block;font-size:13.5px;color:var(--sub,#4d5a56);line-height:1.45}
+.httabs{display:flex;gap:6px;margin-top:10px}.httabs button{min-height:36px;padding:0 14px;font-size:14px}
+.httabs button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+@media (max-width:560px){.htgrid{grid-template-columns:1fr}}
+
 .mcard{width:min(640px,100%);padding:24px 24px 20px;max-height:calc(100vh - 32px);overflow:auto}
 .mcard h2{margin:0 0 6px;font-size:30px;font-weight:900;line-height:1.15}
 .mcard>p{margin:0 0 16px;color:var(--sub)}
@@ -85,7 +93,7 @@ label.nm input{flex:1;font:inherit;font-size:16px;min-height:40px;padding:0 10px
 .stHome{min-height:36px;padding:0 12px;font-size:13px;margin-bottom:8px}
 .pick b{font-size:18px}.pick span{font-size:13.5px;font-weight:500;color:var(--sub);line-height:1.4}
 .pick[aria-checked=true]{border-color:var(--acc);background:light-dark(#e3f3ee,#173a32)}
-.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:5px;border-radius:14px;background:var(--btn);margin-bottom:10px}
+.seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:5px;border-radius:14px;background:var(--btn);margin-bottom:10px}
 .seg button{border:0;background:transparent}
 .seg button[aria-checked=true]{background:var(--acc);color:#fff}
 #lvDesc{min-height:48px;margin:0 0 14px;font-size:15px;color:var(--sub)}
@@ -104,12 +112,13 @@ label.nm input{flex:1;font:inherit;font-size:16px;min-height:40px;padding:0 10px
 <div id="stage"></div>
 <div id="loading"><div><div class="spin"></div><p>실험실을 준비하고 있어요…</p></div></div>
 <header class="card intro">
-  <div class="ihead"><div><h1 id="expTitle">심층 순환의 발생 원리</h1><p class="lv" id="expLv">초급</p></div><button id="btnFold" aria-expanded="true">접기</button></div>
+  <div class="ihead"><div><h1 id="expTitle">심층 순환의 발생 원리</h1><p class="lv" id="expLv">기본</p></div><button id="btnFold" aria-expanded="true">접기</button></div>
   <div class="row">
     <button id="btnVR" class="primary" disabled>VR로 들어가기</button>
     <button id="btnAR" disabled>패스스루(AR)</button>
     <button id="btnMenu">실험 바꾸기</button>
     <button id="btnHome">처음 화면</button>
+    <button id="btnHowto">조작법</button>
   </div>
   <p id="xrNote" class="note">XR 지원 여부를 확인하는 중…</p>
   <details><summary>조작 방법</summary><ul id="helpList"></ul></details>
@@ -122,6 +131,14 @@ label.nm input{flex:1;font:inherit;font-size:16px;min-height:40px;padding:0 10px
   <div id="dBody"></div>
   <div class="row"><button id="btnCopy">표 복사</button><button id="btnCsv">CSV 저장</button></div>
 </aside>
+<div id="howto" class="modal" hidden>
+  <div class="card mcard" role="dialog" aria-labelledby="htTitle">
+    <h2 id="htTitle">조작법</h2>
+    <div class="httabs" role="group" aria-label="조작 방식"><button data-m="mouse">마우스·터치</button><button data-m="hand">손 인식</button><button data-m="ctrl">컨트롤러</button></div>
+    <div class="htgrid" id="htBody"></div>
+    <button id="htOk" class="primary big">알겠어요, 시작!</button>
+  </div>
+</div>
 <div id="start" class="modal">
   <div class="card mcard" role="dialog" aria-labelledby="stTitle">
     <button id="stHome" class="stHome">← 과목·단원 다시 고르기</button>
@@ -134,9 +151,8 @@ label.nm input{flex:1;font:inherit;font-size:16px;min-height:40px;padding:0 10px
       </button>
     </div>
     <div class="seg" role="radiogroup" aria-label="단계">
-      <button role="radio" data-lv="0" aria-checked="true">초급</button>
-      <button role="radio" data-lv="1" aria-checked="false">중급</button>
-      <button role="radio" data-lv="2" aria-checked="false">고급</button>
+      <button role="radio" data-lv="0" aria-checked="true">기본</button>
+      <button role="radio" data-lv="1" aria-checked="false">심화</button>
     </div>
     <p id="lvDesc"></p>
     <button id="btnStart" class="primary big">실험 시작</button>
@@ -154,6 +170,12 @@ const FONT = `'Noto Sans KR', system-ui, 'Apple SD Gothic Neo', sans-serif`;
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const UP = V3(0, 1, 0);
 const LV = ['초급', '중급', '고급'];
+// 두 단계(기본·심화)만 보여 줘요: [기본, 심화]에 쓰는 원래 단계 번호
+const LV_PICK = { deep: [0, 1] };
+const LV_NAME = ['기본', '심화'];
+const lvPick = exp => LV_PICK[exp] || [0, 1];
+const lvFix = (exp, lv) => { const p = lvPick(exp); return p.includes(lv) ? lv : lv > 0 ? p[1] : p[0]; };
+const lvName = (exp, lv) => LV_NAME[Math.max(0, lvPick(exp).indexOf(lv))];
 const clamp = THREE.MathUtils.clamp;
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TODAY = (() => { const d = new Date(); return `${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}.`; })();
@@ -271,7 +293,7 @@ function buildRoom() {
     const f = new THREE.Mesh(new THREE.BoxGeometry(0.05, h, w === 0.05 ? 0.05 : w), frameMat); f.position.set(-2.58, y, z); room.add(f);
   }
   const poster = new THREE.Mesh(new THREE.PlaneGeometry(1.12, 0.711), new THREE.MeshStandardMaterial({ map: canvasTex(2048, 1300, drawPT), roughness: 0.75 }));
-  poster.position.set(0, 0.98, -0.615); room.add(poster);
+  poster.position.set(1.1, 0.98, -0.615); room.add(poster);
   const wood = new THREE.MeshStandardMaterial({ color: 0xc9a77c, roughness: 0.6 });
   const shelf = new THREE.Mesh(new RoundedBoxGeometry(1.5, 0.022, 0.2, 2, 0.004), wood); shelf.position.set(0, 0.43, -0.52); shelf.castShadow = shelf.receiveShadow = true; shelf.userData.bigRecv = true; room.add(shelf);
   const amber = new THREE.MeshPhysicalMaterial({ color: 0x6e3510, roughness: 0.12, transparent: true, opacity: 0.88, clearcoat: 1 });
@@ -317,6 +339,26 @@ function drawPT(g, w) {
     g.textAlign = 'left';
   }));
 }
+/* ---- procedure board on the front wall (replaces the small cards that stood on the bench and hid the equipment) ---- */
+const wall = { w: 0.62, cx: 0, cy: 0.8, z: -0.606 };
+function buildWallBoard() {
+  const g = new THREE.Group(); g.position.set(wall.cx, wall.cy, wall.z); labRoot.add(g); wall.g = g;
+  wall.fallTex = canvasTex(640, 560, () => {});
+  wall.face = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: wall.fallTex, toneMapped: false })); wall.face.position.z = 0.012; g.add(wall.face);
+  wall.back = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 0.012), new THREE.MeshStandardMaterial({ color: 0xb9c2c6, roughness: 0.35, metalness: 0.4 })); wall.back.position.z = 0.0055; g.add(wall.back);
+  const lip = new THREE.Mesh(new THREE.BoxGeometry(1, 0.012, 0.03), wall.back.material); wall.lip = lip; g.add(lip);
+  wallFit(640, 560);
+}
+function wallFit(cw, ch) {
+  const w = wall.w, h = w * ch / cw; if (wall.h === h) return; wall.h = h;
+  wall.face.scale.set(w, h, 1); wall.back.scale.set(w + 0.03, h + 0.03, 1); wall.lip.scale.set(w + 0.05, 1, 1); wall.lip.position.set(0, -h / 2 - 0.021, 0.014);
+  wall.g.position.y = Math.max(wall.cy, 0.49 + h / 2);
+}
+function wallSync() {
+  if (!wall.face || !EXP) return;
+  const t = EXP.cardTex || wall.fallTex, c = t.image || t.userData.g.canvas;
+  wall.face.material.map = t; wall.face.material.needsUpdate = true; wallFit(c.width, c.height);
+  }
 function buildLights() {
   hemi = new THREE.HemisphereLight(0xffffff, 0x8a9096, 0.45);
   sun = new THREE.DirectionalLight(0xfff6ea, 2.4);
@@ -377,7 +419,7 @@ function sbtn(s, g, id, x, y, w, h, label, o = {}) {
 function screenBtnAt(s, px, py) { return s.buttons.find(b => px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) || null; }
 function setHover(s, id) { if (s.hover !== id) { s.hover = id; redraw(s); } }
 function clickScreen(s, id) { const b = s.buttons.find(b => b.id === id); if (!b) return; tick(); b.click && b.click(); redraw(s); }
-function updateScreens(now) { const gap = renderer.xr.isPresenting ? 450 : 160; for (const s of screens) if (s.dirty && now - s.last > gap && s.live()) { redraw(s); if (renderer.xr.isPresenting) break; } } // VR: one big canvas upload per frame at most
+function updateScreens(now) { if (diag.noScreens) return; const gap = renderer.xr.isPresenting ? 450 : 160; for (const s of screens) if (s.dirty && now - s.last > gap && s.live()) { redraw(s); if (renderer.xr.isPresenting) break; } } // VR: one big canvas upload per frame at most
 function checkMark(g, x, y, r, done, ok = true) {
   g.beginPath(); g.arc(x, y, r, 0, 7);
   if (done) { g.fillStyle = ok ? '#0e7a66' : '#c4412f'; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = r * 0.28; g.beginPath(); if (ok) { g.moveTo(x - r * 0.45, y); g.lineTo(x - r * 0.1, y + r * 0.38); g.lineTo(x + r * 0.5, y - r * 0.35); } else { g.moveTo(x - r * 0.35, y - r * 0.35); g.lineTo(x + r * 0.35, y + r * 0.35); g.moveTo(x + r * 0.35, y - r * 0.35); g.lineTo(x - r * 0.35, y + r * 0.35); } g.stroke(); }
@@ -392,15 +434,16 @@ function drawGuideScreen(g, s) {
   g.fillStyle = '#0e7a66'; rr(g, 0, 0, W, 12, 6); g.fill();
   g.fillStyle = '#13201c'; fitFont(g, EXP.name, 900, 46, 420); g.fillText(EXP.name, 40, 84);
   const tw = g.measureText(EXP.name).width;
-  g.font = `800 24px ${FONT}`; const lw = g.measureText(LV[state.level]).width + 28;
-  g.fillStyle = '#dff1ec'; rr(g, 52 + tw, 54, lw, 40, 20); g.fill(); g.fillStyle = '#0b6655'; g.fillText(LV[state.level], 66 + tw, 82);
-  const tabs = [['guide', '안내']]; if (EXP.predict) tabs.push(['pred', '예측']); tabs.push(['menu', '메뉴']);
-  tabs.forEach(([id, label], i) => sbtn(s, g, 'tab-' + id, W - 40 - (tabs.length - i) * 136 + 6, 36, 130, 60, label, { on: s.page === id, size: 26, click: () => { s.page = id; } }));
+  g.font = `800 24px ${FONT}`; const lw = g.measureText(lvName(EXP.key, state.level)).width + 28;
+  g.fillStyle = '#dff1ec'; rr(g, 52 + tw, 54, lw, 40, 20); g.fill(); g.fillStyle = '#0b6655'; g.fillText(lvName(EXP.key, state.level), 66 + tw, 82);
+  const tabs = [['guide', '안내']]; if (EXP.predict) tabs.push(['pred', '예측']); tabs.push(['menu', '메뉴']); if (EXP.howto) tabs.push(['howto', '조작법']);
+  tabs.forEach(([id, label], i) => sbtn(s, g, 'tab-' + id, W - 40 - (tabs.length - i) * 136 + 6, 36, 130, 60, label, { on: s.page === id, size: 26, click: () => { if (id === 'howto') howtoOpen(true); else s.page = id; } }));
   g.fillStyle = '#e1e7e4'; g.fillRect(32, 118, W - 64, 2);
   if (s.page === 'menu') return drawMenu(g, s);
   if (s.page === 'pred' && EXP.predict) return EXP.drawPredict(g, s);
   const ms = EXP.missions();
   g.fillStyle = '#6a7773'; g.font = `700 24px ${FONT}`; g.fillText('미션', 44, 160);
+  const nLoose = looseGrabs().length; sbtn(s, g, 'tidy', W - 32 - 200, 126, 200, 50, nLoose ? `정리 (${nLoose})` : '정리', { size: 24, disabled: !nLoose, click: tidyUp });
   ms.forEach((m, i) => { const y = 202 + i * 54; checkMark(g, 62, y - 9, 18, m.done); g.fillStyle = m.done ? '#7b8682' : '#13201c'; fitFont(g, m.t, m.done ? 500 : 700, 29, W - 140); g.fillText(m.t, 96, y); });
   g.fillStyle = '#eef2f0'; rr(g, 32, 424, W - 64, 196, 20); g.fill();
   g.fillStyle = '#6a7773'; g.font = `700 22px ${FONT}`; g.fillText('진행 기록', 54, 460);
@@ -416,11 +459,12 @@ function drawMenu(g, s) {
   g.fillStyle = '#8a9692'; g.font = `500 22px ${FONT}`; g.fillText('지구과학 실험은 계속 추가될 예정이에요', 44, 290);
   g.fillStyle = '#6a7773'; g.font = `700 24px ${FONT}`; g.fillText('단계', 44, 368);
   const bw = (W - 64 - 32) / 3;
-  LV.forEach((l, i) => sbtn(s, g, 'm-lv' + i, 32 + i * (bw + 16), 384, bw, 80, l, { on: menuSel.level === i, size: 32, click: () => { menuSel.level = i; } }));
+  const bw2 = (W - 64 - 16) / 2; lvPick(menuSel.exp).forEach((lv, i) => sbtn(s, g, 'm-lv' + i, 32 + i * (bw2 + 16), 384, bw2, 80, LV_NAME[i], { on: lvFix(menuSel.exp, menuSel.level) === lv, size: 32, click: () => { menuSel.level = lv; } }));
   g.fillStyle = '#4d5a56'; g.font = `500 26px ${FONT}`;
-  wrapText(g, LVMAP[menuSel.exp][menuSel.level].desc, 44, 512, W - 88, 36, 3);
+  wrapText(g, LVMAP[menuSel.exp][lvFix(menuSel.exp, menuSel.level)].desc, 44, 512, W - 88, 36, 3);
   const qw = 250;
-  sbtn(s, g, 'm-start', 32, 646, W - 64 - 2 * (qw + 16), 112, '이 실험 시작하기', { primary: true, size: 34, click: () => startExp(menuSel.exp, menuSel.level) });
+  sbtn(s, g, 'diag', W - 32 - 3 * qw - 32, 646, qw, 112, diag.on ? '진단 중…' : '성능 진단', { size: 28, click: () => diagStart() });
+  sbtn(s, g, 'm-start', 32, 646, W - 64 - 3 * (qw + 16), 112, '이 실험 시작하기', { primary: true, size: 34, click: () => startExp(menuSel.exp, lvFix(menuSel.exp, menuSel.level)) });
   sbtn(s, g, 'q', W - 32 - 2 * qw - 16, 646, qw, 112, highQuality ? '고화질 켜짐' : '보통 화질', { on: highQuality, size: 28, click: () => userSetQuality(!highQuality) });
   sbtn(s, g, 'center', W - 32 - qw, 646, qw, 112, renderer.xr.isPresenting ? '자리 맞추기' : '시점 초기화', { size: 28, click: recenter });
 }
@@ -432,7 +476,7 @@ function drawResultScreen(g, s) {
   g.fillStyle = 'rgba(253,253,250,.98)'; rr(g, 0, 0, W, H, 34); g.fill();
   g.fillStyle = '#0e7a66'; rr(g, 0, 0, W, 12, 6); g.fill();
   g.fillStyle = '#13201c'; g.font = `900 46px ${FONT}`; g.fillText('탐구 결과 기록', 40, 80);
-  g.fillStyle = '#56635f'; fitFont(g, `${EXP.name} · ${LV[state.level]}  |  ${EXP.conditionText()}`, 500, 25, 780); g.fillText(`${EXP.name} · ${LV[state.level]}  |  ${EXP.conditionText()}`, 42, 122);
+  g.fillStyle = '#56635f'; fitFont(g, `${EXP.name} · ${lvName(EXP.key, state.level)}  |  ${EXP.conditionText()}`, 500, 25, 780); g.fillText(`${EXP.name} · ${lvName(EXP.key, state.level)}  |  ${EXP.conditionText()}`, 42, 122);
   sbtn(s, g, 'undo', W - 40 - 2 * 176 - 12, 32, 176, 62, '되돌리기', { size: 26, disabled: !hist.past.length, click: undo });
   sbtn(s, g, 'redo', W - 40 - 176, 32, 176, 62, '다시 실행', { size: 26, disabled: !hist.future.length, click: redo });
   g.fillStyle = '#56635f'; g.font = `500 24px ${FONT}`; g.textAlign = 'right'; g.fillText(`이름 ${studentName || '______'}   ${TODAY}`, W - 42, 124); g.textAlign = 'left';
@@ -577,7 +621,116 @@ function updateAnims(dt) {
     if (k >= 1) { o.anim = null; a.done && a.done(); }
   }
 }
-function settle(o) { if (o.settle) o.settle(); else animTo(o, o.homeP.clone(), o.homeQ.clone(), 0.45); }
+function settle(o) { if (o.settle) o.settle(); else restFree(o); }
+/* ---- free placement: a released object stays where it was put. It lands upright (or on its side if it is long and thin and
+   cannot stand) on the bench or on the surface under it, keeps the turn the user gave it, and is nudged so it does not sink into
+   another object. Only a drop off the bench sends it home; '정리' sends every loose object home. ---- */
+const _rb = new THREE.Box3(), _rb2 = new THREE.Box3(), _rm = new THREE.Matrix4(), _rm2 = new THREE.Matrix4(), _rm3 = new THREE.Matrix4(), _rm4 = new THREE.Matrix4(), _rq = new THREE.Quaternion(), _rq2 = new THREE.Quaternion(), _rv = V3(), _rv2 = V3();
+function objExtent(o, q, out = new THREE.Box3()) { // box of the object's visible meshes with its root at the origin, turned to q (lab axes)
+  o.root.updateMatrixWorld(true); _rm.copy(o.root.matrixWorld).invert(); _rm2.makeRotationFromQuaternion(q); out.makeEmpty();
+  o.root.traverse(m => {
+    if (!m.isMesh || m.isInstancedMesh || !m.visible || m.userData.noRest || (m.material && m.material.blending === THREE.AdditiveBlending)) return;
+    for (let p = m.parent; p && p !== o.root; p = p.parent) if (!p.visible) return;
+    if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+    _rb2.copy(m.geometry.boundingBox).applyMatrix4(_rm3.multiplyMatrices(_rm2, _rm4.multiplyMatrices(_rm, m.matrixWorld))); out.union(_rb2);
+  });
+  if (out.isEmpty()) out.set(V3(-0.01, 0, -0.01), V3(0.01, 0.02, 0.01));
+  return out;
+}
+function yawOf(q, axis) { const v = axis.clone().applyQuaternion(q); return Math.atan2(-v.z, v.x); }
+const LIE_Q = new THREE.Quaternion().setFromAxisAngle(V3(0, 0, 1), -Math.PI / 2);
+/* fixed equipment of the current experiment, measured once per start: low flat things (plates, mats, the stand's base) are surfaces
+   a thing can be set on; taller things are kept clear of. Overhead parts (clamps, screens' faces), cables and tiny labels are ignored. */
+const _lx = new THREE.Matrix4(), _lb = new THREE.Box3(), _ls = V3();
+function staticLayout() {
+  const E = EXP; if (E._lay && E._layLv === state.level) return E._lay;
+  const skip = new Set(E.grabs.map(o => o.root)), rects = [], surfs = [];
+  const visit = m => {
+    if (!m.visible || skip.has(m)) return;
+    if (m.isMesh && !m.isInstancedMesh && !m.userData.noRest && m.geometry.type !== 'TubeGeometry' && !(m.material && m.material.blending === THREE.AdditiveBlending)) {
+      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+      _lb.copy(m.geometry.boundingBox).applyMatrix4(_lx.multiplyMatrices(labInv, m.matrixWorld)); const s = _lb.getSize(_ls);
+      if (Math.max(s.x, s.z) >= 0.012 && Math.max(s.x, s.z) < 0.9 && _lb.min.y < 0.045 && _lb.max.y > 0.0015) {
+        const r = { x0: _lb.min.x, x1: _lb.max.x, z0: _lb.min.z, z1: _lb.max.z };
+        if (_lb.max.y < 0.03) { r.y = _lb.max.y; surfs.push(r); } else rects.push(r);
+      }
+    }
+    for (const c of m.children) visit(c);
+  };
+  E.g.updateMatrixWorld(true); visit(E.g);
+  for (const s of screens) if (s.holder && s.live() && s.holder.parent === labRoot) { s.holder.updateMatrixWorld(true); visit(s.holder); }
+  E._lay = { rects, surfs }; E._layLv = state.level; return E._lay;
+}
+function layoutY(x, z) { let y = 0; for (const s of staticLayout().surfs) if (x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1) y = Math.max(y, s.y); return y; }
+function restPose(o, opt = {}) {
+  const p = o.root.position;
+  if (p.y < -0.06 || Math.abs(p.x) > 0.85 || p.z > 0.3 || p.z < -0.5) return null; // off the bench → home
+  let base = opt.q || o.restQ || o.homeQ;
+  const e0 = objExtent(o, base, new THREE.Box3()), sz = e0.getSize(V3());
+  const lie = opt.lie != null ? opt.lie : o.lie != null ? o.lie : (sz.y > 2.4 * Math.max(sz.x, sz.z) && !o.stand);
+  if (lie) base = LIE_Q.clone().multiply(base);
+  // keep the horizontal turn the user gave it: compare a horizontal axis of the object now and at rest
+  let ax = V3(1, 0, 0); const t = ax.clone().applyQuaternion(o.root.quaternion); if (t.x * t.x + t.z * t.z < 0.1) ax = V3(0, 0, 1);
+  const yaw = opt.keepYaw === false ? 0 : yawOf(o.root.quaternion, ax) - yawOf(base, ax);
+  const q = new THREE.Quaternion().setFromAxisAngle(UP, yaw).multiply(base);
+  const e = objExtent(o, q, new THREE.Box3()), c = e.getCenter(V3());
+  let px = clamp(p.x, -0.6, 0.6), pz = clamp(p.z, -0.44, 0.27);
+  // footprints as chains of circles along each object's long side, so long things (tubes, lighters, droppers) don't overlap
+  const mine = footprint(o, q), others = [];
+  for (const g of activeGrabs()) {
+    if (g === o || g.held || g.desk || g.root.parent !== o.root.parent || !isShown(g.root)) continue;
+    const gp = g.anim ? g.anim.p : g.root.position, gq = g.anim ? g.anim.q : g.root.quaternion;
+    if (objExtent(g, gq, _rb).max.y + gp.y < 0.002) continue;
+    for (const f of footprint(g, gq)) others.push({ x: gp.x + f.x, z: gp.z + f.z, r: f.r });
+  }
+  if (EXP && EXP.blockers) for (const bk of EXP.blockers()) others.push(bk);
+  const rects = staticLayout().rects;
+  for (let it = 0; it < 16; it++) {
+    let bx = 0, bz = 0, best = 0;
+    const push = (dx, dz) => { const l = Math.hypot(dx, dz); if (l > best) { best = l; bx = dx; bz = dz; } };
+    for (const m of mine) {
+      const cx = px + m.x, cz = pz + m.z;
+      for (const bk of others) { const dx = cx - bk.x, dz = cz - bk.z, d = Math.hypot(dx, dz), need = m.r + bk.r + 0.003; if (d < need) { if (d > 1e-4) push(dx / d * (need - d), dz / d * (need - d)); else push(need, 0); } }
+      for (const r of rects) {
+        const g = m.r + 0.004;
+        if (cx > r.x0 - g && cx < r.x1 + g && cz > r.z0 - g && cz < r.z1 + g) {
+          const qx = clamp(cx, r.x0, r.x1), qz = clamp(cz, r.z0, r.z1), dx = cx - qx, dz = cz - qz, d = Math.hypot(dx, dz);
+          if (d > 1e-5) { if (d < g) push(dx / d * (g - d), dz / d * (g - d)); }
+          else { const ed = [[cx - r.x0, -1, 0], [r.x1 - cx, 1, 0], [cz - r.z0, 0, -1], [r.z1 - cz, 0, 1]].sort((u, v) => u[0] - v[0])[0]; push(ed[1] * (ed[0] + g), ed[2] * (ed[0] + g)); }
+        }
+      }
+    }
+    if (best < 1e-4) break;
+    px += bx * 1.02; pz += bz * 1.02;
+  }
+  const cx = px + c.x, cz = pz + c.z;
+  const nx = clamp(cx - c.x, -0.6, 0.6), nz = clamp(cz - c.z, -0.44, 0.27);
+  if (EXP && EXP.forbid && EXP.forbid(nx + c.x, nz + c.z, o)) return null;
+  const sy = opt.y != null ? opt.y : (EXP && EXP.surfaceY ? EXP.surfaceY(nx + c.x, nz + c.z, o) : layoutY(nx + c.x, nz + c.z));
+  return { p: V3(nx, sy - e.min.y + 0.0005, nz), q };
+}
+const _fpq = new THREE.Quaternion(), _fpb = new THREE.Box3(), _fpv = V3(), _fpa = V3();
+function footprint(o, q) { // circles (offsets from the root, lab axes) covering the object's outline on the bench when turned to q
+  const b = objExtent(o, _fpq.identity(), _fpb), s = b.getSize(V3()), c = b.getCenter(V3()).applyQuaternion(q);
+  const ax = [V3(1, 0, 0), V3(0, 1, 0), V3(0, 0, 1)].map((v, i) => { v.applyQuaternion(q); const h = Math.hypot(v.x, v.z); return { v, len: [s.x, s.y, s.z][i] * h }; }).sort((u, w) => w.len - u.len);
+  const L = Math.max(ax[0].len, 0.004), S = Math.max(Math.min(ax[1].len, L), 0.004), dir = _fpa.set(ax[0].v.x, 0, ax[0].v.z).normalize();
+  const n = clamp(Math.ceil(L / S), 1, 8), out = [];
+  for (let i = 0; i < n; i++) { const t = n === 1 ? 0 : -(L - S) / 2 + (L - S) * i / (n - 1); out.push({ x: c.x + dir.x * t, z: c.z + dir.z * t, r: S / 2 }); }
+  return out;
+}
+function restFree(o, opt = {}) {
+  const r = restPose(o, opt);
+  if (!r) { o.free = false; animTo(o, o.homeP.clone(), o.homeQ.clone(), 0.45, () => { if (o.onHome) o.onHome(); if (opt.done) opt.done(); }); return false; }
+  o.free = true; animTo(o, r.p, r.q, opt.dur || 0.28, opt.done); looseCheck(); return true;
+}
+let looseN = -1;
+function looseCheck() { const n = looseGrabs().length; if (n !== looseN) { looseN = n; renderBar(); markScreens(); } }
+function looseGrabs() { return activeGrabs().filter(o => o.free && !o.held && !o.desk && isShown(o.root)); }
+function tidyUp() {
+  const list = looseGrabs(); if (!list.length) return;
+  for (const o of list) { o.free = false; animTo(o, o.homeP.clone(), o.homeQ.clone(), 0.5, () => { if (o.onHome) o.onHome(); }); }
+  looseN = -1; tick(0.9); log('흩어진 기구를 제자리에 정리했어요'); if (EXP.onTidy) EXP.onTidy(); renderBar(); markScreens();
+}
 function sendHome(o) { o.anim = null; o.root.position.copy(o.homeP); o.root.quaternion.copy(o.homeQ); }
 function recenter() { if (renderer.xr.isPresenting) placed = false; else { camera.position.copy(CAM0); controls.target.copy(TGT0); } }
 /* ---- comfort / performance ----
@@ -601,6 +754,7 @@ function setShadowSoft(soft) {
   shadowDirty = true;
 }
 function xrPerfTick(dt) {
+  if (diag.on) return;
   const s = renderer.xr.getSession(); if (!s) return;
   const rate = s.frameRate || 72, target = 1 / rate;
   perf.ema = perf.ema ? perf.ema * 0.94 + dt * 0.06 : target;
@@ -622,6 +776,7 @@ function xrPerfEnd() { // remember for the next VR session
 let glassCheap = false;
 const dperf = { ema: 0, t: -4, steps: 0 };
 function deskPerfTick(dt) { // screen mode: drop invisible costs first, never go below the screen's 1:1 sharpness
+  if (diag.on) return;
   if (document.hidden) { dperf.t = -1; dperf.ema = 0; return; }
   dperf.t += dt; if (dperf.t < 0) return;
   dperf.ema = dperf.ema ? dperf.ema * 0.95 + dt * 0.05 : dt;
@@ -644,6 +799,187 @@ function sharpenText() { // canvas text: sample a finer mip level so labels and 
     }
   });
 }
+/* ---- performance diagnosis ----
+   Switches the heavy parts off one at a time, measures the frame rate of each step and shows which
+   part costs the most. Start: menu screen "성능 진단" button, P key, or ?diag=1 in the address (runs by
+   itself 5 s after entering VR). */
+const diag = { on: false, i: 0, t: 0, ms: 0, n: 0, cpu: 0, slow: 0, steps: [], res: [], panel: null, hideAt: 0 };
+function diagSteps() {
+  const mids = [
+    ...(EXP && EXP.diagSteps ? EXP.diagSteps() : []),
+    { name: '그림자 갱신 끔', set(on) { diag.noShadow = on; } },
+    { name: '화면판 갱신 끔', set(on) { diag.noScreens = on; } },
+    { name: '실험실 방(벽·바닥) 숨김', set(on) { room.visible = !on; } }
+  ];
+  return [
+    { name: '전부 켠 상태 (기준)', set() {} },
+    ...mids,
+    { name: '전부 끔 (기기 여유 확인)', set(on) { for (const st of (on ? mids : [...mids].reverse())) st.set(on); labRoot.visible = !on; } }
+  ];
+}
+function diagTarget() { const s = renderer.xr.getSession(); return s ? (s.frameRate || 72) : 60; }
+function diagPanel() {
+  if (diag.panel) return diag.panel;
+  const tex = canvasTex(1024, 640, () => {});
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.275), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, toneMapped: false }));
+  mesh.renderOrder = 999; scene.add(mesh); diag.panel = { mesh, tex, g: tex.image.getContext('2d') };
+  return diag.panel;
+}
+function diagPlace() { // world-locked, in front of where the person is looking
+  const p = diagPanel(), cam = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera;
+  const pos = new THREE.Vector3(), dir = new THREE.Vector3(); cam.getWorldPosition(pos); cam.getWorldDirection(dir);
+  dir.y = Math.max(-0.35, Math.min(0.2, dir.y)); dir.normalize();
+  p.mesh.position.copy(pos).addScaledVector(dir, 0.62); p.mesh.lookAt(pos); p.mesh.visible = true;
+}
+function diagDraw(live) {
+  const p = diagPanel(), g = p.g, W = 1024, H = 640, tgt = diagTarget();
+  g.clearRect(0, 0, W, H); g.fillStyle = 'rgba(16,24,22,0.94)'; rr(g, 0, 0, W, H, 36); g.fill();
+  g.fillStyle = '#7bf2c8'; g.font = `800 40px ${FONT}`; g.textAlign = 'left'; g.fillText('성능 진단', 40, 66);
+  g.fillStyle = '#9fb3ad'; g.font = `600 24px ${FONT}`;
+  g.fillText(diag.on ? `${Math.min(diag.i + 1, diag.steps.length)}/${diag.steps.length} 측정 중 · 정면을 보며 잠시 기다려 주세요` : `목표 ${tgt} fps · ${renderer.xr.isPresenting ? 'VR' : '화면'} 모드`, 220, 64);
+  const base = diag.res[0];
+  diag.res.forEach((r, i) => {
+    const y = 128 + i * 52, fps = 1000 / r.ms, gain = base && i ? fps - 1000 / base.ms : 0;
+    g.fillStyle = r.top ? '#ffd166' : '#e8efec'; g.font = `${r.top ? 800 : 600} 28px ${FONT}`; g.fillText(r.name, 40, y);
+    g.textAlign = 'right'; g.fillText(`${fps.toFixed(0)} fps`, 760, y);
+    g.fillStyle = '#9fb3ad'; g.font = `600 24px ${FONT}`; g.fillText(i ? `${gain >= 0 ? '+' : ''}${gain.toFixed(0)}` : `계산 ${r.cpu.toFixed(1)} ms`, 984, y); g.textAlign = 'left';
+  });
+  if (diag.on && live) { g.fillStyle = '#7bf2c8'; g.font = `700 28px ${FONT}`; g.fillText(`▶ ${diag.steps[diag.i].name} … ${live}`, 40, 128 + diag.res.length * 52); }
+  if (!diag.on && diag.verdict) { g.fillStyle = '#ffd166'; g.font = `700 27px ${FONT}`; wrapText(g, diag.verdict, 40, H - 92, W - 80, 36, 2); }
+  p.tex.needsUpdate = true;
+}
+function diagStart() {
+  if (diag.on) return;
+  diag.steps = diagSteps(); diag.res = []; diag.i = 0; diag.t = 0; diag.ms = diag.n = diag.cpu = diag.slow = 0; diag.verdict = '';
+  diag.on = true; if (EXP && EXP.diagBegin) EXP.diagBegin();
+  diag.steps[0].set(true); diagPlace(); diagDraw('준비');
+}
+function diagTick(rawMs, cpuMs) {
+  if (!diag.on) { if (diag.panel && diag.hideAt && performance.now() > diag.hideAt) { diag.panel.mesh.visible = false; diag.hideAt = 0; } return; }
+  diag.t += rawMs / 1000;
+  if (diag.t > 1.2) { diag.ms += rawMs; diag.cpu += cpuMs; diag.n++; if (rawMs > 1500 / diagTarget()) diag.slow++; }
+  if (diag.n && diag.n % 30 === 0) diagDraw(`${(1000 * diag.n / diag.ms).toFixed(0)} fps`);
+  if (diag.t > 4.7) {
+    const st = diag.steps[diag.i];
+    diag.res.push({ name: st.name, ms: diag.ms / Math.max(1, diag.n), cpu: diag.cpu / Math.max(1, diag.n), drops: diag.slow / Math.max(1, diag.n) });
+    st.set(false); diag.i++; diag.t = 0; diag.ms = diag.n = diag.cpu = diag.slow = 0;
+    if (diag.i < diag.steps.length) { diag.steps[diag.i].set(true); diagDraw('준비'); }
+    else diagFinish();
+  }
+}
+function diagFinish() {
+  diag.on = false; if (EXP && EXP.diagEnd) EXP.diagEnd();
+  const tgt = 1000 / diagTarget(), base = diag.res[0], floor = diag.res[diag.res.length - 1];
+  let best = null; diag.res.slice(1, -1).forEach(r => { if (!best || r.ms < best.ms) best = r; });
+  if (best && base.ms - best.ms > base.ms * 0.08) best.top = true;
+  if (base.ms <= tgt * 1.1) diag.verdict = `기준 상태에서도 목표 속도를 거의 지켜요. 끊김은 순간적인 멈춤 때문일 가능성이 커요${best && best.top ? ` (가장 무거운 부분: ${best.name.replace(/ (끔|숨김).*/, '')})` : ''}.`;
+  else if (floor.ms > tgt * 1.15) diag.verdict = '아무것도 안 그려도 목표 속도가 안 나와요 → 실험 내용보다 기기·브라우저의 기본 부담(해상도)이 원인. PC 스트리밍이 효과적이에요.';
+  else if (base.cpu > tgt * 0.7) diag.verdict = `계산(CPU)이 병목이에요 (장면마다 ${base.cpu.toFixed(1)} ms).${best && best.top ? ` 가장 무거운 부분: ${best.name.replace(/ (끔|숨김).*/, '')}` : ''}`;
+  else diag.verdict = best && best.top ? `가장 무거운 부분: ${best.name.replace(/ (끔|숨김).*/, '')} (끄면 +${(1000 / best.ms - 1000 / base.ms).toFixed(0)} fps). 이 부분을 집중해서 줄이면 돼요.` : '특정 한 부분보다 전체적으로 조금씩 무거워요.';
+  const out = { when: new Date().toISOString(), mode: renderer.xr.isPresenting ? 'vr' : 'screen', target: diagTarget(), scale: xrScale.get(), res: diag.res.map(r => ({ name: r.name, fps: +(1000 / r.ms).toFixed(1), cpu: +r.cpu.toFixed(1), drops: +(r.drops * 100).toFixed(0) })), verdict: diag.verdict };
+  try { localStorage.setItem('xrlab.diag', JSON.stringify(out)); } catch (e) { /* storage off */ }
+  console.log('[성능 진단]', out);
+  diagPlace(); diagDraw(); diag.hideAt = performance.now() + 120000;
+  log('성능 진단 끝: ' + diag.verdict, true);
+}
+/* ---- controls guide (조작법) ----
+   Opens the first time each experiment starts: a card in screen mode, a large icon panel in VR.
+   Content: EXP.howto = { hand: [...], ctrl: [...], mouse: [...] }, items { i: icon, t: title, d: text }. */
+const HOWTO_COMMON = {
+  hand: [{ i: 'pinch', t: '집기', d: '엄지와 검지 끝을 모아 꼬집듯 잡아요' }, { i: 'open', t: '놓기', d: '손가락을 벌리면 놓여요' }, { i: 'poke', t: '화면 버튼', d: '검지 끝으로 화면 버튼을 톡 눌러요' }],
+  ctrl: [{ i: 'trigger', t: '집기', d: '트리거나 그립을 당겨 잡고, 놓으면 내려놓아요' }, { i: 'ray', t: '화면 버튼', d: '레이저로 가리키고 트리거를 당겨요' }],
+  mouse: [{ i: 'click', t: '집기·놓기', d: '도구를 클릭하면 들고, 다시 클릭하면 놓아요' }, { i: 'drag', t: '시점 돌리기', d: '빈 곳을 끌면 시점이 돌아가요. 휠로 확대' }]
+};
+const howto = { open: false, mode: 'hand', seen: {}, seenVR: {}, scr: null };
+function howtoItems(mode) {
+  const own = (EXP && EXP.howto && EXP.howto[mode]) || [];
+  return [...own, ...HOWTO_COMMON[mode].filter(c => !own.some(o => o.t === c.t || o.i === c.i))].slice(0, 6); // skip generic items an experiment already covers
+}
+function hIcon(g, kind, cx, cy, S) { // simple pictograms, drawn in a 100x100 box centred on cx, cy
+  g.save(); g.translate(cx - S / 2, cy - S / 2); g.scale(S / 100, S / 100);
+  const A = '#0e7a66', K = '#13201c', L = '#bfe3d8', skin = '#f3d3b8', skinE = '#c99a78';
+  const cap = (x1, y1, x2, y2, w, c) => { g.strokeStyle = c; g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); };
+  const finger = (x1, y1, x2, y2, w = 11) => { cap(x1, y1, x2, y2, w + 3, skinE); cap(x1, y1, x2, y2, w, skin); };
+  const palm = (x, y, w, h) => { g.fillStyle = skinE; rr(g, x - 1.5, y - 1.5, w + 3, h + 3, 12); g.fill(); g.fillStyle = skin; rr(g, x, y, w, h, 11); g.fill(); };
+  const spark = (x, y, r = 7) => { g.fillStyle = '#ffd166'; g.beginPath(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, rr2 = i % 2 ? r * 0.45 : r; g.lineTo(x + Math.cos(a) * rr2, y + Math.sin(a) * rr2); } g.closePath(); g.fill(); };
+  const arrow = (x1, y1, x2, y2, c = A) => { cap(x1, y1, x2, y2, 6, c); const a = Math.atan2(y2 - y1, x2 - x1); g.fillStyle = c; g.beginPath(); g.moveTo(x2 + Math.cos(a) * 6, y2 + Math.sin(a) * 6); g.lineTo(x2 + Math.cos(a + 2.4) * 13, y2 + Math.sin(a + 2.4) * 13); g.lineTo(x2 + Math.cos(a - 2.4) * 13, y2 + Math.sin(a - 2.4) * 13); g.fill(); };
+  const ctrl = hi => { g.fillStyle = '#2b3236'; rr(g, 30, 22, 40, 62, 14); g.fill(); g.fillStyle = '#41494e'; g.beginPath(); g.arc(50, 30, 22, Math.PI, 0); g.fill(); g.fillStyle = hi === 'trigger' ? '#ffd166' : '#5b646a'; rr(g, 22, 40, 12, 22, 5); g.fill(); g.fillStyle = hi === 'button' ? '#ffd166' : '#7b858b'; g.beginPath(); g.arc(50, 30, 6, 0, 7); g.fill(); };
+  switch (kind) {
+    case 'pinch': case 'middle':
+      palm(12, 44, 40, 40); finger(44, 50, 70, 30); finger(46, 78, 70, 34); spark(71, 31);
+      if (kind === 'middle') { finger(50, 62, 66, 46, 10); spark(67, 45, 5); g.fillStyle = '#5aa9e6'; g.beginPath(); g.moveTo(80, 60); g.quadraticCurveTo(88, 74, 80, 80); g.quadraticCurveTo(72, 74, 80, 60); g.fill(); }
+      else { finger(48, 66, 62, 70, 10); finger(46, 76, 58, 82, 10); }
+      break;
+    case 'open': palm(28, 50, 40, 36); finger(34, 52, 22, 20); finger(44, 50, 42, 14); finger(54, 50, 60, 16); finger(62, 54, 76, 26); finger(66, 70, 86, 62); break;
+    case 'poke': g.fillStyle = L; rr(g, 58, 18, 32, 26, 6); g.fill(); g.fillStyle = A; rr(g, 64, 24, 20, 14, 4); g.fill(); palm(14, 56, 34, 32); finger(40, 60, 64, 36); finger(42, 74, 54, 70, 10); spark(66, 36, 6); break;
+    case 'pour': g.save(); g.translate(46, 54); g.rotate(-0.9); g.fillStyle = '#d9eef7'; rr(g, -14, -30, 28, 52, 6); g.fill(); g.strokeStyle = '#7fa8b8'; g.lineWidth = 3; rr(g, -14, -30, 28, 52, 6); g.stroke(); g.fillStyle = '#5aa9e6'; rr(g, -12, -2, 24, 22, 4); g.fill(); g.restore(); g.strokeStyle = '#5aa9e6'; g.lineWidth = 6; g.lineCap = 'round'; g.beginPath(); g.moveTo(66, 36); g.quadraticCurveTo(76, 50, 74, 84); g.stroke(); g.fillStyle = '#c9d3cf'; rr(g, 60, 84, 30, 8, 3); g.fill(); break;
+    case 'circle': g.strokeStyle = A; g.lineWidth = 7; g.lineCap = 'round'; g.beginPath(); g.arc(50, 52, 28, -2.6, 2.0); g.stroke(); g.fillStyle = A; g.beginPath(); const ex = 50 + 28 * Math.cos(2.0), ey = 52 + 28 * Math.sin(2.0); g.moveTo(ex - 12, ey + 2); g.lineTo(ex + 6, ey - 12); g.lineTo(ex + 8, ey + 10); g.fill(); spark(50, 52, 6); break;
+    case 'rub': arrow(30, 50, 14, 50); arrow(70, 50, 86, 50); g.fillStyle = '#c8a46a'; rr(g, 32, 38, 36, 24, 5); g.fill(); g.fillStyle = '#b08a52'; for (let i = 0; i < 12; i++) { g.fillRect(36 + (i * 7) % 28, 42 + (i * 5) % 16, 2, 2); } break;
+    case 'move': arrow(50, 50, 50, 16); arrow(50, 50, 50, 84); arrow(50, 50, 16, 50); arrow(50, 50, 84, 50); g.fillStyle = K; g.beginPath(); g.arc(50, 50, 8, 0, 7); g.fill(); break;
+    case 'turn': g.strokeStyle = A; g.lineWidth = 6; g.beginPath(); g.ellipse(50, 50, 34, 14, 0, 0.3, Math.PI * 2 - 0.3); g.stroke(); arrow(80, 44, 84, 52); g.fillStyle = '#d9473b'; rr(g, 28, 40, 22, 20, 4); g.fill(); g.fillStyle = '#2f6fd6'; rr(g, 50, 40, 22, 20, 4); g.fill(); g.fillStyle = '#fff'; g.font = `800 14px ${FONT}`; g.textAlign = 'center'; g.fillText('N', 39, 55); g.fillText('S', 61, 55); g.textAlign = 'left'; break;
+    case 'lift': g.fillStyle = '#2b3236'; rr(g, 30, 56, 40, 12, 4); g.fill(); g.fillStyle = '#9fb3bb'; rr(g, 34, 68, 32, 20, 3); g.fill(); arrow(50, 50, 50, 14); break;
+    case 'trigger': ctrl('trigger'); break;
+    case 'button': ctrl('button'); break;
+    case 'ray': ctrl(''); g.strokeStyle = '#7bf2c8'; g.lineWidth = 4; g.setLineDash([6, 5]); g.beginPath(); g.moveTo(50, 10); g.lineTo(86, -10 + 14); g.stroke(); g.setLineDash([]); g.fillStyle = L; rr(g, 74, 0, 24, 18, 4); g.fill(); break;
+    case 'click': case 'rclick': g.fillStyle = '#eef2f0'; rr(g, 30, 16, 40, 68, 20); g.fill(); g.strokeStyle = '#7b8682'; g.lineWidth = 3; rr(g, 30, 16, 40, 68, 20); g.stroke(); cap(50, 18, 50, 44, 3, '#7b8682'); cap(32, 44, 68, 44, 3, '#7b8682'); g.fillStyle = '#ffd166'; g.beginPath(); if (kind === 'click') { g.moveTo(49, 19); g.lineTo(49, 43); g.lineTo(32, 43); g.arc(50, 36, 18, Math.PI, Math.PI * 1.5); } else { g.moveTo(51, 19); g.lineTo(51, 43); g.lineTo(68, 43); g.arc(50, 36, 18, 0, -Math.PI / 2, true); } g.fill(); break;
+    case 'drag': g.fillStyle = '#eef2f0'; rr(g, 36, 30, 28, 46, 14); g.fill(); g.strokeStyle = '#7b8682'; g.lineWidth = 3; rr(g, 36, 30, 28, 46, 14); g.stroke(); arrow(30, 52, 10, 52); arrow(70, 52, 90, 52); break;
+    case 'space': g.fillStyle = '#eef2f0'; rr(g, 8, 36, 84, 30, 8); g.fill(); g.strokeStyle = '#7b8682'; g.lineWidth = 3; rr(g, 8, 36, 84, 30, 8); g.stroke(); g.fillStyle = K; g.font = `800 17px ${FONT}`; g.textAlign = 'center'; g.fillText('Space', 50, 57); g.textAlign = 'left'; break;
+    case 'key': g.fillStyle = '#eef2f0'; rr(g, 28, 28, 44, 44, 9); g.fill(); g.strokeStyle = '#7b8682'; g.lineWidth = 3; rr(g, 28, 28, 44, 44, 9); g.stroke(); g.fillStyle = K; g.font = `800 26px ${FONT}`; g.textAlign = 'center'; g.fillText('R', 50, 59); g.textAlign = 'left'; break;
+    default: spark(50, 50, 20);
+  }
+  g.restore();
+}
+function drawHowto(g, s) {
+  const W = s.cw, H = s.ch, items = howtoItems(howto.mode);
+  g.fillStyle = 'rgba(250,251,249,.98)'; rr(g, 0, 0, W, H, 40); g.fill();
+  g.fillStyle = '#0e7a66'; rr(g, 0, 0, W, 14, 7); g.fill();
+  g.fillStyle = '#13201c'; g.font = `900 50px ${FONT}`; g.fillText('조작법', 48, 92);
+  g.fillStyle = '#6a7773'; fitFont(g, EXP.name, 700, 32, 420); g.fillText(EXP.name, 230, 90);
+  [['hand', '손 인식'], ['ctrl', '컨트롤러']].forEach(([m, l], i) => sbtn(s, g, 'ht-' + m, W - 48 - (2 - i) * 236 + 16, 40, 220, 72, l, { on: howto.mode === m, size: 30, click: () => { howto.mode = m; } }));
+  const cw = (W - 48 * 2 - 24) / 2, chh = 176;
+  items.forEach((it, i) => {
+    const x = 48 + (i % 2) * (cw + 24), y = 138 + Math.floor(i / 2) * (chh + 18);
+    g.fillStyle = '#eef5f2'; rr(g, x, y, cw, chh, 24); g.fill();
+    hIcon(g, it.i, x + 92, y + chh / 2, 138);
+    g.fillStyle = '#13201c'; fitFont(g, it.t, 900, 36, cw - 210); g.fillText(it.t, x + 182, y + 64);
+    g.fillStyle = '#46524e'; g.font = `500 27px ${FONT}`; wrapText(g, it.d, x + 182, y + 108, cw - 206, 34, 2);
+  });
+  sbtn(s, g, 'ht-ok', W / 2 - 260, H - 122, 520, 92, '알겠어요, 시작!', { primary: true, size: 38, click: () => howtoClose() });
+}
+function buildHowto() {
+  const s = { cw: 1400, ch: 900, w: 0.5, h: 0.3214, draw: drawHowto, hover: null, buttons: [], dirty: true, last: 0, live: () => howto.open && renderer.xr.isPresenting };
+  s.tex = canvasTex(s.cw, s.ch, () => {});
+  s.mesh = new THREE.Mesh(new THREE.PlaneGeometry(s.w, s.h), new THREE.MeshBasicMaterial({ map: s.tex, transparent: true, toneMapped: false }));
+  s.mesh.userData.screen = s; s.mesh.position.z = 0.0002;
+  const pos = V3(0, 0.26, 0.11), gr = new THREE.Group(); gr.position.copy(pos);
+  gr.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(V3(0, 0.48, 0.45), pos, UP));
+  const back = new THREE.Mesh(new RoundedBoxGeometry(s.w + 0.016, s.h + 0.016, 0.008, 3, 0.006), M.dark); back.position.z = -0.0048;
+  gr.add(back, s.mesh); gr.visible = false; labRoot.add(gr); s.group = gr; screens.push(s); howto.scr = s;
+}
+function howtoDom() {
+  $('#htTitle').textContent = `조작법 · ${EXP.name}`;
+  $('#howto').querySelectorAll('.httabs button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.m === howto.dmode)));
+  const body = $('#htBody'); body.innerHTML = '';
+  for (const it of howtoItems(howto.dmode)) {
+    const d = document.createElement('div'); d.className = 'htitem';
+    const c = document.createElement('canvas'); c.width = c.height = 128; hIcon(c.getContext('2d'), it.i, 64, 64, 124);
+    const t = document.createElement('div'); t.innerHTML = `<b></b><span></span>`; t.firstChild.textContent = it.t; t.lastChild.textContent = it.d;
+    d.append(c, t); body.append(d);
+  }
+}
+function howtoOpen(force) {
+  if (!EXP || !EXP.howto) return;
+  if (renderer.xr.isPresenting) {
+    if (!force && howto.seenVR[EXP.key]) return;
+    howto.seenVR[EXP.key] = true; howto.open = true;
+    if (inputs.some(st => st.isHand && st.source)) howto.mode = 'hand'; else if (inputs.some(st => st.source)) howto.mode = 'ctrl';
+    howto.scr.group.visible = true; howto.scr.dirty = true; pickFor = null;
+  } else {
+    if (!force && howto.seen[EXP.key]) return;
+    howto.seen[EXP.key] = true; howto.dmode = howto.dmode || 'mouse'; howtoDom(); $('#howto').hidden = false; $('#htOk').focus();
+  }
+}
+function howtoClose() { howto.open = false; if (howto.scr) { howto.scr.group.visible = false; } pickFor = null; $('#howto').hidden = true; markScreens(); }
 function setQuality(hq) {
   highQuality = hq;
   applyGlass();
@@ -937,7 +1273,6 @@ function buildBeaker() {
   o.onSqueeze = on => { o.pourHold = on; };
   o.canSqueeze = () => !!pourTarget(o, true);
   o.deskMoveFn = () => deskCarryPour(o, V3(BK.r + 0.006, BK.h, 0));
-  o.settle = () => animTo(o, o.homeP.clone(), o.homeQ.clone(), 0.4);
   return o;
 }
 
@@ -975,7 +1310,7 @@ function buildTools() {
   // spoon (약숟가락)
   const sp = new THREE.Group(); G.add(sp);
   const sh = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.0022, 0.006), DM.steel); sh.position.x = -0.06; sp.add(sh);
-  const bowl = new THREE.Mesh(new THREE.SphereGeometry(0.0085, 16, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), DM.steel); bowl.scale.set(1.3, 0.55, 1); bowl.position.x = 0.012; sp.add(bowl);
+  const bowl = new THREE.Mesh(new THREE.SphereGeometry(0.0085, 16, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), Object.assign(DM.steel.clone(), { side: THREE.DoubleSide })); bowl.scale.set(1.3, 0.55, 1); bowl.position.x = 0.012; sp.add(bowl);
   const sheap = new THREE.Mesh(new THREE.SphereGeometry(0.008, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), DM.salt); sheap.scale.set(1.2, 0.6, 0.9); sheap.position.set(0.012, -0.001, 0); sheap.visible = false; sheap.userData.noPick = true; sp.add(sheap);
   sp.position.set(0.04, 0.025, 0.155); sp.rotation.set(0, 0.35, 0.02);
   deep.spoon = dObj('spoon', sp, [V3(-0.13, 0, 0), V3(0, 0, 0)], V3(-0.09, 0, 0), { tipL: V3(0.012, -0.002, 0), heap: sheap, pickMsg: '약숟가락을 들었어요. 소금 접시에 대면 소금을 뜨고, 비커 입구에 대면 넣어요' });
@@ -995,6 +1330,7 @@ function buildTools() {
   deep.dropper.onSqueeze = on => { if (on) dyeDrop(); };
   deep.dropper.canSqueeze = () => true;
   deep.dropper.deskMoveFn = () => deskTool(deep.dropper, 0.03, true);
+  deep.dropper.settle = () => { const p = deep.dropper.root.position; if (Math.hypot(p.x - bot.position.x, p.z - bot.position.z) < 0.035) { deep.dropper.free = false; animTo(deep.dropper, deep.dropper.homeP.clone(), deep.dropper.homeQ.clone(), 0.3); looseCheck(); } else restFree(deep.dropper); };
   // glass rod
   const rod = new THREE.Group(); G.add(rod);
   const rm = new THREE.Mesh(new THREE.CylinderGeometry(0.0032, 0.0032, 0.2, 12), new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.04, transparent: true, opacity: 0.55, clearcoat: 1 })); rod.add(rm);
@@ -1030,8 +1366,7 @@ function buildTools() {
   go.settle = () => { go.lastAng = null; go.dA = false; };
   go.deskMoveFn = () => { const pt = rayToPlaneZ(DS.Z); if (!pt) return; if (!go.dA) { go.dA = true; go.y0 = pt.y; go.l0 = deep.lift; return; } setLift(go.l0 + (pt.y - go.y0)); };
   // instruction card
-  deep.cardTex = canvasTex(640, 560, () => {});
-  const card = new THREE.Mesh(new THREE.PlaneGeometry(0.115, 0.1006), new THREE.MeshStandardMaterial({ map: deep.cardTex, roughness: 0.8 })); card.rotation.x = -Math.PI / 2; card.rotation.z = 0.1; card.position.set(-0.3, 0.0012, 0.155); G.add(card);
+  deep.cardTex = canvasTex(640, 680, () => {});
 }
 
 /* ---------- desktop carry helpers ---------- */
@@ -1149,7 +1484,7 @@ function acceptPour(o, t, ml) {
       if (tank.level >= YEL_H) { warnOnce('ty', '노란 진한 소금물을 3 cm까지 채웠어요. 이제 물을 8 cm까지 부어요'); return 0; }
       const add = Math.min(ml, (YEL_H - tank.level) * DS.AREA); tank.level += add / DS.AREA; tank.ylevel = tank.level; tank.dirtyField = true; return add;
     }
-    if (o.liquid === 'yellow') { warnOnce('yy', '노란 소금물은 고급 단계에서 써요'); return 0; }
+    if (o.liquid === 'yellow') { warnOnce('yy', '노란 소금물은 이 단계에서 쓰지 않아요'); return 0; }
     if (lay && tank.ylevel < YEL_H - 0.05) { warnOnce('ly', '먼저 노란 진한 소금물을 수조 바닥에 3 cm까지 부어요'); return 0; }
     if (tank.level >= DS.HC) { warnOnce('t8', '수조의 물이 표시선(8 cm)까지 찼어요'); return 0; }
     const add = Math.min(ml, (DS.HC - tank.level) * DS.AREA); tank.level += add / DS.AREA; tank.dirtyField = true;
@@ -1222,7 +1557,7 @@ function deepResetState(keepTrials = true) {
   deep.b = newBeaker(); deep.tank = { level: 0, ylevel: 0, dirtyField: true }; deep.comp = { vol: 0, S: 0, T: ROOM_T, dye: 0 }; deep.recipe = { salt: 0, drops: 0 };
   deep.phase = 'prep'; deep.lift = 0; deep.fast = false; deep.f = { water: false }; deep.front = 0; deep.series = []; deep.reach = null; FS.running = false; deep.doneT = 0; deep.autoLift = false; deep.autoStir = false;
   deep.gate.root.position.y = DS.CY0 - 0.003;
-  for (const o of [deep.bk, deep.jug, deep.jug2, deep.jug3, deep.spoon, deep.dropper, deep.rod, deep.tongs]) { if (!o) continue; o.anim = null; o.root.position.copy(o.homeP); o.root.quaternion.copy(o.homeQ); o.pouring = false; o.pourHold = false; o.dTilt = 0; }
+  for (const o of [deep.bk, deep.jug, deep.jug2, deep.jug3, deep.spoon, deep.dropper, deep.rod, deep.tongs]) { if (!o) continue; o.anim = null; o.free = false; o.root.position.copy(o.homeP); o.root.quaternion.copy(o.homeQ); o.pouring = false; o.pourHold = false; o.dTilt = 0; }
   deep.spoon.hasSalt = false; deep.spoon.heap.visible = false; deep.tongs.hasIce = false; deep.tongs.cube.visible = false;
   for (const s of streams.values()) s.m.visible = s.ring.visible = false;
   if (!keepTrials) deep.trials = [];
@@ -1319,7 +1654,7 @@ deep.update = function (dt, now) {
   // about 30 GPU passes per step, and each render-target switch is costly on the headset GPU
   const simEvery = this.forceEvery || (renderer.xr.isPresenting ? (perf.lvl >= 1 ? 3 : 2) : 1);
   this.simAcc = FS.running ? (this.simAcc || 0) + dt : 0; this.simN = ((this.simN || 0) + 1) % simEvery;
-  if (FS.running && this.simN === 0) {
+  if (FS.running && this.simN === 0 && !diag.noSim) {
     const sdtA = this.simAcc, sdt = Math.min(sdtA, simEvery > 1 ? 1 / 28 : 1 / 45), c = this.comp; this.simAcc = 0;
     let src = { k: 0, v: 0, S: c.S, T: c.T, dye: c.dye };
     if (this.phase === 'run' && c.vol > 0.5 && this.lift > 0.002) {
@@ -1437,16 +1772,15 @@ function deepSteps() {
   void S; return steps;
 }
 function drawDeepCard() {
-  const g = deep.cardTex.userData.g, W = 640, H = 560, st = deepSteps(); const cur = st.findIndex(s => !s[1]);
+  const g = deep.cardTex.userData.g, W = 640, H = 680, st = deepSteps(), cur = st.findIndex(s => !s[1]), lv = state.level, dy = 62;
   g.fillStyle = '#fbfaf5'; g.fillRect(0, 0, W, H);
-  g.fillStyle = '#0e7a66'; g.fillRect(0, 0, W, 62); g.fillStyle = '#fff'; g.font = `800 32px ${FONT}`; g.fillText('해 보기  심층 순환의 발생 원리', 22, 42);
-  st.forEach(([t, done, v], i) => {
-    const y = 106 + i * 56, isCur = i === cur;
-    if (isCur) { g.fillStyle = '#d9f1ea'; g.fillRect(8, y - 36, W - 16, 52); }
-    g.fillStyle = done ? '#0e7a66' : isCur ? '#0b5c4c' : '#86918d'; g.font = `${isCur ? 800 : 600} 26px ${FONT}`;
-    fitFont(g, `${done ? '✓' : `${i + 1}.`} ${t}`, isCur ? 800 : 600, 26, W - 150); g.fillText(`${done ? '✓' : `${i + 1}.`} ${t}`, 22, y);
-    if (v) { g.font = `700 22px ${FONT}`; g.textAlign = 'right'; g.fillStyle = '#56635f'; g.fillText(v, W - 20, y); g.textAlign = 'left'; }
-  });
+  g.fillStyle = '#0e7a66'; g.fillRect(0, 0, W, 66); g.fillStyle = '#fff'; const ttl = `탐구 과정 · ${['밀도 차와 심층 순환', '수온·염분 바꿔 보기', '노란 소금물 위로 흐르기'][lv] || '심층 순환'}`; fitFont(g, ttl, 800, 32, W - 40); g.fillText(ttl, 22, 44);
+  st.forEach(([t, done, v], i) => { const y = 116 + i * dy, isCur = i === cur;
+    if (isCur) { g.fillStyle = '#d9f1ea'; rr(g, 8, y - 42, W - 16, dy - 6, 12); g.fill(); }
+    g.fillStyle = done ? '#0e7a66' : isCur ? '#0b5c4c' : '#7b8682'; const tx = `${done ? '✓' : `${i + 1}.`} ${t}`; fitFont(g, tx, isCur ? 800 : 600, 26, W - (v ? 170 : 44)); g.fillText(tx, 22, y);
+    if (v) { fitFont(g, v, 700, 22, 140); g.textAlign = 'right'; g.fillStyle = '#56635f'; g.fillText(v, W - 22, y); g.textAlign = 'left'; } });
+  g.fillStyle = '#56635f'; g.font = `700 22px ${FONT}`; g.fillText('차갑고 짠 물일수록 밀도가 커서 아래로 가라앉아요', 22, H - 56);
+  g.fillStyle = '#9a4a2b'; g.font = `600 21px ${FONT}`; g.fillText('⚠ 바닥에 흘린 물은 바로 닦아 미끄러지지 않게 해요', 22, H - 20);
   deep.cardTex.needsUpdate = true;
 }
 
@@ -1545,6 +1879,14 @@ deep.actions = () => {
     { id: 'd-quick', label: '빠른 준비', on: true, click: quickPrep, disabled: deep.phase === 'run' },
     reset];
 };
+deep.diagSteps = () => [
+  { name: '물 흐름 계산 끔', set(on) { diag.noSim = on; } },
+  { name: '3D 물 표현 숨김', set(on) { if (on) { deep.volWas = T_.vol.visible; T_.vol.visible = false; } else T_.vol.visible = deep.volWas; } }
+];
+deep.diagBegin = () => { deep.diagRun = FS.running; FS.running = true; }; // keep the water simulation running so its cost is measured
+deep.diagEnd = () => { if (deep.phase === 'prep') FS.running = deep.diagRun; };
+deep.forbid = (x, z) => x > DS.X0 - 0.03 && x < DS.X0 + DS.L + 0.03 && Math.abs(z - DS.Z) < DS.D / 2 + 0.03; // dropped over the tank → back to its place
+deep.blockers = () => { const out = []; for (let x = DS.X0 + 0.02; x <= DS.X0 + DS.L - 0.019; x += 0.03) out.push({ x, z: DS.Z, r: 0.047 }); return out; }; // the tank: nothing is set down inside it
 deep.bar = () => {
   if (!deep.b) return [];
   const o = deskObj, b = [];
@@ -1589,25 +1931,35 @@ deep.restore = s => {
   updateTankVisual(true); drawDeepCard(); markScreens(); renderBar();
 };
 
+deep.howto = {
+  hand: [{ i: 'pour', t: '붓기', d: '물통·비커 손잡이를 잡고 입구 위에서 기울여요' }, { i: 'pinch', t: '숟가락·집게', d: '소금 접시·얼음 그릇에 대었다가 비커 위로 옮겨요' }, { i: 'middle', t: '색소 한 방울', d: '스포이트를 집은 채 중지를 엄지에 톡' }, { i: 'lift', t: '칸막이 들기', d: '검은 손잡이를 잡고 천천히 위로 올려요' }],
+  ctrl: [{ i: 'trigger', t: '잡기', d: '트리거(또는 그립)를 당겨 잡아요' }, { i: 'pour', t: '붓기', d: '입구 위에서 컨트롤러를 기울여요' }, { i: 'button', t: '색소 한 방울', d: '스포이트를 잡은 채 다른 버튼' }, { i: 'lift', t: '칸막이 들기', d: '손잡이를 잡고 천천히 위로' }],
+  mouse: [{ i: 'click', t: '도구 들기', d: '도구를 클릭해 들고, 다시 클릭하면 놓아요' }, { i: 'pour', t: '붓기·젓기·한 방울', d: '화면 아래 버튼을 누르고 있어요' }, { i: 'lift', t: '칸막이 들기', d: '손잡이를 누른 채 천천히 위로 끌어요' }]
+};
 const EXPS = { deep };
 const LVMAP = { deep: DEEP_LV };
 
 /* ================= start / switch experiment ================= */
 function startExp(exp, level) {
+  level = lvFix(exp, level);
   for (const st of inputs) if (st.holding) release(st);
   if (deskObj) deskDrop(false);
   state.exp = exp; state.level = level; menuSel = { exp, level };
   EXP = EXPS[exp];
   for (const k in EXPS) EXPS[k].g.visible = k === exp;
   blackoutT = exp === 'esc' ? 1 : 0; pickFor = null;
-  EXP.setLevel(level); shadowDirty = true;
+  for (const o of EXP.grabs) if (o.free) { o.free = false; sendHome(o); if (o.onHome) o.onHome(); }
+  EXP._lay = null; EXP.setLevel(level); shadowDirty = true; looseN = -1;
+  wallSync();
   hist.past.length = 0; hist.future.length = 0; res.page = 0;
   screens[0].page = 'guide';
   checkMissions(true);
-  $('#expTitle').textContent = EXP.name; $('#expLv').textContent = `${LV[level]} 단계`;
-  $('#helpList').innerHTML = EXP.help.map(h => `<li>${h}</li>`).join('');
-  logs.length = 0; log(`${EXP.name} · ${LV[level]} 실험을 시작했어요`, true);
+  $('#expTitle').textContent = EXP.name; $('#expLv').textContent = `${lvName(exp, level)} 단계`;
+  $('#helpList').innerHTML = EXP.help.map(h => { const m = /^<b>(초급|중급|고급)<\/b>/.exec(h); if (!m) return h; return LV.indexOf(m[1]) === level ? h.replace(m[0], `<b>${lvName(exp, level)}</b>`) : null; }).filter(Boolean).map(h => `<li>${h}</li>`).join('');
+  logs.length = 0; log(`${EXP.name} · ${lvName(exp, level)} 실험을 시작했어요`, true);
   renderBar(); markScreens();
+  if (howto.open) howtoClose();
+  setTimeout(() => { if (startEl.hidden) howtoOpen(false); }, 0);
 }
 
 /* ================= XR input ================= */
@@ -1864,6 +2216,7 @@ addEventListener('keydown', e => {
   if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
   if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if ((e.ctrlKey || e.metaKey) && e.code === 'KeyY') { e.preventDefault(); redo(); return; }
+  if (e.code === 'KeyP' && !e.ctrlKey && !e.metaKey && !e.repeat) { diagStart(); return; }
   if (e.code === 'Space' && deskObj && (deskObj.kind === 'dropper' || deskObj.onSqueeze)) { e.preventDefault(); if (!e.repeat) setSqueeze(deskObj, true); }
   if (e.code === 'Escape' && deskObj) deskDrop();
 });
@@ -1873,14 +2226,14 @@ addEventListener('keyup', e => { if (e.code === 'Space' && deskObj) setSqueeze(d
 const bar = $('#bar');
 function renderBar() {
   if (!EXP) return;
-  const items = [...EXP.bar(), { id: 'undo', label: '되돌리기', disabled: !hist.past.length }, { id: 'redo', label: '다시 실행', disabled: !hist.future.length }, { id: 'sheet', label: '결과 기록', pressed: !$('#drawer').hidden }];
+  const items = [...EXP.bar(), { id: 'tidy', label: '정리', disabled: !looseGrabs().length }, { id: 'undo', label: '되돌리기', disabled: !hist.past.length }, { id: 'redo', label: '다시 실행', disabled: !hist.future.length }, { id: 'sheet', label: '결과 기록', pressed: !$('#drawer').hidden }];
   bar.innerHTML = items.map(b => `<button data-id="${b.id}"${b.hold ? ' data-hold="1"' : ''}${b.primary ? ' class="primary"' : ''}${b.pressed != null ? ` aria-pressed="${!!b.pressed}"` : ''}${b.disabled ? ' disabled' : ''}>${esc(b.label)}</button>`).join('');
   $('#dUndo').disabled = !hist.past.length; $('#dRedo').disabled = !hist.future.length;
 }
 bar.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.dataset.hold) return;
   ensureAudio(); const id = b.dataset.id;
-  if (id === 'undo') undo(); else if (id === 'redo') redo(); else if (id === 'sheet') toggleDrawer(); else EXP.barAction(id);
+  if (id === 'undo') undo(); else if (id === 'redo') redo(); else if (id === 'sheet') toggleDrawer(); else if (id === 'tidy') tidyUp(); else EXP.barAction(id);
   renderBar(); markScreens();
 });
 bar.addEventListener('pointerdown', e => { const b = e.target.closest('button[data-hold]'); if (!b || b.disabled) return; e.preventDefault(); ensureAudio(); EXP.hold(b.dataset.id, true); });
@@ -1917,31 +2270,31 @@ function renderDrawer() {
   const cmsg = cs.filled ? `<p class="cmsg ${cs.correct ? 'ok' : 'bad'}">${cs.correct ? '결론이 실험 결과와 맞아요.' : '빨간 빈칸을 실험 결과와 비교해 다시 생각해 보세요.'}</p>` : '';
   let pred = '';
   if (false) pred = '';
-  dBody.innerHTML = `<p class="cond">${esc(EXP.name)} · ${esc(LV[state.level])} | ${esc(EXP.conditionText())} | ${esc(TODAY)}</p><p class="sec">실험 결과 (자동 기록)</p>${table}<p class="sec">${esc(gd.title)}</p>${graphSVG(gd)}<p class="sec">결론 정리</p>${concl}${cmsg}${pred}<p class="sec">미션</p><ul class="mis">${ms.map(m => `<li class="${m.done ? 'ok' : ''}"><i>${m.done ? '✓' : ''}</i><span>${esc(m.t)}</span></li>`).join('')}</ul>`;
+  dBody.innerHTML = `<p class="cond">${esc(EXP.name)} · ${esc(lvName(EXP.key, state.level))} | ${esc(EXP.conditionText())} | ${esc(TODAY)}</p><p class="sec">실험 결과 (자동 기록)</p>${table}<p class="sec">${esc(gd.title)}</p>${graphSVG(gd)}<p class="sec">결론 정리</p>${concl}${cmsg}${pred}<p class="sec">미션</p><ul class="mis">${ms.map(m => `<li class="${m.done ? 'ok' : ''}"><i>${m.done ? '✓' : ''}</i><span>${esc(m.t)}</span></li>`).join('')}</ul>`;
   drawerDirty = false; drawerLast = performance.now();
 }
 dBody.addEventListener('change', e => { const sel = e.target.closest('select[data-c]'); if (!sel) return; setConcl(sel.dataset.c, sel.value); sel.blur(); drawerDirty = true; });
 function exportRows() { const td = EXP.tableData(); return [td.cols.map(c => c.t), ...td.rows.map(r => r.map(cellText))]; }
 function flash(btn, text) { const old = btn.textContent; btn.textContent = text; setTimeout(() => { btn.textContent = old; }, 1400); }
 $('#btnCopy').addEventListener('click', e => {
-  const rows = exportRows(), head = `${EXP.name} (${LV[state.level]}) ${EXP.conditionText()} ${TODAY}${studentName ? ' ' + studentName : ''}`;
+  const rows = exportRows(), head = `${EXP.name} (${lvName(EXP.key, state.level)}) ${EXP.conditionText()} ${TODAY}${studentName ? ' ' + studentName : ''}`;
   const txt = head + '\n' + rows.map(r => r.join('\t')).join('\n');
   const b = e.currentTarget;
   try { navigator.clipboard.writeText(txt).then(() => flash(b, '복사했어요'), () => flash(b, '복사하지 못했어요')); } catch (err) { flash(b, '복사하지 못했어요'); }
 });
 $('#btnCsv').addEventListener('click', () => {
   const csv = '﻿' + exportRows().map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = `${EXP.name}_${LV[state.level]}_결과.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = `${EXP.name}_${lvName(EXP.key, state.level)}_결과.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 });
 // start modal
 const startEl = $('#start'), stSel = { exp: 'deep', level: 0 };
 function renderStart() {
   startEl.querySelectorAll('.pick').forEach(b => b.setAttribute('aria-checked', String(b.dataset.exp === stSel.exp)));
-  startEl.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-checked', String(+b.dataset.lv === stSel.level)));
-  $('#lvDesc').textContent = LVMAP[stSel.exp][stSel.level].desc;
+  startEl.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-checked', String(lvPick(stSel.exp)[+b.dataset.lv] === lvFix(stSel.exp, stSel.level))));
+  $('#lvDesc').textContent = LVMAP[stSel.exp][lvFix(stSel.exp, stSel.level)].desc;
 }
 startEl.querySelectorAll('.pick').forEach(b => b.addEventListener('click', () => { stSel.exp = b.dataset.exp; renderStart(); }));
-startEl.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => { stSel.level = +b.dataset.lv; renderStart(); }));
+startEl.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => { stSel.level = lvPick(stSel.exp)[+b.dataset.lv]; renderStart(); }));
 $('#btnStart').addEventListener('click', () => { ensureAudio(); startEl.hidden = true; startExp(stSel.exp, stSel.level); if (innerWidth >= 1200 && drawer.hidden) toggleDrawer(true); });
 $('#btnMenu').addEventListener('click', () => { stSel.exp = state.exp; stSel.level = state.level; renderStart(); startEl.hidden = false; });
 // launcher (index.html): subject -> unit -> experiment
@@ -1996,6 +2349,8 @@ async function enterXR(mode) {
   perf.ema = 0; perf.lvl = 0; perf.t = 0; perf.good = 0; setShadowSoft(false);
   renderer.xr.setFramebufferScaleFactor(xrScale.get());
   await renderer.xr.setSession(session);
+  if (QP.get('diag')) setTimeout(() => { if (renderer.xr.isPresenting) diagStart(); }, 5000);
+  else setTimeout(() => { if (renderer.xr.isPresenting) howtoOpen(false); }, 1200);
   placed = false; markScreens();
   if (userQuality) setTimeout(() => log('VR에서는 부드럽게 움직이도록 보통 화질로 시작해요. 메뉴에서 고화질로 바꿀 수 있어요', true), 1500);
   session.addEventListener('end', () => {
@@ -2021,7 +2376,7 @@ function placeLab(frame) {
 /* ================= main loop ================= */
 let last = performance.now(), lastRead = 0;
 function loop(t, frame) {
-  const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const now = performance.now(), rawMs = now - last, dt = Math.min(0.05, rawMs / 1000); last = now;
   const xr = renderer.xr.isPresenting;
   if (xr) xrPerfTick(dt); else deskPerfTick(dt);
   if (xr && frame && !placed) placeLab(frame);
@@ -2035,20 +2390,21 @@ function loop(t, frame) {
   }
   updateAnims(dt);
   { const bt = arMode ? 0 : blackoutT; if (Math.abs(blackout - bt) > 0.002) applyBlackout(Math.abs(blackout - bt) < 0.01 ? bt : blackout + (bt - blackout) * Math.min(1, dt * 1.5)); }
-  if ((shadowDirty || deskObj || inputs.some(s => s.holding) || allGrabs.some(o => o.anim) || (EXP && EXP.needShadow && EXP.needShadow())) && (!xr || shadowDirty || ++perf.sh % [2, 5, 8][perf.lvl] === 0)) { renderer.shadowMap.needsUpdate = true; shadowDirty = false; }
+  if (!diag.noShadow && (shadowDirty || deskObj || inputs.some(s => s.holding) || allGrabs.some(o => o.anim) || (EXP && EXP.needShadow && EXP.needShadow())) && (!xr || shadowDirty || ++perf.sh % [2, 5, 8][perf.lvl] === 0)) { renderer.shadowMap.needsUpdate = true; shadowDirty = false; }
   if (EXP) EXP.update(dt, now);
   updateScreens(now);
   if (drawerDirty && now - drawerLast > 300) renderDrawer();
   if (EXP && now - lastRead > 120) { lastRead = now; $('#readText').textContent = EXP.readingText(); }
   if (!xr) controls.update();
   renderer.render(scene, camera);
+  if (diag.on || diag.hideAt) diagTick(rawMs, performance.now() - now);
 }
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 
 /* ================= boot ================= */
 async function boot() {
   try { await Promise.race([document.fonts.load(`700 40px 'Noto Sans KR'`).then(() => document.fonts.load(`900 40px 'Noto Sans KR'`)), new Promise(r => setTimeout(r, 2500))]); } catch (e) { /* fallback font */ }
-  buildRoom(); buildLights(); buildMat();
+  buildRoom(); buildLights(); buildMat(); buildWallBoard();
   const g1 = makeScreen(1200, 800, 0.4, 0.2667, V3(-0.6, 0.19, -0.02), drawGuideScreen); g1.page = 'guide';
   makeScreen(1380, 960, 0.46, 0.32, V3(0.62, 0.2, -0.02), drawResultScreen);
   buildDeep();
@@ -2057,11 +2413,17 @@ async function boot() {
   if (Q_EXP) { stSel.exp = Q_EXP; stSel.level = Math.max(0, Math.min(2, parseInt(QP.get('lv'), 10) || 0)); startEl.hidden = true; }
   renderStart(); setQuality(true);
   startExp(stSel.exp, stSel.level);
+  buildHowto();
+  $('#btnHowto').addEventListener('click', () => howtoOpen(true));
+  $('#htOk').addEventListener('click', howtoClose);
+  $('#howto').addEventListener('keydown', e => { if (e.key === 'Escape') howtoClose(); });
+  $('#howto').querySelectorAll('.httabs button').forEach(b => b.addEventListener('click', () => { howto.dmode = b.dataset.m; howtoDom(); }));
   sharpenText();
+  if (QP.get('diag')) setTimeout(() => { if (!renderer.xr.isPresenting && !diag.res.length) diagStart(); }, 6000);
   renderer.setAnimationLoop(loop);
   checkXR();
   const ld = $('#loading'); ld.style.opacity = '0'; setTimeout(() => ld.remove(), 600);
-  window.__lab = { camera, controls, deep, FS, DS, startExp, undo, redo, setConcl, deskPick, deskDrop, quickPrep, setLift, fsStep };
+  window.__lab = { camera, controls, renderer, scene, loop, wall, tidyUp, looseGrabs, restFree, settle, staticLayout, state, deep, FS, DS, startExp, undo, redo, setConcl, deskPick, deskDrop, quickPrep, setLift, fsStep };
 }
 boot();
 }
