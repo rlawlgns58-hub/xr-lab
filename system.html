@@ -153,6 +153,10 @@ label.nm input{flex:1;font:inherit;font-size:16px;min-height:40px;padding:0 10px
         <svg viewBox="0 0 220 70" aria-hidden="true"><rect x="4" y="4" width="212" height="62" rx="6" fill="#f3efe6"/><rect x="10" y="14" width="110" height="22" fill="#c9a77a"/><rect x="10" y="36" width="110" height="26" fill="#c87a48"/><path d="M18 20 L40 36 L90 36 L108 14" fill="none" stroke="#c02a8a" stroke-width="2"/><path d="M18 20 L60 14" stroke="#2b54c9" stroke-width="2"/><circle cx="18" cy="20" r="3" fill="#ff3a1a"/><path d="M135 60 L135 10 M135 60 L210 60" stroke="#56635f" stroke-width="1.5"/><path d="M135 60 L165 30" stroke="#2b54c9" stroke-width="2.5"/><path d="M152 38 L208 14" stroke="#c02a8a" stroke-width="2.5"/></svg>
         <b>지각의 두께 구하기</b><span>지구시스템과학 · 40~41쪽 — 관측소 8곳의 P파 도달 시각으로 주시 곡선을 그리고, 직접파·굴절파의 기울기와 교차 거리로 지각의 두께를 계산해요.</span>
       </button>
+      <button class="pick" role="radio" data-exp="intr" aria-checked="false">
+        <svg viewBox="0 0 220 70" aria-hidden="true"><rect x="4" y="4" width="212" height="62" rx="6" fill="#f3efe6"/><circle cx="48" cy="35" r="28" fill="#d9783a"/><circle cx="48" cy="35" r="27" fill="none" stroke="#9a6a3a" stroke-width="2"/><circle cx="48" cy="35" r="15" fill="#f0a53a"/><circle cx="48" cy="35" r="7" fill="#ffe07a"/><path d="M48 7 Q70 20 72 50" fill="none" stroke="#2b54c9" stroke-width="2"/><path d="M48 7 Q30 22 26 52" fill="none" stroke="#d0342c" stroke-width="2"/><path d="M95 60 L95 10 M95 60 L210 60" stroke="#56635f" stroke-width="1.5"/><path d="M98 50 L130 30 L150 22 L152 40 L175 32 L177 26 L208 22" fill="none" stroke="#2b54c9" stroke-width="2.5"/><path d="M98 56 L130 44 L150 38 L150 60 M175 52 L208 50" fill="none" stroke="#d0342c" stroke-width="2.5"/></svg>
+        <b>지구 내부 구조 추정하기</b><span>지구시스템과학 · 42~43쪽 — 탐침으로 깊이별 P파·S파 속도를 재어 불연속면을 찾고, 심화에서는 암영대로 액체 외핵과 내핵을 추론해요.</span>
+      </button>
     </div>
     <div class="seg" role="radiogroup" aria-label="단계">
       <button role="radio" data-lv="0" aria-checked="true">기본</button>
@@ -175,7 +179,7 @@ const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const UP = V3(0, 1, 0);
 const LV = ['초급', '중급', '고급'];
 // 두 단계(기본·심화)만 보여 줘요: [기본, 심화]에 쓰는 원래 단계 번호
-const LV_PICK = { pol: [0, 1], moho: [0, 1] };
+const LV_PICK = { pol: [0, 1], moho: [0, 1], intr: [0, 1] };
 const LV_NAME = ['기본', '심화'];
 const lvPick = exp => LV_PICK[exp] || [0, 1];
 const lvFix = (exp, lv) => { const p = lvPick(exp); return p.includes(lv) ? lv : lv > 0 ? p[1] : p[0]; };
@@ -460,7 +464,7 @@ function drawMenu(g, s) {
   const W = s.cw, half = (W - 80) / 2;
   g.fillStyle = '#6a7773'; g.font = `700 24px ${FONT}`; g.fillText('실험 고르기', 44, 156);
   const grpOf = k => (HUB[k] || 'earth/').split('/')[0], myG = grpOf(state.exp || menuSel.exp);
-  [['pol', '편광 현미경 관찰 (34·35쪽)'], ['moho', '지각의 두께 구하기 (40·41쪽)']].filter(([k]) => grpOf(k) === myG).forEach(([k, l], i, A) => { const nc = A.length > 4 ? 3 : 2, cw = (W - 64 - 16 * (nc - 1)) / nc; sbtn(s, g, 'm-' + k, 32 + (i % nc) * (cw + 16), 172 + Math.floor(i / nc) * 82, cw, 70, l, { on: menuSel.exp === k, size: nc === 3 ? 24 : 28, click: () => { menuSel.exp = k; } }); });
+  [['pol', '편광 현미경 관찰 (34·35쪽)'], ['moho', '지각의 두께 구하기 (40·41쪽)'], ['intr', '지구 내부 구조 추정하기 (42·43쪽)']].filter(([k]) => grpOf(k) === myG).forEach(([k, l], i, A) => { const nc = A.length > 4 ? 3 : 2, cw = (W - 64 - 16 * (nc - 1)) / nc; sbtn(s, g, 'm-' + k, 32 + (i % nc) * (cw + 16), 172 + Math.floor(i / nc) * 82, cw, 70, l, { on: menuSel.exp === k, size: nc === 3 ? 24 : 28, click: () => { menuSel.exp = k; } }); });
   g.fillStyle = '#6a7773'; g.font = `700 24px ${FONT}`; g.fillText('단계', 44, 368);
   const bw = (W - 64 - 32) / 3;
   const bw2 = (W - 64 - 16) / 2; lvPick(menuSel.exp).forEach((lv, i) => sbtn(s, g, 'm-lv' + i, 32 + i * (bw2 + 16), 384, bw2, 80, LV_NAME[i], { on: lvFix(menuSel.exp, menuSel.level) === lv, size: 32, click: () => { menuSel.level = lv; } }));
@@ -1106,6 +1110,496 @@ function imConsole(G, list, rows) {
 const IM_RT = { R: 30, E: 3 };
 function imRtDir(lam, bet, l0, E = 1, R = IM_RT.R) { const a = (lam - l0) * (Math.PI / 180), b = clamp(bet * E, -80, 80) * (Math.PI / 180); return V3(-Math.sin(a) * Math.cos(b) * R, Math.sin(b) * R, -Math.cos(a) * Math.cos(b) * R); }
 const IMS = {};
+
+/* ===================================================================
+   지구 내부 구조 추정하기 (지구시스템과학 42~43쪽)
+   기본: 단면을 잘라 낸 지구 모형에 탐침을 지표에서 중심까지 내리며 깊이별 P파·S파 속도를 기록해
+         속도 분포 그래프를 완성하고, 속도가 급변하는 불연속면(모호면·670 km·구텐베르크·레만)과
+         깊이 약 100~250 km의 저속층(연약권)을 찾아 지구 내부를 층으로 나눈다.
+   심화: 지구 단면에서 진원으로부터 P파·S파를 실제 속도 구조대로 굴절시켜 보내고, 진앙 거리 10°마다 놓인
+         관측소의 기록으로 S파·P파 암영대를 찾는다. '외핵이 고체라면', '내핵이 없다면'과 비교해
+         외핵이 액체이고 내핵이 있음을 추론한다.
+   =================================================================== */
+const IR_LV = [
+  { desc: '교과서 42~43쪽: 잘라 낸 지구 모형에 탐침을 지표에서 중심까지 내리며 깊이에 따른 P파·S파 속도 그래프를 완성해요. 속도가 갑자기 변하는 깊이를 찾아 지구 내부를 몇 개의 층으로 나눌 수 있는지, 깊이 약 200 km에서 P파가 느려지는 까닭은 무엇인지 알아봐요.' },
+  { desc: '교과서 42쪽: 지구 단면에서 진원으로부터 P파와 S파를 보내 진앙 거리마다 관측소 기록을 모아 S파·P파 암영대를 찾아요. 외핵이 고체라면, 내핵이 없다면 어떻게 달라지는지 비교해 외핵과 내핵의 존재를 추론해요.' }
+];
+const IRG = new THREE.Group(); labRoot.add(IRG); IRG.visible = false;
+const irx = { key: 'intr', name: '지구 내부 구조 추정하기', g: IRG, grabs: [], pickables: [], cAns: {}, mPrev: [], warnT: -1e9 };
+const irWarn = msg => { const now = performance.now(); if (now - irx.warnT < 1500) return; irx.warnT = now; tone(300, 220, 0.18, 0.05, 'square'); log(msg, true); };
+function irChanged() { checkMissions(); irDrawCard(); markScreens(); renderBar(); drawerDirty = true; irx.vsig = performance.now(); }
+function irBtn(G, label, pos, col, onClick, w = 0.06) {
+  const bm = new THREE.Mesh(new RoundedBoxGeometry(w, 0.012, 0.026, 2, 0.004), new THREE.MeshStandardMaterial({ color: col, roughness: 0.45 }));
+  bm.position.copy(pos); G.add(bm);
+  const tex = canvasTex(320, 96, () => {}), lab = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.95, 0.022), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
+  lab.rotation.x = -Math.PI / 2; lab.position.y = 0.0062; lab.userData.noRest = true; bm.add(lab);
+  bm.userData.setText = t => { if (bm.userData.t === t) return; bm.userData.t = t; const g = tex.userData.g; g.clearRect(0, 0, 320, 96); g.fillStyle = '#fff'; g.textAlign = 'center'; fitFont(g, t, 900, 46, 300); g.fillText(t, 160, 64); g.textAlign = 'left'; tex.needsUpdate = true; };
+  bm.userData.setText(label); bm.userData.sel = on => { bm.material.color.set(col); if (on) bm.material.color.lerp(new THREE.Color(0xc0861a), 0.75); };
+  const o = { kind: 'btn', root: bm, onClick: () => { bm.position.y = pos.y - 0.003; setTimeout(() => { bm.position.y = pos.y; }, 150); onClick(); } }; own(o, [bm], irx.pickables); return bm;
+}
+/* ---------- velocity model (PREM 근사; 하부 맨틀은 위로 볼록) ---------- */
+const IR_RE = 6371;
+// [top, bottom, vp top, vp bottom, vs top, vs bottom, key, exponent]
+const IR_L = [
+  [0, 35, 5.8, 6.6, 3.4, 3.8, 'cr'], [35, 90, 8.05, 8.1, 4.5, 4.55, 'lid'], [90, 160, 8.1, 7.8, 4.55, 4.3, 'lv1'], [160, 250, 7.8, 8.15, 4.3, 4.45, 'lv2'],
+  [250, 670, 8.15, 10.2, 4.45, 5.5, 'um'], [670, 2900, 10.75, 13.7, 5.95, 7.25, 'lm', 2], [2900, 5100, 8.06, 10.7, 0, 0, 'oc'], [5100, 6371, 11.7, 11.9, 3.5, 3.67, 'ic']];
+const irLayer = d => { for (let i = 0; i < IR_L.length; i++) if (d <= IR_L[i][1]) return i; return IR_L.length - 1; };
+function irVL(i, d, ph, sc) {
+  const L = IR_L[i], f0 = clamp((d - L[0]) / (L[1] - L[0]), 0, 1), f = L[7] ? 1 - Math.pow(1 - f0, L[7]) : f0; let vp = L[2] + (L[3] - L[2]) * f, vs = L[4] + (L[5] - L[4]) * f;
+  if (sc === 'solid' && L[6] === 'oc') vs = 4.3 + 0.9 * f0;
+  if (sc === 'noic' && L[6] === 'ic') { vp = 10.7 + 0.3 * f0; vs = 0; }
+  return ph === 'P' ? vp : vs;
+}
+const irV = (d, ph, sc) => irVL(irLayer(d), d, ph, sc);
+/* ---------- ray tracing in the layered sphere ---------- */
+function irTrace(ph, a, sc, ds = 6, keep = 7) {
+  const h = 30; let x = 0, y = IR_RE - h, ux = Math.sin(a), uy = -Math.cos(a), t = 0, L = irLayer(h), ic = false; const pts = [[x, y, 0]];
+  for (let k = 0; k < 9000; k++) {
+    const r = Math.hypot(x, y), d = IR_RE - r, v = irVL(L, d, ph, sc); if (v <= 0) return { pts, end: null };
+    const L0 = IR_L[L], e = 0.5, dd = Math.min(Math.max(d, L0[0] + e), L0[1] - e), dvdd = (irVL(L, dd + e, ph, sc) - irVL(L, dd - e, ph, sc)) / (2 * e);
+    const nn = 1 / v, g = dvdd / (v * v), gx = g * x / r, gy = g * y / r, gt = gx * ux + gy * uy;
+    ux += (gx - gt * ux) / nn * ds; uy += (gy - gt * uy) / nn * ds; const un = Math.hypot(ux, uy); ux /= un; uy /= un;
+    const nx = x + ux * ds, ny = y + uy * ds, nr = Math.hypot(nx, ny), nd = IR_RE - nr;
+    if (nd <= 0) { const f = (IR_RE - r) / (nr - r); x += ux * ds * f; y += uy * ds * f; t += ds * f / v; pts.push([x, y, t]); return { pts, ic, end: { th: Math.atan2(x, y) * 180 / Math.PI, t } }; }
+    const nL = irLayer(nd);
+    if (nL !== L) {
+      const bd = nL > L ? IR_L[L][1] : IR_L[L][0], br = IR_RE - bd; let lo = 0, hi = ds;
+      for (let q = 0; q < 18; q++) { const m = (lo + hi) / 2, mr = Math.hypot(x + ux * m, y + uy * m); if ((mr > br) === (r > br)) lo = m; else hi = m; }
+      x += ux * lo; y += uy * lo; t += lo / v; const v2 = irVL(nL, nL > L ? bd + 0.01 : bd - 0.01, ph, sc);
+      const rr0 = Math.hypot(x, y), qx = x / rr0, qy = y / rr0, cr = ux * qx + uy * qy, s1 = Math.sqrt(Math.max(0, 1 - cr * cr)); pts.push([x, y, t]);
+      if (v2 <= 0) return { pts, end: null, stop: true };
+      const s2 = s1 * v2 / v;
+      if (s2 >= 1) { ux -= 2 * cr * qx; uy -= 2 * cr * qy; if (bd === 5100 && sc !== 'noic') ic = true; continue; }
+      const c2 = Math.sqrt(1 - s2 * s2) * Math.sign(cr), tx = ux - cr * qx, ty = uy - cr * qy, tn = Math.hypot(tx, ty) || 1;
+      ux = qx * c2 + tx / tn * s2; uy = qy * c2 + ty / tn * s2; L = nL; if (IR_L[L][6] === 'ic' && sc !== 'noic') ic = true; x += ux * 0.02; y += uy * 0.02; continue;
+    }
+    x = nx; y = ny; t += ds / v; if (k % keep === 0) pts.push([x, y, t]);
+  }
+  return { pts, end: null };
+}
+const IR_ST = Array.from({ length: 18 }, (_, i) => (i + 1) * 10);
+const IR_SC = [{ k: 'real', n: '실제 지구' }, { k: 'solid', n: '외핵이 고체라면' }, { k: 'noic', n: '내핵이 없다면' }];
+const IR_CACHE = {};
+function irRays(sc) { // detection rays (fine) + drawing rays (coarse)
+  if (IR_CACHE[sc]) return IR_CACHE[sc];
+  const out = { P: {}, S: {} };
+  for (const ph of ['P', 'S']) {
+    const det = [], vis = [];
+    const angs = []; for (let i = 0; i < 380; i++) angs.push(i / 380 * 16); for (let i = 0; i < 260; i++) angs.push(16 + i / 260 * 74);
+    for (const a of angs) { const r = irTrace(ph, a * Math.PI / 180, sc, 7, 1e9); if (r.end && r.end.th > 0) det.push({ th: r.end.th, t: r.end.t, ic: r.ic, core: r.pts.some(p => Math.hypot(p[0], p[1]) < IR_RE - 2900 + 1) }); }
+    const va = []; for (let i = 1; i <= 46; i++) va.push(i / 46 * 88); for (let i = 0; i < 14; i++) va.push(5.2 + i * 0.22); va.sort((p, q) => p - q);
+    for (const a of va) { const r = irTrace(ph, a * Math.PI / 180, sc, 6, 7); vis.push({ pts: r.pts, ic: r.ic, end: r.end, tEnd: r.pts[r.pts.length - 1][2] }); }
+    const dirMax = det.filter(d => !d.core).reduce((m, d) => Math.max(m, d.th), 0), coreMin = det.filter(d => d.core && !d.ic).reduce((m, d) => Math.min(m, d.th), 999);
+    const st = IR_ST.map(th => { let best = null, strong = false; for (const d of det) if (Math.abs(d.th - th) <= 1.6) { if (!d.ic || d.th > coreMin) strong = true; if (!best || d.t < best.t) best = d; } return best ? { t: best.t, weak: !strong } : null; });
+    out[ph] = { det, vis, st, dirMax, coreMin, tMax: Math.max(...vis.map(v => v.tEnd)) };
+  }
+  IR_CACHE[sc] = out; return out;
+}
+/* ---------- boundaries ---------- */
+const IR_B = [
+  { k: 'moho', d: 35, n: '모호면', sub: '지각 | 맨틀', zoom: true, tol: 18 },
+  { k: 'b670', d: 670, n: '670 km 불연속면', sub: '상부 맨틀 | 하부 맨틀', tol: 160 },
+  { k: 'gut', d: 2900, n: '구텐베르크 불연속면', sub: '맨틀 | 외핵', tol: 220 },
+  { k: 'leh', d: 5100, n: '레만 불연속면', sub: '외핵 | 내핵', tol: 220 }];
+const IR_LAYERS = [{ n: '지각', d0: 0, d1: 35, c: '#9a6a3a' }, { n: '상부 맨틀', d0: 35, d1: 670, c: '#d9783a' }, { n: '하부 맨틀', d0: 670, d1: 2900, c: '#c4502e' }, { n: '외핵', d0: 2900, d1: 5100, c: '#f0a53a' }, { n: '내핵', d0: 5100, d1: 6371, c: '#ffe07a' }];
+/* ---------- 3-D: cut-away globe (기본) ---------- */
+const IRGL = { c: V3(-0.18, 0.2, -0.13), R: 0.13 };
+const IR_DR = V3(Math.SQRT1_2, 0, Math.SQRT1_2), IR_NR = V3(-Math.SQRT1_2, 0, Math.SQRT1_2), IR_DL = V3(-Math.SQRT1_2, 0, Math.SQRT1_2), IR_NL = V3(Math.SQRT1_2, 0, Math.SQRT1_2);
+function irEarthTex() {
+  return canvasTex(1024, 512, g => {
+    const W = 256, H = 128, img = g.createImageData(W, H), Rn = snRand(77), N = 24, grid = Array.from({ length: (N + 1) * (N / 2 + 1) }, () => Rn());
+    const vn = (u, v, s) => { const x = u * s, y = v * s, i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, w = s + 1, gg = (a, b) => grid[((b % (N / 2 + 1)) * (N + 1) + (a % (N + 1))) % grid.length], sm = q => q * q * (3 - 2 * q); const a = gg(i, j), b = gg(i + 1, j), c = gg(i, j + 1), d = gg(i + 1, j + 1); void w; return a + (b - a) * sm(fx) + (c - a) * sm(fy) + (a - b - c + d) * sm(fx) * sm(fy); };
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const u = i / W, v = j / H; let n = 0, amp = 0.55, s = 6; for (let o = 0; o < 4; o++) { n += vn(u, v, s) * amp; amp *= 0.5; s *= 2; } const lat = Math.abs(v - 0.5) * 2, q = (j * W + i) * 4;
+      let c; if (lat > 0.86) c = [236, 242, 246]; else if (n > 0.52) { const k = clamp((n - 0.52) * 4, 0, 1); c = lat > 0.6 ? [150, 150, 120] : [70 + 90 * k, 120 + 40 * k, 60 + 30 * k]; } else { const k = clamp((0.52 - n) * 3, 0, 1); c = [30 - 14 * k, 90 - 30 * k, 150 - 20 * k]; }
+      img.data[q] = c[0]; img.data[q + 1] = c[1]; img.data[q + 2] = c[2]; img.data[q + 3] = 255; }
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H; cv.getContext('2d').putImageData(img, 0, 0); g.imageSmoothingEnabled = true; g.drawImage(cv, 0, 0, 1024, 512);
+  });
+}
+function irBuildGlobe(G) {
+  const A = {}, { c, R } = IRGL;
+  const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, c.y - R + 0.01, 32), new THREE.MeshStandardMaterial({ color: 0x3a3f46, roughness: 0.5, metalness: 0.3 })); ped.position.set(c.x, (c.y - R + 0.01) / 2, c.z); G.add(ped);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.006, 10, 40), M.dark); ring.rotation.x = Math.PI / 2; ring.position.set(c.x, c.y - R + 0.01, c.z); G.add(ring);
+  A.shell = new THREE.Mesh(new THREE.SphereGeometry(R, 72, 48, Math.PI * 3 / 4, Math.PI * 3 / 2), new THREE.MeshStandardMaterial({ map: irEarthTex(), roughness: 0.7 })); A.shell.position.copy(c); A.shell.castShadow = true; G.add(A.shell);
+  A.ftex = canvasTex(1024, 1024, () => {}); A.ftexL = canvasTex(1024, 1024, () => {});
+  const mk = (d, nrm, flipY) => { const m = new THREE.Mesh(new THREE.CircleGeometry(R * 0.999, 96, -Math.PI / 2, Math.PI), new THREE.MeshBasicMaterial({ map: flipY ? A.ftexL : A.ftex, toneMapped: false, side: THREE.DoubleSide })); const Y = flipY ? V3(0, -1, 0) : V3(0, 1, 0); m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(d, Y, nrm)); m.position.copy(c); G.add(m); return m; };
+  A.faceR = mk(IR_DR, IR_NR, false); A.faceL = mk(IR_DL, IR_NL, true);
+  const o = { kind: 'btn', root: A.faceR, onClick: p => { if (!p) return; const wp = p.clone().applyMatrix4(labRoot.matrixWorld); A.faceR.updateMatrixWorld(true); const l = A.faceR.worldToLocal(wp); irSetDepth((1 - Math.hypot(l.x, l.y) / R) * IR_RE, true); } }; own(o, [A.faceR], irx.pickables);
+  A.probe = new THREE.Mesh(new THREE.SphereGeometry(0.0065, 20, 14), new THREE.MeshStandardMaterial({ color: 0x3af0ff, emissive: 0x1ab8d8, emissiveIntensity: 1.2 })); G.add(A.probe);
+  A.halo = new THREE.Mesh(new THREE.RingGeometry(0.009, 0.0125, 32), new THREE.MeshBasicMaterial({ color: 0x7af4ff, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false })); G.add(A.halo);
+  A.cable = new THREE.Mesh(new THREE.CylinderGeometry(0.0016, 0.0016, 1, 8), new THREE.MeshStandardMaterial({ color: 0x9ae8f4, emissive: 0x2a8898, emissiveIntensity: 0.6 })); G.add(A.cable);
+  A.tag = csLabel('깊이 0 km', 'P 5.8 · S 3.4 km/s', 0.085, '#ffffff'); G.add(A.tag);
+  A.labs = IR_LAYERS.map(L => { const m = csLabel(L.n, `${L.d0}~${L.d1} km`, 0.06, '#ffffff'); m.visible = false; G.add(m); return m; });
+  const LP = [[1.13, 80], [0.945, 62], [0.72, 44], [0.38, 30], [0.0, 0]];
+  IR_LAYERS.forEach((L, i) => { const [k, deg] = LP[i], rm = R * k, ang = deg * Math.PI / 180, p = c.clone().addScaledVector(IR_DR, rm * Math.cos(ang)).addScaledVector(UP, rm * Math.sin(ang)).addScaledVector(IR_NR, 0.014); if (i === 4) p.copy(c).add(V3(0.004, -0.016, 0.03)); else p.add(V3(0, 0, 0.008)); A.labs[i].position.copy(p); A.labs[i].scale.setScalar(0.85); });
+  // depth slider on the desk
+  const S = { x0: -0.36, x1: -0.06, z: 0.125 }; A.S = S;
+  const tr = new THREE.Mesh(new RoundedBoxGeometry(S.x1 - S.x0 + 0.03, 0.006, 0.018, 2, 0.003), M.dark); tr.position.set((S.x0 + S.x1) / 2, 0.003, S.z); G.add(tr); blob(G, (S.x0 + S.x1) / 2, S.z, S.x1 - S.x0 + 0.06, 0.05, 0.35);
+  A.ticks = []; for (let k = 0; k <= 6; k++) { const tk = new THREE.Mesh(new THREE.BoxGeometry(0.0015, 0.0012, 0.022), new THREE.MeshBasicMaterial({ color: 0xcfd6d8 })); tk.position.set(S.x0 + (S.x1 - S.x0) * k / 6, 0.0066, S.z); G.add(tk); A.ticks.push(tk); }
+  A.sl0 = csFlat(G, '지표 0 km', null, S.x0, S.z + 0.03, 0.05); A.sl1 = csFlat(G, '중심 6371 km', null, S.x1, S.z + 0.03, 0.06); csFlat(G, '탐침 깊이', '손잡이를 밀어 탐침을 내려요', (S.x0 + S.x1) / 2, S.z + 0.034, 0.1);
+  const kg = new THREE.Group(), cap = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.012, 0.024, 20), new THREE.MeshStandardMaterial({ color: 0x1a9ab8, roughness: 0.4 })); cap.position.y = 0.012; cap.castShadow = true; kg.add(cap);
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.0115, 0.0115, 0.002, 20), new THREE.MeshStandardMaterial({ color: 0xd9f4fa })); top.position.y = 0.0245; kg.add(top); G.add(kg);
+  const ko = { kind: 'irknob', root: kg, held: null, desk: false, deskMode: 'drag', anim: null, tip: V3(), seg: [V3(), V3(0, 0.024, 0)], anchor: V3(0, 0.012, 0), homeP: V3(S.x0, 0.006, S.z), homeQ: new THREE.Quaternion(), pickMsg: '탐침 손잡이를 잡았어요. 오른쪽으로 밀면 탐침이 지구 중심 쪽으로 내려가요' };
+  own(ko, [cap, top], irx.pickables); irx.grabs.push(ko); allGrabs.push(ko);
+  const fromX = x => { const f = clamp((x - S.x0) / (S.x1 - S.x0), 0, 1); return f * (irx.zoom ? 300 : IR_RE); };
+  ko.onHeld = p => irSetDepth(fromX(p.x)); ko.deskMoveFn = () => { const h = rayToPlane(0.018); if (h) irSetDepth(fromX(h.x)); };
+  ko.settle = () => { ko.anim = null; irPoseKnob(); irChanged(); }; A.knob = ko;
+  return A;
+}
+function irPoseKnob() { const A = irx.A, S = A.S, f = irx.zoom ? clamp(irx.depth / 300, 0, 1) : irx.depth / IR_RE; A.knob.root.position.set(S.x0 + f * (S.x1 - S.x0), 0.006, S.z); }
+function irPoseProbe() {
+  const A = irx.A, { c, R } = IRGL, rho = R * (1 - irx.depth / IR_RE), p = c.clone().addScaledVector(IR_DR, rho).addScaledVector(IR_NR, 0.004);
+  A.probe.position.copy(p); A.halo.position.copy(p).addScaledVector(IR_NR, 0.001); A.halo.lookAt(p.clone().add(IR_NR));
+  const s = c.clone().addScaledVector(IR_DR, R + 0.012).addScaledVector(IR_NR, 0.004), mid = s.clone().add(p).multiplyScalar(0.5), len = s.distanceTo(p);
+  A.cable.position.copy(mid); A.cable.scale.y = Math.max(0.001, len); A.cable.quaternion.setFromUnitVectors(UP, s.clone().sub(p).normalize());
+  A.tag.position.copy(c).add(V3(0.075, R + 0.035, 0.05));
+}
+function irDrawFace() {
+  const A = irx.A, g = A.ftex.userData.g, C = 512, S = 510 / IR_RE, rad = d => (IR_RE - d) * S;
+  g.clearRect(0, 0, 1024, 1024);
+  if (irx.layers) {
+    IR_LAYERS.forEach(L => { const r0 = rad(L.d0), gr = g.createRadialGradient(C, C, rad(L.d1), C, C, r0); gr.addColorStop(0, L.c); gr.addColorStop(1, L.c); g.fillStyle = gr; g.beginPath(); g.arc(C, C, r0, 0, 7); g.fill(); });
+    const glow = g.createRadialGradient(C, C, 0, C, C, rad(2900)); glow.addColorStop(0, 'rgba(255,255,220,.55)'); glow.addColorStop(1, 'rgba(255,255,220,0)'); g.fillStyle = glow; g.beginPath(); g.arc(C, C, rad(2900), 0, 7); g.fill();
+  } else {
+    const gr = g.createRadialGradient(C, C, 0, C, C, 512); gr.addColorStop(0, '#7a7570'); gr.addColorStop(1, '#5a5550'); g.fillStyle = gr; g.beginPath(); g.arc(C, C, 512, 0, 7); g.fill();
+    const Rn = snRand(5); g.fillStyle = 'rgba(255,255,255,.05)'; for (let i = 0; i < 900; i++) { const a = Rn() * 7, r = Math.sqrt(Rn()) * 505; g.fillRect(C + Math.cos(a) * r, C + Math.sin(a) * r, 3, 3); }
+    g.fillStyle = 'rgba(255,255,255,.35)'; g.font = `900 150px ${FONT}`; g.textAlign = 'center'; g.fillText('?', C + 250, C - 150); g.fillText('?', C + 250, C + 250); g.textAlign = 'left';
+  }
+  if (irx.lvz) { g.strokeStyle = 'rgba(255,90,40,.9)'; g.lineWidth = Math.max(4, (250 - 100) * S); g.setLineDash([16, 10]); g.beginPath(); g.arc(C, C, rad(175), 0, 7); g.stroke(); g.setLineDash([]); }
+  for (const b of IR_B) if (irx.found[b.k]) { g.strokeStyle = '#ffffff'; g.lineWidth = 5; g.beginPath(); g.arc(C, C, rad(b.d), 0, 7); g.stroke(); g.strokeStyle = 'rgba(20,20,20,.5)'; g.lineWidth = 1.5; g.beginPath(); g.arc(C, C, rad(b.d) - 3, 0, 7); g.stroke(); }
+  const gL = A.ftexL.userData.g; gL.clearRect(0, 0, 1024, 1024); gL.drawImage(g.canvas, 0, 0); A.ftexL.needsUpdate = true;
+  // depth scale along the horizontal radius (right face only)
+  g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 3; g.beginPath(); g.moveTo(C, C); g.lineTo(C + 512, C); g.stroke();
+  for (let d = 0; d <= IR_RE; d += 1000) { const x = C + rad(d); g.beginPath(); g.moveTo(x, C - 12); g.lineTo(x, C + 12); g.stroke(); }
+  // explored part of the path
+  g.strokeStyle = '#3af0ff'; g.lineWidth = 7; let on = false; g.beginPath(); for (let d = 0; d <= IR_RE; d += 10) { const c = irx.cov[Math.min(IR_RE, d)]; const x = C + rad(d); if (c && !on) { g.moveTo(x, C); on = true; } else if (c) g.lineTo(x, C); else on = false; } g.stroke();
+  A.ftex.needsUpdate = true;
+}
+/* ---------- 3-D: cross-section disk + stations (심화) ---------- */
+const IRD = { c: V3(-0.2, 0.19, -0.2), R: 0.13, cw: 1024 };
+function irBuildDisk(G) {
+  const D = {}, { c, R } = IRD;
+  const back = new THREE.Mesh(new THREE.CylinderGeometry(R + 0.006, R + 0.006, 0.012, 96), new THREE.MeshStandardMaterial({ color: 0x23272e, roughness: 0.6 })); back.rotation.x = Math.PI / 2; back.position.copy(c).add(V3(0, 0, -0.007)); G.add(back);
+  for (const sx of [-1, 1]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.016, c.y - R, 0.04), M.dark); leg.position.set(c.x + sx * 0.06, (c.y - R) / 2, c.z - 0.01); G.add(leg); }
+  D.tex = canvasTex(IRD.cw, IRD.cw, () => {}); D.face = new THREE.Mesh(new THREE.CircleGeometry(R, 128), new THREE.MeshBasicMaterial({ map: D.tex, toneMapped: false })); D.face.position.copy(c); G.add(D.face);
+  D.bg = {}; D.st = IR_ST.map(th => { const a = th * Math.PI / 180, g = new THREE.Group(); g.position.copy(c).add(V3(Math.sin(a) * (R + 0.013), Math.cos(a) * (R + 0.013), 0.004)); g.rotation.z = -a; G.add(g);
+    const box = new THREE.Mesh(new RoundedBoxGeometry(0.016, 0.01, 0.012, 2, 0.002), new THREE.MeshStandardMaterial({ color: 0xd8dde4, roughness: 0.4 })); g.add(box);
+    const lp = new THREE.Mesh(new THREE.SphereGeometry(0.0034, 12, 8), new THREE.MeshBasicMaterial({ color: 0x444444, toneMapped: false })); lp.position.set(-0.0042, 0.006, 0.004); g.add(lp);
+    const ls = new THREE.Mesh(new THREE.SphereGeometry(0.0034, 12, 8), new THREE.MeshBasicMaterial({ color: 0x444444, toneMapped: false })); ls.position.set(0.0042, 0.006, 0.004); g.add(ls);
+    if (th % 30 === 0) { const lb = csLabel(`${th}°`, null, 0.026); lb.position.copy(c).add(V3(Math.sin(a) * (R + 0.034), Math.cos(a) * (R + 0.034), 0.006)); G.add(lb); }
+    return { g, lp, ls }; });
+  D.epi = new THREE.Mesh(new THREE.ConeGeometry(0.008, 0.016, 5), new THREE.MeshStandardMaterial({ color: 0xff5a3a, emissive: 0xff3a1a, emissiveIntensity: 0.5 })); D.epi.rotation.x = Math.PI; D.epi.position.copy(c).add(V3(0, R + 0.012, 0.004)); G.add(D.epi);
+  const el = csLabel('진원', null, 0.03, '#ffffff', '#c0362a'); el.position.copy(c).add(V3(-0.03, R + 0.02, 0.006)); G.add(el);
+  const lg = csLabel('관측소: 왼쪽 등 P파 · 오른쪽 등 S파', null, 0.15); lg.position.copy(c).add(V3(0, -R - 0.03, 0.03)); G.add(lg);
+  return D;
+}
+function irDiskBg(sc) {
+  const D = irx.D; if (D.bg[sc]) return D.bg[sc];
+  const W = IRD.cw, C = W / 2, S = (W / 2 - 4) / IR_RE, cv = document.createElement('canvas'); cv.width = cv.height = W; const g = cv.getContext('2d');
+  const lay = [{ d0: 0, c: '#b88a5a' }, { d0: 35, c: '#d88a52' }, { d0: 670, c: '#c86a42' }, { d0: 2900, c: sc === 'solid' ? '#a8a29a' : '#f0b04a' }, ...(sc === 'noic' ? [] : [{ d0: 5100, c: '#ffe38a' }])];
+  lay.forEach(L => { g.fillStyle = L.c; g.beginPath(); g.arc(C, C, (IR_RE - L.d0) * S, 0, 7); g.fill(); });
+  const sh = g.createRadialGradient(C - 120, C - 160, 40, C, C, C); sh.addColorStop(0, 'rgba(255,255,255,.12)'); sh.addColorStop(1, 'rgba(0,0,0,.18)'); g.fillStyle = sh; g.beginPath(); g.arc(C, C, C - 4, 0, 7); g.fill();
+  g.fillStyle = 'rgba(30,20,10,.75)'; g.textAlign = 'center'; g.font = `800 30px ${FONT}`;
+  g.fillText('맨틀', C - 300, C + 40); g.fillText(sc === 'solid' ? '외핵 (고체라면)' : '외핵 (액체)', C - 180, C - 60); if (sc !== 'noic') g.fillText('내핵', C - 40, C + 10); g.textAlign = 'left';
+  g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 2; g.setLineDash([8, 8]); g.beginPath(); g.moveTo(C, 4); g.lineTo(C, W - 4); g.stroke(); g.setLineDash([]);
+  // angular ticks
+  g.strokeStyle = 'rgba(20,20,20,.55)'; g.lineWidth = 3; for (let th = 0; th <= 180; th += 10) { const a = th * Math.PI / 180; g.beginPath(); g.moveTo(C + Math.sin(a) * (C - 4), C - Math.cos(a) * (C - 4)); g.lineTo(C + Math.sin(a) * (C - 22), C - Math.cos(a) * (C - 22)); g.stroke(); }
+  D.bg[sc] = cv; return cv;
+}
+function irDrawDisk() {
+  const D = irx.D, g = D.tex.userData.g, W = IRD.cw, C = W / 2, S = (W / 2 - 4) / IR_RE, sc = irx.scen, tau = irx.qanim ? irx.tau : (irx.obs[sc] ? 1e9 : -1);
+  g.clearRect(0, 0, W, W); g.drawImage(irDiskBg(sc), 0, 0);
+  // shadow zones on the rim
+  const RR = IR_CACHE[sc];
+  if (RR && irx.obs[sc] && !irx.qanim) {
+    const arc = (a0, a1, col, r) => { g.strokeStyle = col; g.lineWidth = 16; g.beginPath(); g.arc(C, C, r, -Math.PI / 2 + a0 * Math.PI / 180, -Math.PI / 2 + a1 * Math.PI / 180); g.stroke(); };
+    if (sc === 'real' && irx.shadow.S) arc(RR.S.dirMax, 180, 'rgba(220,50,50,.85)', C - 14);
+    if (sc === 'real' && irx.shadow.P) arc(RR.P.dirMax, RR.P.coreMin, 'rgba(40,90,220,.85)', C - 32);
+  }
+  if (tau >= 0 && RR) {
+    for (const ph of ['S', 'P']) for (const ray of RR[ph].vis) {
+      const P = ray.pts, col = ph === 'P' ? (ray.ic ? 'rgba(120,180,255,.75)' : 'rgba(30,80,230,.8)') : 'rgba(210,40,40,.8)';
+      for (const side of [1, -1]) { g.strokeStyle = side > 0 ? col : col.replace(/[\d.]+\)$/, '.22)'); g.lineWidth = side > 0 ? (ray.ic ? 1.6 : 2.4) : 1.4; g.beginPath(); let head = null;
+        for (let i = 0; i < P.length; i++) { const [x, y, t] = P[i]; if (t > tau) { if (i > 0) { const [x0, y0, t0] = P[i - 1], f = (tau - t0) / (t - t0); head = [x0 + (x - x0) * f, y0 + (y - y0) * f]; g.lineTo(C + side * head[0] * S, C - head[1] * S); } break; } const px = C + side * x * S, py = C - y * S; i ? g.lineTo(px, py) : g.moveTo(px, py); }
+        g.stroke(); if (head && side > 0) { g.fillStyle = ph === 'P' ? '#cfe2ff' : '#ffd0d0'; g.beginPath(); g.arc(C + head[0] * S, C - head[1] * S, 4, 0, 7); g.fill(); } }
+    }
+  }
+  g.fillStyle = '#ff3a1a'; g.beginPath(); for (let k = 0; k < 10; k++) { const a = k / 10 * Math.PI * 2 - Math.PI / 2, r0 = k % 2 ? 8 : 18; g.lineTo(C + Math.cos(a) * r0, C - (IR_RE - 30) * S + Math.sin(a) * r0); } g.fill();
+  if (irx.qanim) { g.fillStyle = 'rgba(10,16,30,.8)'; rr(g, C - 170, C + 300, 340, 56, 12); g.fill(); g.fillStyle = '#ffd166'; g.font = `800 30px ${FONT}`; g.textAlign = 'center'; g.fillText(`지진 발생 후 ${(irx.tau / 60).toFixed(1)}분`, C, C + 338); g.textAlign = 'left'; }
+  D.tex.needsUpdate = true;
+}
+/* ---------- analysis board ---------- */
+const IRB = { cw: 1400, ch: 860, W: 0.40, c: V3(0.17, 0.2, -0.15), yaw: -0.32 };
+function irBuildBoard(G) {
+  const B = { h: IRB.W * IRB.ch / IRB.cw }, G0 = G; G = new THREE.Group(); G.position.copy(IRB.c); G.rotation.y = IRB.yaw; G0.add(G); const C0 = V3(0, 0, 0), cy = IRB.c.y;
+  const back = new THREE.Mesh(new RoundedBoxGeometry(IRB.W + 0.018, B.h + 0.018, 0.02, 3, 0.005), new THREE.MeshStandardMaterial({ color: 0x2a2f36, roughness: 0.7 })); back.position.copy(C0).add(V3(0, 0, -0.011)); back.castShadow = true; G.add(back);
+  for (const sx of [-1, 1]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.014, cy - B.h / 2, 0.04), M.dark); leg.position.set(sx * (IRB.W / 2 - 0.04), -cy + (cy - B.h / 2) / 2, -0.012); G.add(leg); }
+  B.tex = canvasTex(IRB.cw, IRB.ch, () => {}); B.face = new THREE.Mesh(new THREE.PlaneGeometry(IRB.W, B.h), new THREE.MeshBasicMaterial({ map: B.tex, toneMapped: false })); B.face.position.copy(C0); G.add(B.face);
+  const o = { kind: 'btn', root: B.face, onClick: p => { if (!p) return; const wp = p.clone().applyMatrix4(labRoot.matrixWorld); B.face.updateMatrixWorld(true); const l = B.face.worldToLocal(wp); irBoardClick((l.x / IRB.W + 0.5) * IRB.cw, (0.5 - l.y / B.h) * IRB.ch); } }; own(o, [B.face], irx.pickables);
+  return B;
+}
+const IRGR = { x0: 500, y0: 90, w: 850, h: 640 };
+function irGX(zoom, x0, w) { const dm = zoom ? 300 : IR_RE; return d => x0 + d / dm * w; }
+function irDrawVel(g, x0, y0, w, h, big) {
+  const zoom = irx.zoom, dm = zoom ? 300 : IR_RE, vmin = zoom ? 3 : 0, vmax = zoom ? 9 : 14, X = d => x0 + d / dm * w, Y = v => y0 + h - (v - vmin) / (vmax - vmin) * h, fs = big ? 1 : 0.55;
+  g.fillStyle = '#ffffff'; g.fillRect(x0, y0, w, h);
+  if (irx.layers && !zoom) IR_LAYERS.forEach(L => { g.fillStyle = L.c + '33'; g.fillRect(X(L.d0), y0, X(Math.min(dm, L.d1)) - X(L.d0), h); });
+  if (irx.lvz && zoom) { g.fillStyle = 'rgba(255,90,40,.14)'; g.fillRect(X(100), y0, X(250) - X(100), h); }
+  g.strokeStyle = '#d5dcd9'; g.lineWidth = 1; g.font = `600 ${Math.round(16 * fs + 2)}px ${FONT}`; g.fillStyle = '#56635f';
+  const dx = zoom ? 50 : 1000; for (let d = 0; d <= dm; d += dx) { g.beginPath(); g.moveTo(X(d), y0); g.lineTo(X(d), y0 + h); g.stroke(); g.textAlign = 'center'; g.fillText(`${d}`, X(d), y0 + h + 20 * fs + 4); }
+  for (let v = vmin; v <= vmax; v += zoom ? 1 : 2) { g.beginPath(); g.moveTo(x0, Y(v)); g.lineTo(x0 + w, Y(v)); g.stroke(); g.textAlign = 'right'; g.fillText(`${v}`, x0 - 6, Y(v) + 5); }
+  g.textAlign = 'left';
+  // curves (only explored depths)
+  const step = zoom ? 0.5 : 4;
+  for (const ph of ['P', 'S']) { g.strokeStyle = ph === 'P' ? '#2b54c9' : '#d0342c'; g.lineWidth = big ? 4 : 2.4; g.beginPath(); let on = false, pv = null;
+    for (let d = 0; d <= dm; d += step) { const c = irx.cov[Math.min(IR_RE, Math.round(d))], v = irV(d, ph, 'real'); if (!c || v <= 0) { on = false; continue; } if (!on) { g.moveTo(X(d), Y(v)); on = true; } else g.lineTo(X(d), Y(v)); pv = v; }
+    g.stroke(); void pv; }
+  // found boundaries
+  for (const b of IR_B) if (irx.found[b.k] && b.d <= dm && (!!b.zoom === !!zoom)) { g.strokeStyle = '#7a4a2a'; g.lineWidth = 2; g.setLineDash([8, 6]); g.beginPath(); g.moveTo(X(b.d), y0); g.lineTo(X(b.d), y0 + h); g.stroke(); g.setLineDash([]); if (big) { g.save(); g.translate(X(b.d) + 6, y0 + 10); g.rotate(Math.PI / 2); g.fillStyle = '#7a4a2a'; g.font = `800 17px ${FONT}`; g.fillText(`${b.n} (${b.d} km)`, 0, 0); g.restore(); } }
+  if (irx.lvz && zoom && big) { g.fillStyle = '#c0461a'; g.font = `800 18px ${FONT}`; g.fillText('저속층 (연약권)', X(110), y0 + 26); }
+  // probe marker
+  if (irx.depth <= dm) { g.strokeStyle = 'rgba(26,184,216,.9)'; g.lineWidth = 2; g.beginPath(); g.moveTo(X(irx.depth), y0); g.lineTo(X(irx.depth), y0 + h); g.stroke(); for (const ph of ['P', 'S']) { const v = irV(irx.depth, ph, 'real'); if (v > 0 && v >= vmin) { g.fillStyle = ph === 'P' ? '#2b54c9' : '#d0342c'; g.beginPath(); g.arc(X(irx.depth), Y(v), big ? 8 : 4, 0, 7); g.fill(); } } }
+  g.fillStyle = '#16231f'; g.font = `700 ${Math.round(16 * fs + 3)}px ${FONT}`; if (big) { g.fillText('속도(km/s)', x0 - 60, y0 - 14); g.textAlign = 'right'; g.fillText('깊이(km)', x0 + w, y0 + h + 48); g.textAlign = 'left'; }
+  g.fillStyle = '#2b54c9'; g.fillRect(x0 + w - (big ? 190 : 110), y0 + 10, big ? 26 : 14, 5); g.fillStyle = '#d0342c'; g.fillRect(x0 + w - (big ? 100 : 56), y0 + 10, big ? 26 : 14, 5);
+  g.fillStyle = '#16231f'; g.font = `700 ${Math.round(15 * fs + 3)}px ${FONT}`; g.fillText('P파', x0 + w - (big ? 158 : 93), y0 + 17); g.fillText('S파', x0 + w - (big ? 68 : 39), y0 + 17);
+}
+function irDrawStrips(g, x0, y0, w, h, big) {
+  const sc = irx.scen, RR = IR_CACHE[sc], ob = irx.obs[sc] && !irx.qanim, fs = big ? 1 : 0.6, X = th => x0 + th / 180 * w, rowH = big ? 70 : 34;
+  g.font = `700 ${Math.round(16 * fs + 3)}px ${FONT}`; g.fillStyle = '#56635f';
+  for (let th = 0; th <= 180; th += 30) { g.textAlign = 'center'; g.fillText(`${th}°`, X(th), y0 + 2 * rowH + (big ? 70 : 34)); } g.textAlign = 'left';
+  ['P', 'S'].forEach((ph, r) => { const y = y0 + r * (rowH + (big ? 22 : 8));
+    g.fillStyle = '#16231f'; g.font = `800 ${Math.round(18 * fs + 3)}px ${FONT}`; g.fillText(`${ph}파`, x0 - (big ? 50 : 30), y + rowH / 2 + 7);
+    g.fillStyle = '#e4e8e6'; g.fillRect(x0, y, w, rowH);
+    IR_ST.forEach((th, i) => { const a = ob && RR ? RR[ph].st[i] : null, cx = X(th); if (!ob) return; g.fillStyle = a ? (a.weak ? (ph === 'P' ? '#9cc0ff' : '#f2a0a0') : (ph === 'P' ? '#2b54c9' : '#d0342c')) : '#b7bdbb'; g.fillRect(cx - w / 36 + 2, y + 3, w / 18 - 4, rowH - 6); });
+    if (ob && sc === 'real' && irx.shadow[ph]) { const a0 = RR[ph].dirMax, a1 = ph === 'S' ? 180 : RR[ph].coreMin; g.strokeStyle = '#16231f'; g.lineWidth = big ? 4 : 2; g.strokeRect(X(a0), y - 4, X(a1) - X(a0), rowH + 8); if (big) { g.fillStyle = '#16231f'; g.font = `800 20px ${FONT}`; g.fillText(`${ph}파 암영대 약 ${Math.round(a0)}°~${Math.round(a1)}°`, X(a0) - 120, ph === 'P' ? y - 12 : y + rowH + 26); } }
+  });
+}
+function irBoardClick(px, py) {
+  if (irx.lvl === 0) { const { x0, y0, w, h } = IRGR; if (px < x0 - 20 || px > x0 + w + 20 || py < y0 || py > y0 + h) return; irMark((clamp(px, x0, x0 + w) - x0) / w * (irx.zoom ? 300 : IR_RE), true); return; }
+  const SX = 620, SW = 740, SY = 140; if (px < SX || px > SX + SW) return; const r = py < SY + 81 ? 'P' : py < SY + 170 ? 'S' : null; if (r) irMarkShadow(r);
+}
+function irDrawBoard(force) {
+  const B = irx.B, sig = `${irx.lvl}|${irx.vsig}|${Math.round(irx.depth)}|${irx.zoom}|${irx.scen}|${irx.qanim ? Math.floor(irx.tau / 20) : -1}`;
+  if (!force && sig === B.sig) return; B.sig = sig;
+  const g = B.tex.userData.g, W = IRB.cw, H = IRB.ch; g.fillStyle = '#fbfaf5'; g.fillRect(0, 0, W, H);
+  if (irx.lvl === 0) {
+    g.fillStyle = '#16231f'; g.font = `800 32px ${FONT}`; g.fillText('탐침 측정값', 30, 56);
+    const d = irx.depth, vp = irV(d, 'P', 'real'), vs = irV(d, 'S', 'real');
+    g.fillStyle = '#eef6f8'; rr(g, 24, 80, 420, 250, 16); g.fill();
+    g.fillStyle = '#56635f'; g.font = `700 22px ${FONT}`; g.fillText('깊이', 46, 124); g.fillText('P파 속도', 46, 200); g.fillText('S파 속도', 46, 276);
+    g.fillStyle = '#1a8ab0'; g.font = `900 40px ${FONT}`; g.fillText(`${Math.round(d)} km`, 200, 128);
+    g.fillStyle = '#2b54c9'; g.fillText(`${vp.toFixed(2)} km/s`, 200, 204); g.fillStyle = '#d0342c'; vs > 0 ? g.fillText(`${vs.toFixed(2)} km/s`, 200, 280) : (g.font = `800 26px ${FONT}`, g.fillText('도달하지 못함', 200, 278));
+    const cov = irCoverage(); g.fillStyle = '#16231f'; g.font = `700 22px ${FONT}`; g.fillText(`탐사한 깊이: ${Math.round(cov * 100)}%`, 30, 380); g.fillStyle = '#e4e8e6'; g.fillRect(30, 396, 400, 14); g.fillStyle = '#1ab8d8'; g.fillRect(30, 396, 400 * cov, 14);
+    g.fillStyle = '#16231f'; g.font = `800 24px ${FONT}`; g.fillText('찾은 불연속면', 30, 460);
+    IR_B.forEach((b, i) => { const y = 500 + i * 40, on = irx.found[b.k]; g.fillStyle = on ? '#7a4a2a' : '#a0a8a4'; g.font = `700 21px ${FONT}`; g.fillText(`${on ? '✓' : '○'} ${on ? `${b.n} · ${b.d} km` : '?'}`, 36, y); });
+    g.fillStyle = irx.lvz ? '#c0461a' : '#a0a8a4'; g.font = `700 21px ${FONT}`; g.fillText(`${irx.lvz ? '✓ 저속층(연약권) · 약 100~250 km' : '○ 얕은 곳에서 속도가 느려지는 곳?'}`, 36, 670);
+    g.fillStyle = '#16231f'; g.font = `800 28px ${FONT}`; g.fillText(irx.zoom ? '깊이에 따른 지진파 속도 (0~300 km 확대)' : '깊이에 따른 지진파 속도', IRGR.x0, 52);
+    irDrawVel(g, IRGR.x0, IRGR.y0, IRGR.w, IRGR.h, true);
+    g.fillStyle = '#56635f'; g.font = `700 20px ${FONT}`;
+    const hint = cov < 0.97 ? '손잡이를 밀거나 [깊이 훑기]로 탐침을 지구 중심까지 내려요' : IR_B.filter(b => !b.zoom).some(b => !irx.found[b.k]) ? '속도가 갑자기 변하는 깊이를 그래프에서 누르거나, 탐침을 옮기고 [여기가 경계!]를 눌러요' : !irx.found.moho || !irx.lvz ? '[얕은 곳 확대]로 0~300 km를 자세히 봐요 — 모호면과 속도가 느려지는 곳' : !irx.layers ? '[층 확인]을 눌러 지구 내부의 층 구조를 봐요' : '결론 빈칸을 채워요';
+    fitFont(g, hint, 700, 21, W - 60); g.fillText(hint, 30, H - 26);
+  } else {
+    const sc = irx.scen, RR = IR_CACHE[sc], ob = irx.obs[sc] && !irx.qanim;
+    g.fillStyle = '#16231f'; g.font = `800 30px ${FONT}`; g.fillText(`관측소 기록 · ${IR_SC.find(s => s.k === sc).n}`, 30, 52);
+    g.font = `700 18px ${FONT}`; g.fillStyle = '#56635f'; ['진앙 거리', 'P파 도달', 'S파 도달'].forEach((t, i) => g.fillText(t, 36 + i * 180, 96));
+    IR_ST.forEach((th, i) => { const y = 128 + i * 37, a = ob ? RR.P.st[i] : null, b = ob ? RR.S.st[i] : null; g.fillStyle = i % 2 ? '#f1f3f1' : '#fbfaf5'; g.fillRect(24, y - 25, 540, 35);
+      g.fillStyle = '#16231f'; g.font = `700 19px ${FONT}`; g.fillText(`${th}°`, 40, y);
+      g.fillStyle = a ? (a.weak ? '#5a86d0' : '#2b54c9') : '#a0a8a4'; g.fillText(!ob ? '?' : a ? `${a.weak ? '약함 ' : ''}${(a.t / 60).toFixed(1)}분` : '없음', 216, y);
+      g.fillStyle = b ? '#d0342c' : '#a0a8a4'; g.fillText(!ob ? '?' : b ? `${(b.t / 60).toFixed(1)}분` : '없음', 396, y); });
+    g.fillStyle = '#16231f'; g.font = `800 26px ${FONT}`; g.fillText('진앙 거리에 따른 지진파 도달', 620, 52);
+    irDrawStrips(g, 660, 140, 700, 200, true);
+    g.font = `700 19px ${FONT}`; g.fillStyle = '#56635f'; g.fillText('진한 칸: 도달 · 연한 칸: 약하게 도달 · 회색: 도달하지 않음', 620, 480);
+    g.fillStyle = '#16231f'; g.font = `800 23px ${FONT}`; g.fillText('세 지구 비교', 620, 540);
+    IR_SC.forEach((s, i) => { const y = 584 + i * 44, R2 = IR_CACHE[s.k], o2 = irx.obs[s.k]; g.fillStyle = s.k === sc ? '#fff2d6' : '#f1f3f1'; g.fillRect(614, y - 30, 760, 40); g.fillStyle = '#16231f'; g.font = `800 19px ${FONT}`; g.fillText(s.n, 626, y);
+      g.font = `700 18px ${FONT}`; if (!o2) { g.fillStyle = '#a0a8a4'; g.fillText('아직 관측하지 않음', 820, y); return; }
+      const reach = ph => { const st = R2[ph].st, n = st.filter(Boolean).length, far = IR_ST.filter((_, k) => st[k] && !st[k].weak).pop(); return `${n}/18곳${far ? ` · 가장 먼 곳 ${far}°` : ''}`; };
+      g.fillStyle = '#2b54c9'; g.fillText(`P ${reach('P')}`, 820, y); g.fillStyle = '#d0342c'; g.fillText(`S ${reach('S')}`, 1100, y); });
+    g.fillStyle = '#56635f'; g.font = `700 20px ${FONT}`;
+    const hint = !irx.obs.real ? '[지진 발생]을 눌러 P파와 S파를 보내요' : !irx.shadow.S || !irx.shadow.P ? '실제 지구에서 S파·P파 띠의 회색 구간을 누르거나 [암영대 표시] 버튼을 눌러요' : !irx.obs.solid || !irx.obs.noic ? '[외핵이 고체라면] [내핵이 없다면]을 골라 [지진 발생]으로 비교해요' : '결론 빈칸을 채워요';
+    fitFont(g, hint, 700, 21, W - 60); g.fillText(hint, 30, H - 22);
+  }
+  B.tex.needsUpdate = true;
+}
+/* ---------- actions (기본) ---------- */
+function irCoverage() { let n = 0; for (let d = 0; d <= IR_RE; d += 5) if (irx.cov[d]) n++; return n / (Math.floor(IR_RE / 5) + 1); }
+function irSetDepth(d, jump) {
+  d = clamp(d, 0, IR_RE); const a = Math.round(Math.min(d, irx.depth)), b = Math.round(Math.max(d, irx.depth));
+  let newCov = false; for (let k = a; k <= b; k++) if (!irx.cov[k]) { irx.cov[k] = 1; newCov = true; }
+  const t0 = Math.floor(irx.depth / 500), t1 = Math.floor(d / 500); if (t0 !== t1) tick(0.35);
+  irx.depth = d; irPoseProbe(); if (!irx.knob_held) irPoseKnob(); irTag();
+  if (newCov) { irx.faceDirty = true; if (irCoverage() >= 0.97 && !irx.covDone) { irx.covDone = true; chime(); log('지표에서 지구 중심까지 모두 탐사했어요. 그래프에서 속도가 갑자기 변하는 깊이를 찾아요', true); irChanged(); } }
+  if (jump) irChanged(); else irx.vsig2 = performance.now();
+}
+function irTag() { const d = irx.depth, vp = irV(d, 'P', 'real'), vs = irV(d, 'S', 'real'); const k = `${Math.round(d / (irx.zoom ? 1 : 10))}`; if (irx.tagK === k) return; irx.tagK = k; csSetLabel(irx.A.tag, `깊이 ${Math.round(d)} km`, `P ${vp.toFixed(1)} · S ${vs > 0 ? vs.toFixed(1) : '없음'} km/s`); }
+function irSweep() { recordUndo('깊이 훑기'); if (irx.depth >= (irx.zoom ? 299 : IR_RE - 1)) irSetDepth(0, true); irx.sweep = true; log(irx.zoom ? '탐침을 지표에서 300 km까지 천천히 내려요' : '탐침을 지표에서 지구 중심까지 내려요. 그래프에 P파(파랑)·S파(빨강) 속도가 그려져요', true); irChanged(); }
+function irNudge(s) { irx.sweep = false; irSetDepth(irx.depth + s * (irx.zoom ? 10 : 100), true); }
+function irMark(d, fromGraph) {
+  if (d == null) d = irx.depth;
+  const near = (lo, hi) => { for (let k = Math.max(0, Math.round(lo)); k <= Math.min(IR_RE, Math.round(hi)); k += 1) if (!irx.cov[k]) return false; return true; };
+  if (irx.zoom) {
+    const b = IR_B[0];
+    if (Math.abs(d - b.d) <= b.tol) { if (!near(b.d - 10, b.d + 10)) return irWarn('먼저 탐침으로 그 깊이를 지나가 봐요'); if (irx.found.moho) return irWarn('모호면은 이미 찾았어요'); recordUndo('경계 찾기'); irx.found.moho = true; chime(); log('깊이 약 35 km에서 P파·S파 속도가 갑자기 빨라져요 — 지각과 맨틀의 경계인 모호면이에요', true); irx.faceDirty = true; return irChanged(); }
+    if (d >= 90 && d <= 260) { if (!near(100, 250)) return irWarn('먼저 탐침으로 100~250 km를 지나가 봐요'); if (irx.lvz) return irWarn('저속층은 이미 찾았어요'); recordUndo('저속층 찾기'); irx.lvz = true; chime(); log('깊이 약 100~250 km에서 P파·S파 속도가 오히려 느려져요 — 맨틀 물질이 일부 녹아 있는 연약권(저속층)이에요', true); irx.faceDirty = true; return irChanged(); }
+    return irWarn('이 깊이에서는 속도가 갑자기 바뀌지 않아요. 속도가 뚝 끊기거나 느려지는 곳을 찾아요');
+  }
+  if (d < 200) return irWarn('얕은 곳은 그래프에서 잘 안 보여요. [얕은 곳 확대]로 0~300 km를 자세히 봐요');
+  const b = IR_B.slice(1).find(q => Math.abs(d - q.d) <= q.tol);
+  if (!b) return irWarn(fromGraph ? '이 깊이에서는 속도가 갑자기 바뀌지 않아요. 그래프가 뚝 꺾이거나 끊기는 곳을 눌러요' : '탐침 위치에서는 속도가 갑자기 바뀌지 않아요. 그래프가 뚝 꺾이거나 끊기는 깊이로 탐침을 옮겨요');
+  if (!near(b.d - 30, b.d + 30)) return irWarn('먼저 탐침으로 그 깊이를 지나가 봐요');
+  if (irx.found[b.k]) return irWarn(`${b.n}은 이미 찾았어요`);
+  recordUndo('경계 찾기'); irx.found[b.k] = true; chime();
+  log(b.k === 'b670' ? '깊이 약 670 km에서 속도가 한 번 더 뛰어올라요 — 상부 맨틀과 하부 맨틀의 경계예요' : b.k === 'gut' ? '깊이 약 2900 km에서 P파는 갑자기 느려지고 S파는 사라져요 — 맨틀과 외핵의 경계(구텐베르크 불연속면). S파가 통과하지 못하니 외핵은 액체예요' : '깊이 약 5100 km에서 P파가 다시 빨라지고 S파가 나타나요 — 외핵과 내핵의 경계(레만 불연속면). 내핵은 고체예요', true);
+  irx.faceDirty = true; irChanged();
+}
+function irZoom() { irx.zoom = !irx.zoom; irx.sweep = false; irx.zBtn.userData.setText(irx.zoom ? '전체 보기' : '얕은 곳 확대'); csSetLabel(irx.A.sl1, irx.zoom ? '300 km' : '중심 6371 km'); if (irx.zoom && irx.depth > 300) irSetDepth(0, false); irPoseKnob(); plink(); log(irx.zoom ? '0~300 km를 확대했어요. 손잡이 한 끝이 300 km예요' : '전체 깊이로 돌아왔어요', true); irChanged(); }
+function irShowLayers() {
+  const n = IR_B.filter(b => irx.found[b.k]).length; if (n < 4) return irWarn(`불연속면을 ${4 - n}개 더 찾아야 층을 나눌 수 있어요`);
+  if (irx.layers) return; recordUndo('층 확인'); irx.layers = true; irx.faceDirty = true; chime();
+  log('불연속면 4개로 지구 내부를 지각 · 상부 맨틀 · 하부 맨틀 · 외핵 · 내핵, 5개 층으로 나눌 수 있어요', true); irChanged();
+}
+/* ---------- actions (심화) ---------- */
+function irQuake() { const sc = irx.scen; irRays(sc); irx.qanim = true; irx.tau = 0; irx.lit = { P: new Set(), S: new Set() }; tone(80, 50, 0.8, 0.12, 'sawtooth'); log(`${IR_SC.find(s => s.k === sc).n}: 지진 발생! 파란 선은 P파, 빨간 선은 S파예요. 지구 내부 층의 경계에서 꺾이는 모습을 봐요`, true); irChanged(); }
+function irMarkShadow(ph) {
+  if (irx.scen !== 'real') return irWarn('암영대는 [실제 지구]에서 표시해요');
+  if (!irx.obs.real) return irWarn('먼저 [지진 발생]으로 관측 기록을 모아요');
+  if (irx.shadow[ph]) return; recordUndo('암영대 표시'); irx.shadow[ph] = true; const R = IR_CACHE.real[ph]; chime();
+  log(ph === 'S' ? `S파는 진앙 거리 약 ${Math.round(R.dirMax)}°보다 먼 곳에 도달하지 못해요 — S파 암영대 약 ${Math.round(R.dirMax)}°~180°. S파가 외핵을 지나지 못하기 때문이에요` : `P파는 약 ${Math.round(R.dirMax)}°~${Math.round(R.coreMin)}°에 거의 도달하지 않아요 — P파 암영대. 외핵에서 P파가 느려지며 꺾이기 때문이에요. 그 안 110° 부근의 약한 P파는 내핵을 지나온 파예요`, true);
+  irChanged();
+}
+function irPickScen(k) { if (irx.lvl === 0) return; irx.scen = k; irx.qanim = false; plink(); log(`${IR_SC.find(s => s.k === k).n}로 바꿨어요. [지진 발생]을 눌러요`, true); for (const s of IR_SC) irx.sbtn[s.k].userData.sel(s.k === k); irChanged(); }
+/* ---------- card / graph ---------- */
+function irSteps() {
+  if (irx.lvl === 0) { const n3 = IR_B.slice(1).filter(b => irx.found[b.k]).length; return [
+    ['탐침을 지표에서 지구 중심까지 내려 속도 기록', irx.covDone, `${Math.round(irCoverage() * 100)}%`],
+    ['속도가 급변하는 깊이 찾기 (불연속면)', n3 >= 3, `${n3}/3`],
+    ['[얕은 곳 확대]로 모호면 찾기', !!irx.found.moho, ''],
+    ['깊이 약 200 km에서 느려지는 곳 찾기', !!irx.lvz, ''],
+    ['[층 확인]으로 지구 내부 층 나누기', !!irx.layers, ''],
+    ['결론 빈칸 채우기', conclState(irx).correct, '']]; }
+  return [
+    ['실제 지구에서 [지진 발생] — P·S파 관측', !!irx.obs.real, ''],
+    ['S파 암영대 표시하기', !!irx.shadow.S, ''],
+    ['P파 암영대 표시하기', !!irx.shadow.P, ''],
+    ['외핵이 고체라면? 비교 관측', !!irx.obs.solid, ''],
+    ['내핵이 없다면? 비교 관측', !!irx.obs.noic, ''],
+    ['결론 빈칸 채우기', conclState(irx).correct, '']];
+}
+function irDrawCard() {
+  const g = irx.cardTex.userData.g, W = 640, H = 640, st = irSteps(), cur = st.findIndex(s => !s[1]), dy = 70;
+  g.fillStyle = '#fbfaf5'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#7a3a2a'; g.fillRect(0, 0, W, 66); g.fillStyle = '#fff'; const ttl = `탐구 과정 · ${irx.lvl ? '암영대로 핵 추론하기' : '지구 내부 구조 추정하기 (42~43쪽)'}`; fitFont(g, ttl, 800, 32, W - 40); g.fillText(ttl, 22, 44);
+  st.forEach(([t, done, v], i) => { const y = 120 + i * dy, isCur = i === cur;
+    if (isCur) { g.fillStyle = '#f3e4dc'; rr(g, 8, y - 44, W - 16, dy - 6, 12); g.fill(); }
+    g.fillStyle = done ? '#7a3a2a' : isCur ? '#5a2216' : '#7b8682'; const tx = `${done ? '✓' : `${i + 1}.`} ${t}`; fitFont(g, tx, isCur ? 800 : 600, 27, W - (v ? 130 : 44)); g.fillText(tx, 22, y);
+    if (v) { fitFont(g, v, 700, 22, 100); g.textAlign = 'right'; g.fillStyle = '#56635f'; g.fillText(v, W - 22, y); g.textAlign = 'left'; } });
+  g.fillStyle = '#56635f'; g.font = `700 21px ${FONT}`;
+  if (irx.lvl === 0) { g.fillText('P파: 고체·액체 모두 통과 · S파: 고체만 통과', 22, H - 52); g.fillText('속도가 급변하는 깊이 = 불연속면', 22, H - 20); }
+  else { g.fillText('S파 암영대 약 103°~180° · P파 암영대 약 103°~142°', 22, H - 52); g.fillText('(구텐베르크, 레만의 발견)', 22, H - 20); }
+  irx.cardTex.needsUpdate = true;
+}
+function irGraphDraw(g, x, y, w, h) {
+  if (irx.lvl === 0) { const z = irx.zoom; irx.zoom = false; irDrawVel(g, x + 26, y + 6, w - 36, h - 36, false); irx.zoom = z; return; }
+  irDrawStrips(g, x + 34, y + 20, w - 44, h - 60, false);
+}
+/* ---------- experiment interface ---------- */
+function buildIntr() {
+  irx.cardTex = canvasTex(640, 640, () => {});
+  irx.G0 = new THREE.Group(); irx.G1 = new THREE.Group(); IRG.add(irx.G0, irx.G1);
+  irx.cov = new Uint8Array(IR_RE + 1); irx.depth = 0; irx.found = {}; irx.obs = {}; irx.shadow = {}; irx.scen = 'real';
+  irx.A = irBuildGlobe(irx.G0); irx.D = irBuildDisk(irx.G1); irx.B = irBuildBoard(IRG);
+  const z1 = 0.205, z2 = 0.255;
+  irBtn(irx.G0, '깊이 훑기', V3(-0.36, 0.012, z1), 0x1a8ab0, irSweep, 0.07);
+  irBtn(irx.G0, '◀ 얕게', V3(-0.275, 0.012, z1), 0x4a5a6a, () => irNudge(-1), 0.06);
+  irBtn(irx.G0, '깊게 ▶', V3(-0.205, 0.012, z1), 0x4a5a6a, () => irNudge(1), 0.06);
+  irBtn(irx.G0, '여기가 경계!', V3(-0.115, 0.012, z1), 0x7a4a2a, () => irMark(null, false), 0.09);
+  irx.zBtn = irBtn(irx.G0, '얕은 곳 확대', V3(-0.015, 0.012, z1), 0x3a6a5a, irZoom, 0.08);
+  irBtn(irx.G0, '층 확인', V3(0.07, 0.012, z1), 0xb0502a, irShowLayers, 0.07);
+  irBtn(irx.G1, '지진 발생', V3(-0.36, 0.012, z1), 0xc0362a, irQuake, 0.07);
+  irBtn(irx.G1, 'S파 암영대 표시', V3(-0.255, 0.012, z1), 0xa0342c, () => irMarkShadow('S'), 0.1);
+  irBtn(irx.G1, 'P파 암영대 표시', V3(-0.145, 0.012, z1), 0x2b54c9, () => irMarkShadow('P'), 0.1);
+  irx.sbtn = {}; IR_SC.forEach((s, i) => { irx.sbtn[s.k] = irBtn(irx.G1, s.n, V3(-0.34 + i * 0.105, 0.012, z2), 0x3a5a7a, () => irPickScen(s.k), 0.098); });
+  csFlat(irx.G1, '어떤 지구일까?', null, -0.235, z2 + 0.034, 0.07);
+}
+irx.setLevel = function (lv) {
+  irx.lvl = lv; irx.G0.visible = lv === 0; irx.G1.visible = lv === 1;
+  irx.recs = []; irx.cAns = {}; irx.cov = new Uint8Array(IR_RE + 1); irx.cov[0] = 1; irx.depth = 0; irx.found = {}; irx.lvz = false; irx.layers = false; irx.zoom = false; irx.sweep = false; irx.covDone = false;
+  irx.obs = {}; irx.shadow = {}; irx.scen = 'real'; irx.qanim = false; irx.tau = 0; irx.tagK = null;
+  irx.zBtn.userData.setText('얕은 곳 확대'); csSetLabel(irx.A.sl1, '중심 6371 km'); for (const s of IR_SC) irx.sbtn[s.k].userData.sel(s.k === 'real');
+  irPoseProbe(); irPoseKnob(); irTag(); irDrawFace(); irDrawCard(); irDrawBoard(true); if (lv === 1) irDrawDisk();
+  setTimeout(() => { if (EXP === irx) log(lv ? '[지진 발생]을 눌러 진원에서 P파와 S파를 보내요. 관측소 등이 켜지는 곳을 봐요' : '탐침 손잡이를 밀거나 [깊이 훑기]를 눌러 탐침을 지구 속으로 내려요', true); }, 300);
+};
+irx.update = function (dt) {
+  if (irx.lvl === 0) {
+    const A = irx.A; irx.knob_held = A.knob.held || deskObj === A.knob;
+    if (irx.sweep) { const end = irx.zoom ? 300 : IR_RE, sp = irx.zoom ? 45 : 900; const nd = Math.min(end, irx.depth + dt * sp); irSetDepth(nd, false); if (nd >= end) { irx.sweep = false; irChanged(); } }
+    A.halo.material.opacity = 0.45 + 0.3 * Math.sin(performance.now() / 220);
+    if (irx.faceDirty) { irx.faceDirty = false; irDrawFace(); }
+    A.labs.forEach(l => { l.visible = irx.layers; });
+  } else {
+    const sc = irx.scen, RR = IR_CACHE[sc];
+    if (irx.qanim && RR) { irx.tau += dt * 125; const end = Math.max(RR.P.tMax, RR.S.tMax) + 30;
+      for (const ph of ['P', 'S']) RR[ph].st.forEach((a, i) => { if (a && irx.tau >= a.t && !irx.lit[ph].has(i)) { irx.lit[ph].add(i); tone(ph === 'P' ? 640 : 380, ph === 'P' ? 520 : 300, 0.05, a.weak ? 0.015 : 0.035); } });
+      if (irx.tau > end) { irx.qanim = false; if (!irx.obs[sc]) { recordUndo('관측'); irx.obs[sc] = true; } log(sc === 'real' ? '관측이 끝났어요. 분석판에서 P파·S파가 도달하지 않은 진앙 거리를 확인해요' : sc === 'solid' ? '외핵이 고체라면 S파가 외핵을 지나 반대편까지 도달해요. 실제 지구와 비교해 봐요' : '내핵이 없다면 P파 암영대 안의 약한 P파가 사라져요. 실제 지구와 비교해 봐요', true); irChanged(); }
+      irx.dAcc = (irx.dAcc || 0) + 1; if (irx.dAcc % 2 === 0 || !irx.qanim) irDrawDisk(); }
+    else if (irx.dSig !== `${irx.vsig}|${sc}`) { irx.dSig = `${irx.vsig}|${sc}`; irDrawDisk(); }
+    irx.D.st.forEach((s, i) => { for (const ph of ['P', 'S']) { const a = RR && RR[ph].st[i], on = a && (irx.qanim ? irx.lit[ph].has(i) : irx.obs[sc]); (ph === 'P' ? s.lp : s.ls).material.color.set(on ? (ph === 'P' ? (a.weak ? 0x9cc0ff : 0x3a7aff) : 0xff4a3a) : 0x444444); } });
+  }
+  irDrawBoard(false);
+};
+irx.needShadow = () => false;
+irx.onLeave = () => { irx.sweep = false; irx.qanim = false; };
+irx.conditionText = () => irx.lvl ? IR_SC.find(s => s.k === irx.scen).n : `탐침 깊이 ${Math.round(irx.depth)} km`;
+irx.readingText = () => irx.lvl ? (irx.obs[irx.scen] ? `P ${IR_CACHE[irx.scen].P.st.filter(Boolean).length}/18 · S ${IR_CACHE[irx.scen].S.st.filter(Boolean).length}/18곳 도달` : '관측 전') : `P ${irV(irx.depth, 'P', 'real').toFixed(2)} · S ${irV(irx.depth, 'S', 'real') > 0 ? irV(irx.depth, 'S', 'real').toFixed(2) : '–'} km/s`;
+irx.tableData = () => {
+  if (irx.lvl === 0) { const rows = IR_B.filter(b => irx.found[b.k]).map(b => { const vp0 = irV(b.d - 1, 'P', 'real'), vp1 = irV(b.d + 1, 'P', 'real'), vs0 = irV(b.d - 1, 'S', 'real'), vs1 = irV(b.d + 1, 'S', 'real'); return [b.n, `${b.d} km`, `${vp0.toFixed(1)} → ${vp1.toFixed(1)}`, `${vs0 > 0 ? vs0.toFixed(1) : '없음'} → ${vs1 > 0 ? vs1.toFixed(1) : '없음'}`, b.sub]; });
+    if (irx.lvz) rows.splice(1, 0, ['저속층 (연약권)', '약 100~250 km', '8.1 → 7.8 → 8.2', '4.6 → 4.3 → 4.5', '부분 용융']);
+    return { cols: [{ t: '경계', w: 170 }, { t: '깊이', w: 110 }, { t: 'P파 (km/s)', w: 140 }, { t: 'S파 (km/s)', w: 140 }, { t: '위 | 아래', w: 180 }], rows, empty: '속도가 급변하는 깊이를 찾으면 기록돼요' }; }
+  return { cols: [{ t: '지구', w: 170 }, { t: 'P파 도달', w: 140 }, { t: 'S파 도달', w: 140 }, { t: 'S파 최대 거리', w: 140 }, { t: 'P파 암영대', w: 150 }],
+    rows: IR_SC.filter(s => irx.obs[s.k]).map(s => { const R = IR_CACHE[s.k], far = ph => { const k = R[ph].st.map((a, i) => a ? IR_ST[i] : 0); return Math.max(...k); }, gap = IR_ST.filter((_, i) => !R.P.st[i] || R.P.st[i].weak); return [s.n, `${R.P.st.filter(Boolean).length}/18곳`, `${R.S.st.filter(Boolean).length}/18곳`, `${far('S')}°`, gap.length ? `${gap[0]}°~${gap[gap.length - 1]}° (${R.P.st.some(a => a && a.weak) ? '약한 P파 있음' : '완전히 없음'})` : '없음']; }), empty: '[지진 발생]으로 관측하면 기록돼요' };
+};
+irx.graphData = () => ({ title: irx.lvl === 0 ? '깊이에 따른 P파·S파 속도' : '진앙 거리에 따른 지진파 도달', draw: irGraphDraw, xMin: 0, xMax: 1, yMin: 0, yMax: 1, pts: [], series: [] });
+irx.conclusions = () => irx.lvl === 0 ? [
+  ['깊이가 깊어질수록 P파와 S파의 속도는 대체로 ', { k: 'a', opts: ['빨라지고', '느려지고'], ans: '빨라지고' }, ', 깊이 약 2900 km에서 S파는 ', { k: 'b', opts: ['사라진다', '빨라진다'], ans: '사라진다' }, '.'],
+  ['S파가 통과하지 못하는 외핵은 ', { k: 'c', opts: ['액체', '고체'], ans: '액체' }, ' 상태이고, S파가 다시 나타나는 내핵은 ', { k: 'd', opts: ['고체', '액체'], ans: '고체' }, ' 상태이다.'],
+  ['지진파 속도가 급변하는 불연속면을 경계로 지구 내부는 ', { k: 'e', opts: ['5개', '3개', '4개'], ans: '5개' }, ' 층(지각·상부 맨틀·하부 맨틀·외핵·내핵)으로 나눌 수 있다.'],
+  ['깊이 약 200 km 부근에서 P파 속도가 느려지는 까닭은 맨틀 물질이 ', { k: 'f', opts: ['일부 녹아 있는', '단단히 굳은'], ans: '일부 녹아 있는' }, ' 연약권이 있기 때문이다.']
+] : [
+  ['S파 암영대는 진앙 거리 약 ', { k: 'a', opts: ['103°~180°', '103°~142°'], ans: '103°~180°' }, '이고, P파 암영대는 약 ', { k: 'b', opts: ['103°~142°', '103°~180°'], ans: '103°~142°' }, '이다.'],
+  ['외핵이 고체라면 S파가 반대편까지 도달하므로, S파 암영대가 생기는 까닭은 외핵이 ', { k: 'c', opts: ['액체', '고체'], ans: '액체' }, '이기 때문이다.'],
+  ['P파 암영대는 맨틀과 외핵의 경계에서 P파의 속도가 ', { k: 'd', opts: ['느려지며 굴절', '빨라지며 반사'], ans: '느려지며 굴절' }, '하기 때문에 생긴다.'],
+  ['내핵이 없다면 P파 암영대 안의 약한 P파가 사라지므로, 약한 P파는 ', { k: 'e', opts: ['내핵', '모호면'], ans: '내핵' }, '의 존재를 알려 준다 (레만).']
+];
+irx.missions = function () {
+  const cs = conclState(irx);
+  if (irx.lvl === 0) return [['지표에서 지구 중심까지 속도 기록하기', irx.covDone], ['불연속면 4개 찾기 (모호면·670 km·2900 km·5100 km)', IR_B.every(b => irx.found[b.k])], ['깊이 약 100~250 km의 저속층 찾기', irx.lvz], ['결론 빈칸을 모두 맞게 채우기', cs.correct]].map(([t, d]) => ({ t, done: !!d }));
+  return [['S파 암영대 찾기', irx.shadow.S], ['P파 암영대 찾기', irx.shadow.P], ['외핵이 고체·내핵이 없는 지구와 비교하기', irx.obs.solid && irx.obs.noic], ['결론 빈칸을 모두 맞게 채우기', cs.correct]].map(([t, d]) => ({ t, done: !!d }));
+};
+irx.actions = () => { if (!irx.recs) return []; return irx.lvl === 0 ? [{ id: 'i-s', label: '깊이 훑기', primary: !irx.covDone, click: irSweep }, { id: 'i-m', label: '여기가 경계!', click: () => irMark(null, false) }] : [{ id: 'i-q', label: '지진 발생', primary: !irx.obs[irx.scen], click: irQuake }]; };
+irx.bar = () => {
+  if (!irx.recs) return [];
+  if (irx.lvl === 0) return [{ id: 'sw', label: '깊이 훑기', primary: !irx.covDone }, { id: 'up', label: '◀ 얕게' }, { id: 'dn', label: '깊게 ▶' }, { id: 'mk', label: '여기가 경계!' }, { id: 'zm', label: irx.zoom ? '전체 보기' : '얕은 곳 확대' }, { id: 'ly', label: '층 확인', primary: IR_B.every(b => irx.found[b.k]) && !irx.layers }, { id: 'reset', label: '다시 하기' }];
+  return [{ id: 'q', label: '지진 발생', primary: !irx.obs[irx.scen] }, { id: 'shS', label: 'S파 암영대 표시' }, { id: 'shP', label: 'P파 암영대 표시' }, ...IR_SC.map(s => ({ id: 'sc_' + s.k, label: s.n })), { id: 'reset', label: '다시 하기' }];
+};
+irx.barAction = id => {
+  if (id === 'sw') return irSweep(); if (id === 'up') return irNudge(-1); if (id === 'dn') return irNudge(1); if (id === 'mk') return irMark(null, false); if (id === 'zm') return irZoom(); if (id === 'ly') return irShowLayers();
+  if (id === 'q') return irQuake(); if (id === 'shS') return irMarkShadow('S'); if (id === 'shP') return irMarkShadow('P'); if (id.startsWith('sc_')) return irPickScen(id.slice(3));
+  if (id === 'reset') { recordUndo('다시 하기'); const lv = irx.lvl, c = { ...irx.cAns }; irx.setLevel(lv); irx.cAns = c; log('처음부터 다시 해요', true); irChanged(); }
+};
+irx.hold = () => {};
+irx.help = [
+  '<b>기본</b>: 앞의 파란 손잡이를 오른쪽으로 밀면(또는 [깊이 훑기]) 잘라 낸 지구 모형의 단면을 따라 탐침이 지구 중심 쪽으로 내려가요. 분석판에 그 깊이의 P파·S파 속도가 기록되고 그래프가 그려져요.',
+  '그래프에서 속도가 갑자기 뛰거나 끊기는 깊이를 누르거나, 탐침을 그 깊이로 옮겨 [여기가 경계!]를 누르면 불연속면을 찾아요. 단면을 직접 눌러 탐침을 옮길 수도 있어요.',
+  '얕은 곳(모호면, 깊이 약 100~250 km의 저속층)은 [얕은 곳 확대]로 0~300 km를 자세히 봐요. 불연속면 4개를 모두 찾으면 [층 확인]으로 층 구조가 나타나요.',
+  '<b>심화</b>: [지진 발생]을 누르면 지구 단면에서 P파(파랑)·S파(빨강)가 실제 속도 구조대로 꺾이며 퍼져요. 가장자리 관측소의 등(왼쪽 P, 오른쪽 S)과 분석판 기록으로 암영대를 찾아요.',
+  '[외핵이 고체라면] [내핵이 없다면]을 골라 다시 관측하고 실제 지구와 비교해요. 되돌리기: Ctrl+Z'
+];
+irx.snapshot = () => ({ recs: irx.recs.slice(), cAns: { ...irx.cAns }, cov: irx.cov.slice(), depth: irx.depth, found: { ...irx.found }, lvz: irx.lvz, layers: irx.layers, covDone: irx.covDone, obs: { ...irx.obs }, shadow: { ...irx.shadow } });
+irx.restore = s => { Object.assign(irx, { recs: s.recs.slice(), cAns: { ...s.cAns }, cov: s.cov.slice(), depth: s.depth, found: { ...s.found }, lvz: s.lvz, layers: s.layers, covDone: s.covDone, obs: { ...s.obs }, shadow: { ...s.shadow } }); irx.sweep = false; irx.qanim = false; irx.tagK = null; irPoseProbe(); irPoseKnob(); irTag(); irx.faceDirty = true; irx.vsig = performance.now(); irDrawCard(); markScreens(); renderBar(); drawerDirty = true; };
+irx.onTidy = () => {};
+irx.howto = {
+  hand: [{ i: 'pinch', t: '탐침 내리기', d: '앞의 파란 손잡이를 잡고 오른쪽으로 밀어요' }, { i: 'poke', t: '경계 찾기', d: '분석판 그래프를 손가락으로 누르거나 [여기가 경계!]' }],
+  ctrl: [{ i: 'ray', t: '누르기·잡기', d: '광선으로 가리키고 트리거, 손잡이는 잡은 채 이동' }],
+  mouse: [{ i: 'drag', t: '탐침 내리기', d: '파란 손잡이를 끌거나 지구 단면을 클릭' }, { i: 'click', t: '경계 찾기', d: '그래프에서 속도가 급변하는 곳을 클릭' }, { i: 'click', t: '버튼', d: '앞의 버튼이나 화면 아래 버튼' }]
+};
 
 /* ===================================================================
    지진파 자료를 활용하여 지각의 두께 구하기 (지구시스템과학 40~41쪽)
@@ -1880,8 +2374,8 @@ pox.howto = {
   mouse: [{ i: 'click', t: '박편·편광판', d: '박편이나 빨간 손잡이를 클릭' }, { i: 'drag', t: '나사·재물대', d: '누른 채 끌어서 돌려요' }, { i: 'click', t: '버튼', d: '앞의 버튼이나 화면 아래 버튼' }]
 };
 
-const EXPS = { pol: pox, moho: mhx };
-const LVMAP = { pol: PO_LV, moho: MH_LV };
+const EXPS = { pol: pox, moho: mhx, intr: irx };
+const LVMAP = { pol: PO_LV, moho: MH_LV, intr: IR_LV };
 
 /* ================= start / switch experiment ================= */
 function startExp(exp, level) {
@@ -2304,7 +2798,7 @@ startEl.querySelectorAll('.seg button').forEach(b => b.addEventListener('click',
 $('#btnStart').addEventListener('click', () => { ensureAudio(); startEl.hidden = true; startExp(stSel.exp, stSel.level); if (innerWidth >= 1200 && drawer.hidden) toggleDrawer(true); });
 $('#btnMenu').addEventListener('click', () => { stSel.exp = state.exp; stSel.level = state.level; renderStart(); startEl.hidden = false; });
 // launcher (index.html): subject -> unit -> experiment
-const HUB = { pol: 'sys/y1', moho: 'sys/y1' };
+const HUB = { pol: 'sys/y1', moho: 'sys/y1', intr: 'sys/y1' };
 const QP = new URLSearchParams(location.search), Q_EXP = HUB[QP.get('exp')] ? QP.get('exp') : null;
 function goHub() { location.href = 'index.html#' + (HUB[state.exp || stSel.exp] || ''); }
 $('#btnHome').addEventListener('click', goHub); $('#stHome').addEventListener('click', goHub);
@@ -2432,6 +2926,7 @@ async function boot() {
   makeScreen(1380, 960, 0.46, 0.32, V3(0.62, 0.2, -0.02), drawResultScreen);
   try { buildPol(); } catch (e) { console.error('buildPol', e); }
   try { buildMoho(); } catch (e) { console.error('buildMoho', e); }
+  try { buildIntr(); } catch (e) { console.error('buildIntr', e); }
   EXP = pox; pox.g.visible = true;
   if (Q_EXP) { stSel.exp = Q_EXP; stSel.level = Math.max(0, Math.min(2, parseInt(QP.get('lv'), 10) || 0)); startEl.hidden = true; }
   renderStart(); setQuality(true);
@@ -2446,7 +2941,7 @@ async function boot() {
   renderer.setAnimationLoop(loop);
   checkXR();
   const ld = $('#loading'); ld.style.opacity = '0'; setTimeout(() => ld.remove(), 600);
-  window.__lab = { mhx, MH_REG, mhSetSplit, mhRead, mhCalc, pox, PO_ROCK, poPanelClick, poIdentify, poTexture, activePickables, raycaster, screens, camera, controls, renderer, scene, loop, wall, tidyUp, looseGrabs, restFree, settle, staticLayout, state, IMM, immEnter, immLeave, IMS, applyBlackout, startExp, undo, redo, setConcl, deskPick, deskDrop };
+  window.__lab = { irx, IR_CACHE, irRays, irSetDepth, irMark, irV, mhx, MH_REG, mhSetSplit, mhRead, mhCalc, pox, PO_ROCK, poPanelClick, poIdentify, poTexture, activePickables, raycaster, screens, camera, controls, renderer, scene, loop, wall, tidyUp, looseGrabs, restFree, settle, staticLayout, state, IMM, immEnter, immLeave, IMS, applyBlackout, startExp, undo, redo, setConcl, deskPick, deskDrop };
 }
 boot();
 }
