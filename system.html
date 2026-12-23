@@ -425,6 +425,7 @@ function wallFit(cw, ch) {
 function wallSync() {
   if (!wall.face || !EXP) return;
   const t = EXP.cardTex || wall.fallTex, c = t.image || t.userData.g.canvas;
+  wall.g.position.x = EXP.wallX ?? wall.cx;
   wall.face.material.map = t; wall.face.material.needsUpdate = true; wallFit(c.width, c.height);
   }
 function buildLights() {
@@ -4529,10 +4530,11 @@ const TS_EV = [
 ];
 const TS_ST = [
   { n: '미야코 (일본)', lat: 39.6, lon: 142.1, b: 'P' }, { n: '동해시 (한국)', lat: 37.5, lon: 129.2, b: 'J' }, { n: '힐로 (하와이)', lat: 19.8, lon: -155.0, b: 'P' }, { n: '크레센트시티 (미국)', lat: 41.7, lon: -124.3, b: 'P' },
-  { n: '발파라이소 (칠레)', lat: -33.0, lon: -71.7, b: 'P' }, { n: '시드니 (오스트레일리아)', lat: -33.9, lon: 151.3, b: 'P' }, { n: '반다아체 (인도네시아)', lat: 5.6, lon: 95.2, b: 'I' }, { n: '푸껫 (태국)', lat: 7.9, lon: 98.2, b: 'I' },
-  { n: '콜롬보 (스리랑카)', lat: 6.9, lon: 79.8, b: 'I' }, { n: '말레 (몰디브)', lat: 4.2, lon: 73.5, b: 'I' }, { n: '마닐라 (필리핀)', lat: 14.4, lon: 120.5, b: 'S' }, { n: '오클랜드 (뉴질랜드)', lat: -36.8, lon: 174.9, b: 'P' }
+  { n: '발파라이소 (칠레)', lat: -33.0, lon: -71.7, b: 'P' }, { n: '시드니 (오스트레일리아)', lat: -33.9, lon: 151.3, b: 'P' }, { n: '반다아체 (인도네시아)', lat: 5.6, lon: 95.2, b: 'I' }, { n: '푸껫 (태국)', lat: 7.9, lon: 98.2, b: 'I', f: 0.6 },
+  { n: '콜롬보 (스리랑카)', lat: 6.9, lon: 79.8, b: 'I' }, { n: '말레 (몰디브)', lat: 4.2, lon: 73.5, b: 'I', f: 0.45 }, { n: '마닐라 (필리핀)', lat: 14.4, lon: 120.5, b: 'S' }, { n: '오클랜드 (뉴질랜드)', lat: -36.8, lon: 174.9, b: 'P' }
 ];
 const TSW = { NX: 720, NY: 360 }; // 0.5° grid
+const tsHM = t => { const m = Math.round(t / 60); return `${Math.floor(m / 60)}시간 ${m % 60}분`; };
 function tsMakeGrid() {
   if (tsx.grid) return tsx.grid; const { NX, NY } = TSW, cv = document.createElement('canvas'); cv.width = NX; cv.height = NY; const g = cv.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, NX, NY); g.fillStyle = '#fff';
   for (const P of TS_LAND) { g.beginPath(); P.forEach(([lo, la], i) => { const x = (lo + 180) / 360 * NX, y = (90 - la) / 180 * NY; i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.closePath(); g.fill(); }
@@ -4541,6 +4543,8 @@ function tsMakeGrid() {
   const dist = new Int16Array(NX * NY).fill(999), Q = []; for (let i = 0; i < NX * NY; i++) if (land[i]) { dist[i] = 0; Q.push(i); }
   for (let h = 0; h < Q.length; h++) { const q = Q[h], i = q % NX, j = (q / NX) | 0; for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const i2 = (i + di + NX) % NX, j2 = j + dj; if (j2 < 0 || j2 >= NY) continue; const q2 = j2 * NX + i2; if (dist[q2] > dist[q] + 1) { dist[q2] = dist[q] + 1; Q.push(q2); } } }
   const depth = new Float32Array(NX * NY); const DT = [0, 150, 1500, 3500, 4500]; for (let i = 0; i < NX * NY; i++) depth[i] = land[i] ? 0 : dist[i] < DT.length ? DT[dist[i]] : 5000 + 300 * Math.sin(i * 0.013) * Math.cos(i * 0.0007);
+  // Andaman Sea: a shallow basin with a wide shelf off Thailand (the wave took about two hours to Phuket in 2004)
+  for (let j = 0; j < NY; j++) { const la = 90 - (j + 0.5) / 2; if (la < 6 || la > 16) continue; for (let i = 0; i < NX; i++) { const lo = (i + 0.5) / 2 - 180, q = j * NX + i; if (land[q] || lo < 95 || lo > 99) continue; depth[q] = Math.min(depth[q], lo < 97 ? 1200 : 80); } }
   tsx.grid = { land, depth, dist, cv }; return tsx.grid;
 }
 const tsCell = (lat, lon) => { const { NX, NY } = TSW; return [clamp(Math.floor((lon + 180) / 360 * NX), 0, NX - 1), clamp(Math.floor((90 - lat) / 180 * NY), 0, NY - 1)]; };
@@ -4559,7 +4563,8 @@ function tsTravel(ev) {
     const [ci, cj] = tsCell(s.lat, s.lon); let best = null, bd = 1e9; for (let dj = -5; dj <= 5; dj++) for (let di = -5; di <= 5; di++) { const i = (ci + di + NX) % NX, j = cj + dj; if (j < 0 || j >= NY) continue; const q = j * NX + i; if (G.land[q] || T[q] > 1e8) continue; const dd = di * di + dj * dj; if (dd < bd) { bd = dd; best = q; } }
     if (best == null) return null; const t = T[best], D = tsGC(ev.lat, ev.lon, s.lat, s.lon), Ds = tsGC(ev.slat ?? ev.lat, ev.slon ?? ev.lon, s.lat, s.lon), km = Ds * 6371, sinR = Math.sin(Math.max(Ds, 150 / 6371)), sin0 = Math.sin(150 / 6371);
     const az = tsAz(ev.slat ?? ev.lat, ev.slon ?? ev.lon, s.lat, s.lon), dir = 0.35 + 0.65 * Math.abs(Math.sin((az - ev.strike) * Math.PI / 180)), BK = { PJ: 0.12, PS: 0.3, PI: 0.12, IP: 0.12, IJ: 0.1, IS: 0.15 }, block = ev.b === s.b ? 1 : BK[ev.b + s.b] ?? 0.2;
-    const Hm = ev.A * Math.sqrt(sin0 / sinR) * dir * 1.4 * block; return { t, km, H: Hm, v: km / (t / 3600) }; });
+    const Hm = ev.A * Math.sqrt(sin0 / sinR) * dir * 1.4 * block * (s.f || 1); // f: shelf loss (Phuket), steep atoll with little shoaling (Male)
+     return { t, km, H: Hm, v: km / (t / 3600) }; });
   return ev;
 }
 const TSGB = { c: V3(-0.12, 0.18, -0.17), R: 0.13 };
@@ -4613,7 +4618,7 @@ function tsPick(k) {
   if (tsx.lvl !== 1) return; const ev = TS_EV.find(e => e.k === tsx.ev); if (!ev) return tsWarn('먼저 아래 버튼으로 지진 해일 사례를 골라요');
   const r = ev.st[k]; tsx.sel = k; if (!r) { log(`${TS_ST[k].n}: 이 사례의 지진 해일이 닿지 않는 곳이에요`, true); return tsChanged(); }
   const rd = tsx.read[ev.k] || (tsx.read[ev.k] = {}); if (!rd[k]) { recordUndo('관측소 읽기'); rd[k] = true; }
-  plink(); const hh = Math.floor(r.t / 3600), mm = Math.round(r.t % 3600 / 60); log(`${TS_ST[k].n}: 진앙에서 ${Math.round(r.km).toLocaleString()} km, 도달 ${hh}시간 ${mm}분, 평균 속도 시속 약 ${Math.round(r.v)} km, 최대 파고 약 ${r.H < 1 ? r.H.toFixed(1) : r.H.toFixed(0)} m`, true); tsChanged();
+  plink(); log(`${TS_ST[k].n}: 진앙에서 ${Math.round(r.km).toLocaleString()} km, 도달 ${tsHM(r.t)}, 평균 속도 시속 약 ${Math.round(r.v)} km, 최대 파고 약 ${r.H < 1 ? r.H.toFixed(1) : r.H.toFixed(0)} m`, true); tsChanged();
 }
 function tsNextSt() { const ev = TS_EV.find(e => e.k === tsx.ev); if (!ev) return tsWarn('먼저 사례를 골라요'); let k = tsx.sel == null ? -1 : tsx.sel; for (let n = 0; n < TS_ST.length; n++) { k = (k + 1) % TS_ST.length; if (ev.st[k] && ev.st[k].H > 0.05) break; } tsPick(k); const p = TS_ST[k]; tsx.target = -(p.lon + 90) * Math.PI / 180; }
 /* ================= board ================= */
@@ -4671,7 +4676,7 @@ function tsDrawBoard(force) {
     const rd = ev ? tsx.read[ev.k] || {} : {};
     TS_ST.forEach((s, k) => { const y = 250 + k * 44, r = ev && ev.st[k], on = rd[k]; g.fillStyle = tsx.sel === k ? '#fff2d6' : k % 2 ? '#f1f3f1' : '#fbfaf5'; g.fillRect(28, y - 30, 800, 42); g.fillStyle = on ? '#16231f' : '#7b8682'; g.font = `700 18px ${FONT}`; g.fillText(s.n, 40, y);
       if (!ev) return; if (!r) { g.fillText('닿지 않음', 300, y); return; } if (!on) { g.fillStyle = '#a0a8a4'; g.fillText('눌러서 읽기', 300, y); return; }
-      g.fillText(`${Math.round(r.km).toLocaleString()} km`, 300, y); g.fillText(`${Math.floor(r.t / 3600)}시간 ${Math.round(r.t % 3600 / 60)}분`, 440, y); g.fillText(`시속 ${Math.round(r.v)} km`, 580, y); g.fillStyle = r.H > 5 ? '#c0362a' : r.H > 1 ? '#e0802a' : '#2b8ac9'; g.fillText(`${r.H < 1 ? r.H.toFixed(1) : r.H.toFixed(0)} m`, 720, y); });
+      g.fillText(`${Math.round(r.km).toLocaleString()} km`, 300, y); g.fillText(`${tsHM(r.t)}`, 440, y); g.fillText(`시속 ${Math.round(r.v)} km`, 580, y); g.fillStyle = r.H > 5 ? '#c0362a' : r.H > 1 ? '#e0802a' : '#2b8ac9'; g.fillText(`${r.H < 1 ? r.H.toFixed(1) : r.H.toFixed(0)} m`, 720, y); });
     g.fillStyle = '#16231f'; g.font = `800 22px ${FONT}`; g.fillText('최대 파고 막대그래프', 860, 210); tsDrawBars(g, 860, 226, 510, 420, true);
     g.fillStyle = '#56635f'; g.font = `600 15px ${FONT}`; ['최대 파고는 거리·방향·가림을 넣은 단순화한 모형 값이에요.', '실제 파고는 해안 지형에 따라 크게 달라요.'].forEach((t, i) => g.fillText(t, 860, 680 + i * 24));
     g.fillStyle = '#56635f'; g.font = `700 20px ${FONT}`; const nRead = Object.values(tsx.read).reduce((s, o) => s + Object.keys(o).length, 0);
@@ -4761,7 +4766,7 @@ tsx.conditionText = () => tsx.lvl ? (TS_EV.find(e => e.k === tsx.ev) || { n: '�
 tsx.readingText = () => tsx.lvl ? `${tsx.tn.toFixed(1)}시간` : `대피 ${tsx.T.ppl.filter(tsSafe).length}/5`;
 tsx.tableData = () => {
   if (tsx.lvl === 0) { const a = tsx.arr, fmt = t => t == null ? '-' : `${Math.floor(t / 60)}분 ${String(Math.round(t % 60)).padStart(2, '0')}초`; return { cols: [{ t: '부표', w: 80 }, { t: '해안에서 거리', w: 150 }, { t: '수심', w: 110 }, { t: '해일 도달', w: 140 }], rows: TS_BUOY.filter(b => a[b.n] != null).map(b => [b.n, `${-b.x} km`, `${Math.round(tsDepth(b.x))} m`, fmt(a[b.n])]), empty: '[지진 발생] 후 부표에 해일이 닿으면 기록돼요' }; }
-  const rows = []; for (const ev of TS_EV) { const rd = tsx.read[ev.k]; if (!rd) continue; TS_ST.forEach((s, k) => { const r = ev.st[k]; if (rd[k] && r) rows.push([ev.n, s.n, `${Math.round(r.km).toLocaleString()} km`, `${Math.floor(r.t / 3600)}시간 ${Math.round(r.t % 3600 / 60)}분`, `${r.H < 1 ? r.H.toFixed(1) : r.H.toFixed(0)} m`]); }); }
+  const rows = []; for (const ev of TS_EV) { const rd = tsx.read[ev.k]; if (!rd) continue; TS_ST.forEach((s, k) => { const r = ev.st[k]; if (rd[k] && r) rows.push([ev.n, s.n, `${Math.round(r.km).toLocaleString()} km`, `${tsHM(r.t)}`, `${r.H < 1 ? r.H.toFixed(1) : r.H.toFixed(0)} m`]); }); }
   return { cols: [{ t: '사례', w: 130 }, { t: '관측소', w: 200 }, { t: '거리', w: 110 }, { t: '도달 시간', w: 130 }, { t: '최대 파고', w: 100 }], rows, empty: '관측소를 누르면 기록돼요' };
 };
 tsx.graphData = () => ({ title: tsx.lvl === 0 ? '최대 해수면 높이 (먼바다 → 해안)' : '관측소별 최대 파고', draw: tsGraphDraw, xMin: 0, xMax: 1, yMin: 0, yMax: 1, pts: [], series: [] });

@@ -380,6 +380,7 @@ function wallFit(cw, ch) {
 function wallSync() {
   if (!wall.face || !EXP) return;
   const t = EXP.cardTex || wall.fallTex, c = t.image || t.userData.g.canvas;
+  wall.g.position.x = EXP.wallX ?? wall.cx;
   wall.face.material.map = t; wall.face.material.needsUpdate = true; wallFit(c.width, c.height);
   if (!EXP.cardTex) wallFallbackDraw();
 }
@@ -4135,6 +4136,7 @@ fall.barAction = id => {
 };
 fall.hold = () => {};
 fall.needShadow = () => fall.bodies.length > 0 || fall.grabs.some(o => o.anim);
+fall.wallX = -1.24; // the grid board covers the middle of the wall
 fall.help = ['<b>순서</b>: 제어판에서 ● 촬영 → 발사할 구슬 고르기 → 발사! 슬로모션 재생이 끝나면 모눈종이에 0.05초 간격 자국이 남아요.', '<b>마우스</b>: 구슬을 클릭해 들고 원하는 곳에서 다시 클릭하면 떨어져요. 옆으로 움직이면서 클릭하면 던져져요.', '<b>손 인식·컨트롤러</b>: 집어서 놓으면 떨어지고, 휘두르며 놓으면 던져져요. 제어판 버튼은 검지로 누르거나 광선으로 눌러요.', '결과 표와 그래프는 가장 최근 촬영으로 자동 작성돼요. 되돌리기: Ctrl+Z'];
 fall.howto = {
   hand: [{ i: 'poke', t: '촬영 → 발사', d: '앞쪽 제어판의 ● 촬영과 발사! 버튼을 검지로 톡 눌러요' }, { i: 'pinch', t: '구슬 집기', d: '엄지와 검지로 구슬·망치·깃털을 집어요' }, { i: 'open', t: '놓기 · 던지기', d: '손가락을 벌리면 떨어지고, 옆으로 흔들며 놓으면 던져져요' }, { i: 'ray', t: '멀리 있는 것', d: '손을 뻗어 광선으로 가리키고 집으면 손으로 와요' }],
@@ -4359,7 +4361,7 @@ function buildSpec() {
     const lines = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([spec.stars.vega.p, spec.stars.altair.p, spec.stars.altair.p, spec.stars.deneb.p, spec.stars.deneb.p, spec.stars.vega.p]), new THREE.LineDashedMaterial({ color: 0x8fa8ff, dashSize: 0.4, gapSize: 0.35, transparent: true, opacity: 0.35 }));
     lines.computeLineDistances(); NG.add(lines);
     const tt = canvasTex(1024, 140, g => { g.fillStyle = 'rgba(16,22,34,.8)'; rr(g, 0, 0, 1024, 140, 30); g.fill(); g.fillStyle = '#fff'; g.font = `900 56px ${FONT}`; g.textAlign = 'center'; g.fillText('여름철 밤하늘 · 여름철 대삼각형', 512, 66); g.font = `500 32px ${FONT}`; g.fillStyle = '#c8d3e6'; g.fillText('분광기로 베가와 알타이르를 겨누어 보세요', 512, 116); });
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.085), new THREE.MeshBasicMaterial({ map: tt, transparent: true, toneMapped: false })); sign.position.set(0, 0.62, -0.45); NG.add(sign); }
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.085), new THREE.MeshBasicMaterial({ map: tt, transparent: true, toneMapped: false })); sign.position.set(0, 0.42, -0.58); NG.add(sign); /* below the procedure board */ }
   spDrawCard();
 }
 
@@ -10034,7 +10036,7 @@ cb.graphData = function () {
 };
 cb.conclusions = function () {
   if (state.level === 1) return [
-    ['비금속 원자들이 서로 전자를 내놓아 ', { k: 'a', opts: ['전자쌍을 공유', '전자를 주고받'], ans: '전자쌍을 공유' }, '하여 이루어지는 결합을 공유 결합이라고 한다.'],
+    ['비금속 원자들이 서로 전자를 내놓아 ', { k: 'a', opts: ['전자쌍을 공유하여', '전자를 주고받아'], ans: '전자쌍을 공유하여' }, ' 이루어지는 결합을 공유 결합이라고 한다.'],
     ['산소 분자(O₂)는 공유 전자쌍이 ', { k: 'b', opts: ['2개', '1개', '3개'], ans: '2개' }, '인 이중 결합, 질소 분자(N₂)는 공유 전자쌍이 3개인 삼중 결합으로 이루어진다.'],
     ['물 분자(H₂O)에서 산소 원자는 공유 전자쌍 2개와 비공유 전자쌍 ', { k: 'c', opts: ['2개', '1개', '0개'], ans: '2개' }, '를 가져 네온과 같은 전자 배치가 된다.']];
   return [

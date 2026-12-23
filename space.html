@@ -421,6 +421,7 @@ function wallFit(cw, ch) {
 function wallSync() {
   if (!wall.face || !EXP) return;
   const t = EXP.cardTex || wall.fallTex, c = t.image || t.userData.g.canvas;
+  wall.g.position.x = EXP.wallX ?? wall.cx;
   wall.face.material.map = t; wall.face.material.needsUpdate = true; wallFit(c.width, c.height);
   }
 function buildLights() {
@@ -2486,7 +2487,7 @@ function pxPanelPt(V, px, py) { V.face.updateMatrixWorld(true); return V.face.lo
 const PX_ST = [
   { k: 'A', n: '별 A', p: 0.08, lam: 200, bet: 82, col: 0xffe2a0, note: '교과서 해 보기 (가)' },
   { k: 'B', n: '별 B', p: 0.10, lam: 300, bet: 8, col: 0xbfd6ff, note: '교과서 해 보기 (나)' },
-  { k: 'cyg', n: '백조자리 61번 별', p: 0.286, lam: 328, bet: 52, col: 0xffb070, note: '1838년 베셀이 처음 연주시차 측정' },
+  { k: 'cyg', n: '백조자리 61번 별', p: 0.286, lam: 337, bet: 52, col: 0xffb070, note: '1838년 베셀이 처음 연주시차 측정' },
   { k: 'vega', n: '베가', p: 0.130, lam: 285, bet: 62, col: 0xd8e6ff, note: '거문고자리 α' }
 ];
 const PX = { O: V3(-0.1, 0.05, -0.07), R: 0.12, lam0: 210 };

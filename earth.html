@@ -397,6 +397,7 @@ function wallFit(cw, ch) {
 function wallSync() {
   if (!wall.face || !EXP) return;
   const t = EXP.cardTex || wall.fallTex, c = t.image || t.userData.g.canvas;
+  wall.g.position.x = EXP.wallX ?? wall.cx;
   wall.face.material.map = t; wall.face.material.needsUpdate = true; wallFit(c.width, c.height);
   }
 function buildLights() {
