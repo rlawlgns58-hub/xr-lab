@@ -76,7 +76,7 @@ label.nm input{flex:1;font:inherit;font-size:16px;min-height:40px;padding:0 10px
 .graph{width:100%;height:auto;display:block;background:light-dark(#fff,#101816);border-radius:12px;border:1px solid var(--line)}
 .modal{position:fixed;inset:0;display:grid;place-items:center;background:rgba(18,30,27,.38);z-index:8;padding:16px}
 .modal[hidden]{display:none}.modal>.mcard{max-height:calc(100vh - 32px);overflow-y:auto}#start .pick svg{height:56px}#start .pick{min-height:0}
-#start .mcard.many{width:min(980px,100%)}#start .many .picks{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}#start .many .pick{padding:8px 10px;gap:4px}#start .many .pick svg{height:40px}#start .many .pick span{display:none}#start .many .pick b{font-size:15px;line-height:1.3}
+#start .mcard.many{width:min(980px,100%)}#start .many .picks{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}#start .many .pick{padding:8px 10px;gap:4px}#start .many .pick svg{height:40px}#start .many .pick span{display:none}#start .many .pick b{font-size:15px;line-height:1.3}
 @media(max-width:760px){#start .many .picks{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .htgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 16px}
 .htitem{display:flex;gap:12px;align-items:center;background:var(--soft,#eef5f2);border-radius:14px;padding:10px 12px}
@@ -92,6 +92,7 @@ label.nm input{flex:1;font:inherit;font-size:16px;min-height:40px;padding:0 10px
 .picks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:14px}.picks.one{grid-template-columns:1fr}
 .pick{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;padding:12px 14px;min-height:140px;border-radius:16px;border:2px solid var(--line);background:var(--btn)}
 .pick svg{width:100%;height:70px}
+.utabs{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 12px}.utabs[hidden]{display:none}.utabs button{flex:1 1 calc(33.333% - 6px);display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:9px 12px;border-radius:12px;border:2px solid var(--line);background:var(--btn);font-size:14.5px;font-weight:800;line-height:1.3}.utabs button small{font-size:12px;font-weight:600;color:var(--sub)}.utabs button[aria-selected=true]{border-color:var(--acc);background:var(--acc);color:#fff}.utabs button[aria-selected=true] small{color:#e3f3ee}@media(max-width:600px){.utabs button{flex-basis:100%}}
 .stHome{min-height:36px;padding:0 12px;font-size:13px;margin-bottom:8px}
 .pick b{font-size:18px}.pick span{font-size:13.5px;font-weight:500;color:var(--sub);line-height:1.4}
 .pick[aria-checked=true]{border-color:var(--acc);background:light-dark(#e3f3ee,#173a32)}
@@ -146,6 +147,7 @@ label.nm input{flex:1;font:inherit;font-size:16px;min-height:40px;padding:0 10px
     <button id="stHome" class="stHome">← 과목·단원 다시 고르기</button>
     <h2 id="stTitle">XR 행성우주과학 실험실</h2>
     <p>실험과 단계를 고르세요. 헤드셋에서는 시작한 뒤 VR 버튼을 누르면 됩니다.</p>
+    <div id="uTabs" class="utabs" role="tablist" aria-label="단원" hidden></div>
     <div class="picks" role="radiogroup" aria-label="실험">
       <button class="pick" role="radio" data-exp="kep" aria-checked="true">
         <svg viewBox="0 0 220 70" aria-hidden="true"><rect x="4" y="4" width="212" height="62" rx="6" fill="#0b1020"/><ellipse cx="80" cy="35" rx="62" ry="24" fill="none" stroke="#8fb3d9" stroke-width="1.6"/><path d="M118 35 L136 14 A62 24 0 0 1 142 35 Z" fill="rgba(255,154,106,.55)"/><path d="M118 35 L22 30 A62 24 0 0 1 24 44 Z" fill="rgba(111,176,255,.55)"/><circle cx="118" cy="35" r="6" fill="#ffd36a"/><circle cx="42" cy="35" r="2.5" fill="#9aa6b2"/><circle cx="142" cy="35" r="4" fill="#4f8dff"/><g fill="#e9efed" font-size="11" font-weight="700"><text x="160" y="28">T² = a³</text><text x="160" y="48">e = c/a</text></g></svg>
@@ -205,6 +207,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { XRHandMeshModel } from 'three/addons/webxr/XRHandMeshModel.js';
 import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
 {
 const $ = s => document.querySelector(s);
@@ -235,7 +239,7 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate = false;
 let shadowDirty = true, sun = null, userQuality = true, lampMatG = null, winMesh = null, hemi = null;
 renderer.xr.enabled = true;
-renderer.xr.setFoveation(0.4);
+renderer.xr.setFoveation(0.2);
 $('#stage').appendChild(renderer.domElement);
 const maxAniso = renderer.capabilities.getMaxAnisotropy();
 const scene = new THREE.Scene();
@@ -252,6 +256,7 @@ const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.copy(TGT0); controls.enableDamping = true; controls.enablePan = false;
 controls.minDistance = 0.15; controls.maxDistance = 1.8; controls.maxPolarAngle = 1.5; controls.update();
 
+let xrDev = false; // this browser can open a VR/AR session
 /* ================= helpers ================= */
 function canvasTex(w, h, draw, opt = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -260,7 +265,24 @@ function canvasTex(w, h, draw, opt = {}) {
   if (opt.srgb !== false) t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = maxAniso;
   if (opt.repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(opt.repeat[0], opt.repeat[1]); }
-  t.userData.g = g; return t;
+  t.userData.g = g; texLimit(t, w, h); return t;
+}
+
+/* canvas-texture upload limiter: big canvases that are redrawn often are sent to the GPU at most ~10–20 times a second
+   (the newest drawing always gets through on the next allowed frame), which keeps XR frame times steady */
+const TEX_Q = new Set();
+function texLimit(t, w, h) {
+  const px = w * h; if (px < 40000) return;
+  t.userData.minMs = px > 1e6 ? 100 : px > 450000 ? 60 : 30; t.userData.lastUp = 0; t.userData.px = px;
+  Object.defineProperty(t, 'needsUpdate', { configurable: true, get() { return false; }, set(v) { if (v) TEX_Q.add(t); } });
+}
+function texFlush() { // runs right before each render; in VR the uploads of one frame are capped so several redrawn boards never land on the same frame
+  if (!TEX_Q.size) return;
+  const now = performance.now(); let room = renderer.xr.isPresenting && !veil.hold ? 1.5e6 : Infinity, any = false;
+  for (const t of TEX_Q) {
+    const u = t.userData; if (now - u.lastUp < u.minMs || (any && u.px > room)) continue;
+    any = true; room -= u.px; u.lastUp = now; t.version++; t.source.needsUpdate = true; TEX_Q.delete(t);
+  }
 }
 function rr(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 function fitFont(g, text, weight, size, maxW) { let s = size; do { g.font = `${weight} ${s}px ${FONT}`; s -= 2; } while (g.measureText(text).width > maxW && s > 10); }
@@ -443,10 +465,10 @@ function makeSubScreen(cw, ch, w, h, parent, draw, live) {
   s.mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: s.tex, transparent: true, toneMapped: false }));
   s.mesh.userData.screen = s; s.mesh.position.z = 0.0002; parent.add(s.mesh); screens.push(s); return s;
 }
-function redraw(s) { s.buttons = []; const g = s.tex.userData.g; g.clearRect(0, 0, s.cw, s.ch); s.draw(g, s); s.tex.needsUpdate = true; s.dirty = false; s.last = performance.now(); }
+function redraw(s) { s.buttons = []; const g = s.tex.userData.g; g.clearRect(0, 0, s.cw, s.ch); s.draw(g, s); if (s.hover || s.mark) hoverMark(s); s.tex.needsUpdate = true; s.dirty = false; s.last = performance.now(); }
 function markScreens() { for (const s of screens) s.dirty = true; drawerDirty = true; }
 function sbtn(s, g, id, x, y, w, h, label, o = {}) {
-  const hov = s.hover === id && !o.disabled;
+  const hov = false; // hover and press feedback: see hoverMark()
   let bg = o.primary ? '#0e7a66' : o.on ? '#cdebe3' : (o.bg || '#e6ebe9'), fg = o.primary ? '#fff' : '#13201c';
   if (hov) { bg = '#0b6655'; fg = '#fff'; }
   if (o.disabled) { bg = '#f0f2f1'; fg = '#a3aeaa'; }
@@ -459,9 +481,31 @@ function sbtn(s, g, id, x, y, w, h, label, o = {}) {
   if (!o.disabled) s.buttons.push({ id, x, y, w, h, click: o.click });
 }
 function screenBtnAt(s, px, py) { return s.buttons.find(b => px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) || null; }
-function setHover(s, id) { if (s.hover !== id) { s.hover = id; redraw(s); } }
-function clickScreen(s, id) { const b = s.buttons.find(b => b.id === id); if (!b) return; tick(); b.click && b.click(); redraw(s); }
-function updateScreens(now) { if (diag.noScreens) return; const gap = renderer.xr.isPresenting ? 450 : 160; for (const s of screens) if (s.dirty && now - s.last > gap && s.live()) { redraw(s); if (renderer.xr.isPresenting) break; } } // VR: one big canvas upload per frame at most
+/* hover and press feedback is a small tinted plate laid over the button. Redrawing and re-uploading a whole board every time the
+   pointer crossed a button was a visible hitch in the headset. */
+const HMAT = [0.2, 0.5].map(o => new THREE.MeshBasicMaterial({ color: 0x0b6655, transparent: true, opacity: o, depthWrite: false, toneMapped: false }));
+const markOn = new Set();
+function hoverMark(s) {
+  const id = s.press || s.hover, b = id && s.buttons.find(q => q.id === id);
+  if (!b) { if (s.mark) s.mark.visible = false; return; }
+  if (!s.mark) { s.mark = new THREE.Mesh(new THREE.BufferGeometry(), HMAT[0]); s.mark.renderOrder = 6; s.mark.userData.noRest = s.mark.userData.magCopy = true; s.mesh.add(s.mark); }
+  const kx = s.w / s.cw, ky = s.h / s.ch, w = b.w * kx, h = b.h * ky, key = `${b.w}|${b.h}`;
+  if (s.markKey !== key) {
+    s.markKey = key; s.mark.geometry.dispose();
+    const r = Math.min(20, b.h / 3) * kx, q = new THREE.Shape();
+    q.moveTo(-w / 2 + r, -h / 2); q.lineTo(w / 2 - r, -h / 2); q.absarc(w / 2 - r, -h / 2 + r, r, -Math.PI / 2, 0); q.lineTo(w / 2, h / 2 - r); q.absarc(w / 2 - r, h / 2 - r, r, 0, Math.PI / 2); q.lineTo(-w / 2 + r, h / 2); q.absarc(-w / 2 + r, h / 2 - r, r, Math.PI / 2, Math.PI); q.lineTo(-w / 2, -h / 2 + r); q.absarc(-w / 2 + r, -h / 2 + r, r, Math.PI, Math.PI * 1.5);
+    s.mark.geometry = new THREE.ShapeGeometry(q, 5);
+  }
+  s.mark.material = HMAT[s.press ? 1 : 0]; s.mark.position.set((b.x + b.w / 2) * kx - s.w / 2, s.h / 2 - (b.y + b.h / 2) * ky, 0.0008); s.mark.visible = true;
+}
+function setHover(s, id) {
+  if (s.hover === id) return;
+  if ((id && id.startsWith('sd-')) || (s.hover && s.hover.startsWith('sd-'))) s.dirty = true; // the colour sliders draw their own marker
+  s.hover = id; hoverMark(s);
+}
+function markTick(now) { for (const s of markOn) if (now > s.pressT) { s.press = null; markOn.delete(s); hoverMark(s); } }
+function clickScreen(s, id) { const b = s.buttons.find(b => b.id === id); if (!b) return; tick(); s.press = id; s.pressT = performance.now() + 130; markOn.add(s); glideArm(); b.click && b.click(); redraw(s); }
+function updateScreens(now) { if (diag.noScreens) return; const gap = renderer.xr.isPresenting ? 300 : 160; for (const s of screens) if (s.dirty && now - s.last > gap && s.live()) { redraw(s); if (renderer.xr.isPresenting) break; } } // VR: one big canvas upload per frame at most
 function checkMark(g, x, y, r, done, ok = true) {
   g.beginPath(); g.arc(x, y, r, 0, 7);
   if (done) { g.fillStyle = ok ? '#0e7a66' : '#c4412f'; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = r * 0.28; g.beginPath(); if (ok) { g.moveTo(x - r * 0.45, y); g.lineTo(x - r * 0.1, y + r * 0.38); g.lineTo(x + r * 0.5, y - r * 0.35); } else { g.moveTo(x - r * 0.35, y - r * 0.35); g.lineTo(x + r * 0.35, y + r * 0.35); g.moveTo(x + r * 0.35, y - r * 0.35); g.lineTo(x - r * 0.35, y + r * 0.35); } g.stroke(); }
@@ -494,19 +538,32 @@ function drawGuideScreen(g, s) {
   const acts = EXP.actions().slice(0, 4), bw = (W - 64 - 3 * 16) / 4;
   acts.forEach((a, i) => sbtn(s, g, a.id, 32 + i * (bw + 16), 646, bw, 112, a.label, { on: a.on, click: a.click, disabled: a.disabled, size: 29 }));
 }
+const UNIT_NAME = { 'earth/e1': ['Ⅰ', '대기와 해양의 상호작용'], 'earth/e2': ['Ⅱ', '지구의 역사와 한반도의 암석'], 'earth/e3': ['Ⅲ', '태양계 천체와 별과 우주의 진화'],
+  'space/s1': ['Ⅰ', '우주 탐사와 행성계'], 'space/s2': ['Ⅱ', '태양과 별의 관측'], 'space/s3': ['Ⅲ', '은하와 우주'],
+  'sys/y1': ['Ⅰ', '지구 탄생과 생동하는 지구'], 'sys/y2': ['Ⅱ', '해수의 운동과 순환'], 'sys/y3': ['Ⅲ', '강수 과정과 대기의 운동'],
+  'int/u11': ['통합과학1 Ⅰ', '과학의 기초'], 'int/u12': ['통합과학1 Ⅱ', '물질과 규칙성'], 'int/u13': ['통합과학1 Ⅲ', '시스템과 상호작용'],
+  'int/u21': ['통합과학2 Ⅰ', '변화와 다양성'], 'int/u22': ['통합과학2 Ⅱ', '환경과 에너지'], 'int/u23': ['통합과학2 Ⅲ', '과학과 미래 사회'] };
+let menuUnit = null;
 function drawMenu(g, s) {
   const W = s.cw;
-  g.fillStyle = '#6a7773'; g.font = `700 24px ${FONT}`; g.fillText('실험 고르기', 44, 156);
   const grpOf = k => (HUB[k] || 'earth/').split('/')[0], myG = grpOf(state.exp || menuSel.exp);
-  const items = [['kep', '케플러 법칙 (22~27쪽)'], ['geo', '태양계 천체의 지질학적 특징 (31쪽)'], ['hz', '생명 가능 지대 추론 (37쪽)'], ['sun', '태양 흑점·자전 주기 (53~55쪽)'], ['parx', '연주시차·거리지수 (60~63쪽)'], ['cons', '입체 별자리·고유 운동 (66·67쪽)'], ['bin', '쌍성의 질량·질량–광도 관계 (68~71쪽)'], ['msfit', '주계열 맞추기·성단의 나이 (86~89쪽)'], ['gal', '세페이드·우리은하의 중심 (89~91쪽)'], ['dust', '성간 티끌과 성간 소광 (94~96쪽)'], ['rot', '회전 속도 곡선·암흑 물질 (98~100쪽)']].filter(([k]) => grpOf(k) === myG);
-  // grid sized to the number of experiments so the level buttons below are never covered
-  const nc = items.length > 4 ? 3 : 2, rows = Math.ceil(items.length / nc), top = 172, listBot = 452, pitch = Math.min(82, (listBot - top) / rows), bh = pitch - 10, cw = (W - 64 - 16 * (nc - 1)) / nc;
-  items.forEach(([k, l], i) => sbtn(s, g, 'm-' + k, 32 + (i % nc) * (cw + 16), top + Math.floor(i / nc) * pitch, cw, bh, l, { on: menuSel.exp === k, size: Math.min(nc === 3 ? 24 : 28, Math.round(bh * 0.42)), click: () => { menuSel.exp = k; } }));
-  const ly = Math.max(368, top + rows * pitch + 28), compact = ly > 400;
+  const all = [['kep', '케플러 법칙 (22~27쪽)'], ['geo', '태양계 천체의 지질학적 특징 (31쪽)'], ['hz', '생명 가능 지대 추론 (37쪽)'], ['sun', '태양 흑점·자전 주기 (53~55쪽)'], ['parx', '연주시차·거리지수 (60~63쪽)'], ['cons', '입체 별자리·고유 운동 (66·67쪽)'], ['bin', '쌍성의 질량·질량–광도 관계 (68~71쪽)'], ['msfit', '주계열 맞추기·성단의 나이 (86~89쪽)'], ['gal', '세페이드·우리은하의 중심 (89~91쪽)'], ['dust', '성간 티끌과 성간 소광 (94~96쪽)'], ['rot', '회전 속도 곡선·암흑 물질 (98~100쪽)']].filter(([k]) => grpOf(k) === myG && EXPS[k]);
+  const units = [...new Set(all.map(([k]) => HUB[k]))].sort();
+  if (!units.includes(menuUnit)) menuUnit = HUB[menuSel.exp] || units[0];
+  if (HUB[menuSel.exp] !== menuUnit) { const f = all.find(([k]) => HUB[k] === menuUnit); if (f) menuSel.exp = f[0]; }
+  // unit tabs first, then only that unit's experiments
+  g.fillStyle = '#6a7773'; g.font = `700 24px ${FONT}`; g.fillText('단원', 44, 150);
+  const nu = units.length, ucols = Math.min(3, nu), urows = Math.ceil(nu / ucols), uh = urows > 1 ? 50 : 58, uw = (W - 64 - 12 * (ucols - 1)) / ucols;
+  units.forEach((u, i) => { const [no, nm] = UNIT_NAME[u] || ['', u]; sbtn(s, g, 'mu-' + u.replace('/', '-'), 32 + (i % ucols) * (uw + 12), 164 + Math.floor(i / ucols) * (uh + 8), uw, uh, `${no}. ${nm}`, { on: menuUnit === u, size: 22, click: () => { menuUnit = u; } }); });
+  const items = all.filter(([k]) => HUB[k] === menuUnit), tabsEnd = 164 + urows * (uh + 8) - 8;
+  g.fillStyle = '#6a7773'; g.font = `700 24px ${FONT}`; g.fillText('실험 고르기', 44, tabsEnd + 34);
+  const nc = items.length > 4 ? 3 : 2, rows = Math.max(1, Math.ceil(items.length / nc)), top = tabsEnd + 46, pitch = 70, bh = 60, cw = (W - 64 - 16 * (nc - 1)) / nc;
+  items.forEach(([k, l], i) => sbtn(s, g, 'm-' + k, 32 + (i % nc) * (cw + 16), top + Math.floor(i / nc) * pitch, cw, bh, l, { on: menuSel.exp === k, size: nc === 3 ? 23 : 26, click: () => { menuSel.exp = k; } }));
+  const ly = top + rows * pitch + 26, compact = ly > 400;
   g.fillStyle = '#6a7773'; g.font = `700 24px ${FONT}`; g.fillText('단계', 44, ly);
-  const bw2 = (W - 64 - 16) / 2, lbh = compact ? 60 : 80; lvPick(menuSel.exp).forEach((lv, i) => sbtn(s, g, 'm-lv' + i, 32 + i * (bw2 + 16), ly + 14, bw2, lbh, LV_NAME[i], { on: lvFix(menuSel.exp, menuSel.level) === lv, size: compact ? 28 : 32, click: () => { menuSel.level = lv; } }));
+  const bw2 = (W - 64 - 16) / 2, lbh = compact ? 56 : 76; lvPick(menuSel.exp).forEach((lv, i) => sbtn(s, g, 'm-lv' + i, 32 + i * (bw2 + 16), ly + 14, bw2, lbh, LV_NAME[i], { on: lvFix(menuSel.exp, menuSel.level) === lv, size: compact ? 28 : 32, click: () => { menuSel.level = lv; } }));
   g.fillStyle = '#4d5a56'; g.font = `500 ${compact ? 23 : 26}px ${FONT}`;
-  const dy = ly + 14 + lbh + (compact ? 34 : 48), nl = Math.max(1, Math.min(3, Math.floor((636 - dy) / (compact ? 30 : 36)) + 1));
+  const dy = ly + 14 + lbh + (compact ? 32 : 44), nl = Math.max(1, Math.min(3, Math.floor((636 - dy) / (compact ? 30 : 36)) + 1));
   wrapText(g, LVMAP[menuSel.exp][lvFix(menuSel.exp, menuSel.level)].desc, 44, dy, W - 88, compact ? 30 : 36, nl);
   const qw = 250;
   sbtn(s, g, 'diag', W - 32 - 3 * qw - 32, 646, qw, 112, diag.on ? '진단 중…' : '성능 진단', { size: 28, click: () => diagStart() });
@@ -628,14 +685,15 @@ function conclState(E) {
 function setConcl(k, v) { recordUndo('결론 빈칸 고르기'); if (v) EXP.cAns[k] = v; else delete EXP.cAns[k]; checkMissions(); markScreens(); }
 function cycleConcl(b) { const i = b.opts.indexOf(EXP.cAns[b.k]); setConcl(b.k, b.opts[(i + 1) % b.opts.length]); }
 function checkMissions(silent = false) {
+  if (!EXP.mPrev) EXP.mPrev = [];
   const ms = EXP.missions(), changed = ms.some((m, i) => m.done !== EXP.mPrev[i]);
   if (!silent) ms.forEach((m, i) => { if (m.done && !EXP.mPrev[i]) { log(`미션 완료: ${m.t}`, true); chime(); } });
   EXP.mPrev = ms.map(m => m.done); if (changed) markScreens();
 }
 const hist = { past: [], future: [] };
 function recordUndo(label) { hist.past.push({ label, s: EXP.snapshot() }); if (hist.past.length > 150) hist.past.shift(); hist.future.length = 0; markScreens(); }
-function undo() { const h = hist.past.pop(); if (!h) { log('되돌릴 동작이 없어요'); return; } hist.future.push({ label: h.label, s: EXP.snapshot() }); EXP.restore(h.s); checkMissions(true); log(`되돌렸어요: ${h.label}`, true); renderBar(); }
-function redo() { const h = hist.future.pop(); if (!h) { log('다시 실행할 동작이 없어요'); return; } hist.past.push({ label: h.label, s: EXP.snapshot() }); EXP.restore(h.s); checkMissions(true); log(`다시 실행했어요: ${h.label}`, true); renderBar(); }
+function undo() { glideArm(); const h = hist.past.pop(); if (!h) { log('되돌릴 동작이 없어요'); return; } hist.future.push({ label: h.label, s: EXP.snapshot() }); EXP.restore(h.s); checkMissions(true); log(`되돌렸어요: ${h.label}`, true); renderBar(); }
+function redo() { glideArm(); const h = hist.future.pop(); if (!h) { log('다시 실행할 동작이 없어요'); return; } hist.past.push({ label: h.label, s: EXP.snapshot() }); EXP.restore(h.s); checkMissions(true); log(`다시 실행했어요: ${h.label}`, true); renderBar(); }
 const logs = [];
 let lastLogT = 0, lastLogText = '';
 function log(text, force = false) {
@@ -653,7 +711,55 @@ const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _s = V3(), _q = new T
 const camWorld = V3(), camLab = V3();
 function activeGrabs() { return EXP.grabs; }
 let pickCache = null, pickFor = null;
-function activePickables() { if (pickFor !== EXP) { pickFor = EXP; pickCache = [...screens.filter(s => s.live()).map(s => s.mesh), ...EXP.pickables]; } return pickCache; }
+function activePickables() { if (pickFor !== EXP) { pickFor = EXP; pickCache = [...(ZOOMV.open ? ZOOMV.open.picks : []), ...screens.filter(s => s.live()).map(s => s.mesh), ...EXP.pickables, ...ZOOMV.btns]; } return pickCache; }
+
+/* ---- magnifier: any text panel (analysis boards, side screens, wall card) can be pulled up close and large ----
+   a small round button sits just above each panel's top-right corner; the enlarged copy shares the live texture
+   and passes presses on it back to the original panel */
+const ZOOMV = { btns: [], open: null, keyTex: null, xTex: null };
+function zvIcon(close) {
+  return canvasTex(128, 128, g => { g.fillStyle = close ? '#c0362a' : '#16231f'; g.beginPath(); g.arc(64, 64, 62, 0, 7); g.fill(); g.strokeStyle = '#fff'; g.lineCap = 'round';
+    if (close) { g.lineWidth = 13; g.beginPath(); g.moveTo(40, 40); g.lineTo(88, 88); g.moveTo(88, 40); g.lineTo(40, 88); g.stroke(); return; }
+    g.lineWidth = 10; g.beginPath(); g.arc(56, 56, 27, 0, 7); g.stroke(); g.lineWidth = 13; g.beginPath(); g.moveTo(77, 77); g.lineTo(101, 101); g.stroke(); g.lineWidth = 7; g.beginPath(); g.moveTo(43, 56); g.lineTo(69, 56); g.moveTo(56, 43); g.lineTo(56, 69); g.stroke(); });
+}
+function zvScan(root) {
+  if (!root) return;
+  root.traverse(o => {
+    if (!o.isMesh || o.userData.magDone || o.userData.magBtn || o.userData.magCopy) return;
+    const m = o.material, g = o.geometry; if (!m || Array.isArray(m) || !m.map || !m.map.isCanvasTexture || !g || g.type !== 'PlaneGeometry') return;
+    if (m.map.wrapS === THREE.RepeatWrapping || !m.map.image || m.map.image.width < 600 || (m.transparent && m.opacity < 0.5)) return;
+    const p = g.parameters; if (p.width < 0.2 || p.height < 0.1) return;
+    o.userData.magDone = true; const r = 0.017;
+    const b = new THREE.Mesh(new THREE.CircleGeometry(r, 28), new THREE.MeshBasicMaterial({ map: ZOOMV.keyTex || (ZOOMV.keyTex = zvIcon(false)), toneMapped: false }));
+    b.position.set(p.width / 2 - r, p.height / 2 + r + 0.008, 0.002); b.userData.magBtn = true; b.userData.noRest = true; o.add(b);
+    b.userData.owner = { kind: 'magbtn', root: b, onClick: () => zvToggle(o) }; ZOOMV.btns.push(b);
+  });
+  pickFor = null;
+}
+function zvToggle(panel) { const same = ZOOMV.open && ZOOMV.open.src === panel; zvClose(); if (!same) zvOpen(panel); }
+function zvOpen(panel) {
+  const p = panel.geometry.parameters, ws = panel.getWorldScale(new THREE.Vector3()), w0 = p.width * Math.abs(ws.x), h0 = p.height * Math.abs(ws.y);
+  const xr = renderer.xr.isPresenting, cam = xr ? renderer.xr.getCamera() : camera, cp = cam.getWorldPosition(new THREE.Vector3());
+  const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.getWorldQuaternion(new THREE.Quaternion())), pitch = clamp(Math.asin(clamp(fwd.y, -1, 1)), xr ? -0.55 : -1.2, 0.15); fwd.y = 0; if (fwd.lengthSq() < 1e-4) fwd.set(0, 0, -1); fwd.normalize().multiplyScalar(Math.cos(pitch)); fwd.y = Math.sin(pitch);
+  let k, d;
+  if (xr) { k = Math.min(0.64 / w0, 0.46 / h0); d = 0.5; }
+  else { k = Math.min(0.64 / w0, 0.46 / h0); const t = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2); d = Math.max(h0 * k / 2 / t / 0.78, w0 * k / 2 / (t * camera.aspect) / 0.9); }
+  const W = w0 * k, H = h0 * k, G = new THREE.Group(); G.userData.magCopy = true;
+  G.position.copy(cp).addScaledVector(fwd, d); G.lookAt(cp);
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(W + 0.024, H + 0.024), new THREE.MeshBasicMaterial({ color: 0x1b2226, toneMapped: false })); back.position.z = -0.002; back.userData.magCopy = true; G.add(back);
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ map: panel.material.map, toneMapped: false, transparent: !!panel.material.transparent })); face.userData.magCopy = true; G.add(face);
+  const x = new THREE.Mesh(new THREE.CircleGeometry(0.024, 28), new THREE.MeshBasicMaterial({ map: ZOOMV.xTex || (ZOOMV.xTex = zvIcon(true)), toneMapped: false })); x.position.set(W / 2 - 0.012, H / 2 + 0.04, 0.002); x.userData.magCopy = true; G.add(x);
+  x.userData.owner = { kind: 'magbtn', root: x, onClick: () => zvClose() };
+  face.userData.owner = { kind: 'magbtn', root: face, onClick: q => {
+    if (!q) return; const wp = q.clone().applyMatrix4(labRoot.matrixWorld); face.updateMatrixWorld(true); const l = face.worldToLocal(wp), u = l.x / W + 0.5, v = l.y / H + 0.5;
+    const s = panel.userData.screen; if (s) { const b = screenBtnAt(s, u * s.cw, (1 - v) * s.ch); if (b) clickScreen(s, b.id); return; }
+    const o = panel.userData.owner; if (o && o.onClick) { panel.updateMatrixWorld(true); o.onClick(panel.localToWorld(new THREE.Vector3((u - 0.5) * p.width, (v - 0.5) * p.height, 0)).applyMatrix4(labInv)); }
+  } };
+  scene.add(G); ZOOMV.open = { src: panel, G, picks: [face, x] }; sharpenText(); pickFor = null; tick(1.1);
+}
+function zvClose() { const m = ZOOMV.open; if (!m) return; scene.remove(m.G); m.G.traverse(o => { if (o.geometry) o.geometry.dispose(); }); ZOOMV.open = null; pickFor = null; }
+addEventListener('keydown', e => { if (e.key === 'Escape' && ZOOMV.open) zvClose(); });
+
 function own(o, meshes, list) { for (const m of meshes) { m.userData.owner = o; list.push(m); } }
 function tipLab(o) { return o.tip.clone().applyQuaternion(o.root.quaternion).add(o.root.position); }
 function labLocal(v) { return v.clone().applyMatrix4(labInv); }
@@ -662,10 +768,18 @@ function animTo(o, p, q, dur, done) { o.anim = { p0: o.root.position.clone(), q0
 function updateAnims(dt) {
   for (const o of allGrabs) {
     const a = o.anim; if (!a) continue;
-    a.t += dt; const k = Math.min(1, a.t / a.dur), e = k < 0.5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2;
-    o.root.position.lerpVectors(a.p0, a.p, e); o.root.position.y += Math.sin(Math.PI * k) * (a.hop ?? 0.025) * a.dur;
-    o.root.quaternion.slerpQuaternions(a.q0, a.q, e);
-    if (k >= 1) { o.anim = null; a.done && a.done(); }
+    a.t += dt; const k = Math.min(1, a.t / a.dur);
+    if (a.fall) { // let go above a surface: accelerate down, touch, one small rebound
+      const u = Math.min(1, a.t / a.tf), e = 1 - (1 - u) ** 3;
+      o.root.position.lerpVectors(a.p0, a.p, e); o.root.quaternion.slerpQuaternions(a.q0, a.q, e);
+      if (u < 1) o.root.position.y = a.p0.y + (a.p.y - a.p0.y) * u * u;
+      else { if (!a.hit) { a.hit = true; tone(230, 120, 0.06, clamp(0.02 + a.fall * 0.35, 0.02, 0.09), 'triangle'); } const w = (a.t - a.tf) / Math.max(1e-4, a.dur - a.tf); o.root.position.y = a.p.y + (w < 1 ? 4 * a.reb * w * (1 - w) : 0); }
+    } else {
+      const e = k < 0.5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2;
+      o.root.position.lerpVectors(a.p0, a.p, e); o.root.position.y += Math.sin(Math.PI * k) * (a.hop ?? 0.025) * a.dur;
+      o.root.quaternion.slerpQuaternions(a.q0, a.q, e);
+    }
+    if (k >= 1) { if (a.fall) { o.root.position.copy(a.p); o.root.quaternion.copy(a.q); } o.anim = null; a.done && a.done(); }
   }
 }
 function settle(o) { if (o.settle) o.settle(); else restFree(o); }
@@ -768,7 +882,10 @@ function footprint(o, q) { // circles (offsets from the root, lab axes) covering
 function restFree(o, opt = {}) {
   const r = restPose(o, opt);
   if (!r) { o.free = false; animTo(o, o.homeP.clone(), o.homeQ.clone(), 0.45, () => { if (o.onHome) o.onHome(); if (opt.done) opt.done(); }); return false; }
-  o.free = true; animTo(o, r.p, r.q, opt.dur || 0.28, opt.done); looseCheck(); return true;
+  o.free = true; animTo(o, r.p, r.q, opt.dur || 0.28, opt.done);
+  const h = o.root.position.y - r.p.y;
+  if (!opt.dur && h > 0.004) { const a = o.anim, reb = Math.min(0.006, h * 0.06); a.fall = h; a.reb = reb; a.tf = clamp(Math.sqrt(2 * h / 9.8), 0.09, 0.4); a.dur = a.tf + 2 * Math.sqrt(2 * reb / 9.8); }
+  looseCheck(); return true;
 }
 let looseN = -1;
 function looseCheck() { const n = looseGrabs().length; if (n !== looseN) { looseN = n; renderBar(); markScreens(); } }
@@ -785,9 +902,113 @@ function recenter() { if (renderer.xr.isPresenting) placed = false; else { camer
    VR: native-resolution eye buffers + strong fixed foveation (edges cheaper, centre sharp), hard
    shadows, no shadows on the big room surfaces, simulation on alternate frames. If a headset still
    drops frames, quality steps down during the session, and the next session starts a little lower. */
+/* a button that sets something to a new place used to make it blink over there. The old pose is remembered when a button is pressed;
+   whatever has jumped by the next frame is drawn sliding over in a fraction of a second. Only the drawing is eased: the experiment's
+   own values are back in place right after every render, so readings and logic never see the in-between poses. */
+const glide = { pre: null, wait: 0, run: new Map(), exp: null, imm: null };
+const immNow = () => (typeof IMM !== 'undefined' && IMM.on) || null;
+const poseOf = o => ({ p: o.position.clone(), q: o.quaternion.clone(), s: o.scale.clone() });
+function glideArm() {
+  if (!EXP) return; if (glide.exp !== EXP || glide.imm !== immNow()) glide.run.clear();
+  glide.exp = EXP; glide.imm = immNow(); glide.wait = 2; glide.pre = new Map();
+  (glide.imm && glide.imm.G ? glide.imm.G : EXP.g).traverseVisible(o => { if (!o.matrixAutoUpdate || o.isInstancedMesh || o.isLight || o.userData.magBtn) return; const r = glide.run.get(o); glide.pre.set(o, r ? r.now : poseOf(o)); });
+}
+function glideBegin(dt) {
+  if (!glide.pre && !glide.run.size) return;
+  if (glide.exp !== EXP || glide.imm !== immNow()) { glide.pre = null; glide.run.clear(); return; }
+  const busy = new Set(); for (const g of EXP.grabs) if (g.held || g.desk || g.anim) busy.add(g.root);
+  if (glide.pre) {
+    for (const [o, a] of glide.pre) {
+      if (busy.has(o)) { glide.pre.delete(o); continue; }
+      const d = a.p.distanceTo(o.position), sc = Math.abs(o.scale.x / (a.s.x || 1e-6) - 1) + Math.abs(o.scale.y / (a.s.y || 1e-6) - 1) + Math.abs(o.scale.z / (a.s.z || 1e-6) - 1), an = a.q.angleTo(o.quaternion);
+      const far = d > 0.6 || Math.min(a.s.x, a.s.y, a.s.z, o.scale.x, o.scale.y, o.scale.z) < 1e-4 || sc > 12;
+      if (!far && (d > 0.005 || an > 0.04 || sc > 0.04)) { glide.run.set(o, { a, t: 0, dur: clamp(0.2 + d * 0.8 + an * 0.08, 0.22, 0.5), now: a }); glide.pre.delete(o); }
+      else if (far) glide.pre.delete(o);
+    }
+    if (--glide.wait <= 0) glide.pre = null;
+  }
+  for (const [o, r] of glide.run) {
+    r.t += dt; const k = r.t / r.dur; if (k >= 1 || busy.has(o) || !isShown(o)) { glide.run.delete(o); r.to = null; continue; }
+    const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2; r.to = poseOf(o);
+    o.position.lerpVectors(r.a.p, r.to.p, e); o.quaternion.slerpQuaternions(r.a.q, r.to.q, e); o.scale.lerpVectors(r.a.s, r.to.s, e); r.now = poseOf(o);
+  }
+  if (glide.run.size) shadowDirty = true;
+}
+function glideEnd() { for (const [o, r] of glide.run) if (r.to) { o.position.copy(r.to.p); o.quaternion.copy(r.to.q); o.scale.copy(r.to.s); } }
+/* ---- things that keep VR frames even ---- */
+/* resolution: when the headset cannot hold its frame rate, draw into a smaller part of the eye buffer within the same session, and
+   grow back once there is room */
+const dynRes = {
+  s: 1, slow: 0, good: 0, cap: 1, hold: 0, ok: false,
+  can() { return typeof XRView !== 'undefined' && 'requestViewportScale' in XRView.prototype; },
+  reset() { this.s = this.cap = 1; this.slow = this.good = this.hold = 0; this.ok = false; },
+  apply(frame) { if (!this.can()) return; const ref = renderer.xr.getReferenceSpace(), pose = ref && frame.getViewerPose(ref); if (!pose) return; for (const v of pose.views) v.requestViewportScale(this.s); this.ok = true; },
+  step(dt, load) { // load = measured frame time / target; true while this control is still handling the slowdown
+    if (!this.ok) return false;
+    this.hold += dt; if (this.hold < 0.5) return this.s > 0.71;
+    if (load > 1.12) { this.good = 0; this.slow += dt; if (this.slow > 0.35 && this.s > 0.71) { this.cap = this.s - 0.04; this.s = Math.max(0.7, this.s - 0.08); this.slow = this.hold = 0; perf.ema = 0; perf.t = 0; } }
+    else { this.slow = 0; if (load < 1.05) this.good += dt; if (this.good > 6 && this.s < this.cap) { this.s = Math.min(this.cap, this.s + 0.04); this.good = this.hold = 0; } else if (this.good > 40) { this.cap = 1; this.good = 0; } }
+    return this.s > 0.71;
+  }
+};
+/* black cut that opens again after the first frames of a new scene, so the loading work of a switch is not seen as a freeze */
+const veil = { a: 0, hold: 0, m: new THREE.Mesh(new THREE.SphereGeometry(0.4, 16, 12), new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.BackSide, transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false })) };
+veil.m.renderOrder = 99999; veil.m.frustumCulled = false; veil.m.visible = false; scene.add(veil.m);
+function veilCut() { if (!renderer.xr.isPresenting || arMode) return; veil.a = 1; veil.hold = 4; }
+function veilTick(dt) {
+  if (!veil.a && !veil.m.visible) return;
+  if (veil.hold > 0) veil.hold--; else veil.a = Math.max(0, veil.a - dt / 0.3);
+  veil.m.visible = veil.a > 0; veil.m.material.opacity = veil.a * veil.a * (3 - 2 * veil.a); veil.m.position.copy(camWorld);
+}
+/* shaders of every experiment are prepared on the start screen (headset browsers only), not at the moment an experiment opens */
+const WARM = { q: null, t: 0 };
+function warmExp(E) {
+  const g = E.g, par = g.parent, vis = g.visible; let lit = false; g.traverse(o => { if (o.isLight) lit = true; });
+  if (!lit) { renderer.compile(g, camera, scene); return; }
+  if (!par && g.userData.home) g.userData.home.add(g);
+  g.visible = true; renderer.compile(scene, camera); g.visible = vis; if (!par && g.parent) g.parent.remove(g); // a lamp changes everyone's shader
+}
+function warmTick(now) {
+  if (!xrDev || diag.on || now - WARM.t < 120) return; WARM.t = now;
+  if (!WARM.q) WARM.q = Object.values(EXPS).filter(E => E !== EXP);
+  const E = WARM.q.shift(); if (E) try { easeMaterials(E.g); warmExp(E); } catch (e) { console.warn('warm', e); }
+}
+function warmAll() {
+  if (!WARM.q) WARM.q = Object.values(EXPS);
+  easeMaterials(scene);
+  try { while (WARM.q.length) { const E = WARM.q.shift(); easeMaterials(E.g); warmExp(E); } renderer.compile(scene, camera); } catch (e) { console.warn('warm', e); }
+}
+function easeMaterials(root) { // two-sided see-through materials were drawn twice and re-validated twice a frame
+  root.traverse(o => { if (o.material) for (const m of [].concat(o.material)) if (m.transparent && m.side === THREE.DoubleSide) m.forceSinglePass = true; });
+}
+function xrLook(on) { // the lacquer layer on the big room surfaces is the most expensive shading for the least effect
+  for (const r of [room, bench]) r.traverse(o => { const m = o.material; if (!m || !m.isMeshPhysicalMaterial || m.transparent) return; if (on) { if (m.userData.coat == null) m.userData.coat = m.clearcoat; m.clearcoat = 0; } else if (m.userData.coat != null) m.clearcoat = m.userData.coat; });
+}
+/* board textures of experiments that are not open give their GPU memory back */
+function freeTextures(next) {
+  if (!renderer.xr.isPresenting && !xrDev) return;
+  const keep = new Set(), each = (root, f) => root.traverse(o => { if (o.material) for (const m of [].concat(o.material)) for (const k of ['map', 'bumpMap', 'emissiveMap', 'roughnessMap', 'alphaMap', 'normalMap']) if (m[k]) f(m[k]); });
+  const G = Object.keys(EXPS).map(k => EXPS[k].g), nx = EXPS[next].g;
+  for (const r of [nx, room, bench]) each(r, t => keep.add(t)); for (const s of screens) keep.add(s.tex);
+  for (const g of G) if (g !== nx && g.parent) each(g, t => { if (t.isCanvasTexture && !keep.has(t) && (t.userData.px || 0) > 0) { TEX_Q.delete(t); t.dispose(); } });
+}
+/* the room never moves: same-material pieces become one mesh, matrices are fixed */
+function mergeStatic(root) {
+  const by = new Map();
+  for (const o of root.children) if (o.isMesh && !o.children.length && !Array.isArray(o.material) && !Object.keys(o.userData).length && o !== winMesh) { const k = `${o.material.uuid}|${o.castShadow}|${o.receiveShadow}|${o.renderOrder}`; (by.get(k) || by.set(k, []).get(k)).push(o); }
+  for (const L of by.values()) {
+    if (L.length < 2) continue;
+    const gs = L.map(o => { o.updateMatrix(); const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); for (const n of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(n)) g.deleteAttribute(n); g.clearGroups(); return g.applyMatrix4(o.matrix); });
+    const mg = mergeGeometries(gs); if (!mg) continue;
+    const m = new THREE.Mesh(mg, L[0].material); m.castShadow = L[0].castShadow; m.receiveShadow = L[0].receiveShadow; m.renderOrder = L[0].renderOrder;
+    for (const o of L) root.remove(o); root.add(m);
+  }
+  root.traverse(o => { if (o !== root) { o.updateMatrix(); o.matrixAutoUpdate = false; } });
+}
+let xrRes = 1;
 const xrScale = {
-  get() { try { const v = parseFloat(localStorage.getItem('xrlab.scale')); return v >= 0.75 && v <= 1 ? v : 1; } catch (e) { return 1; } },
-  set(v) { try { localStorage.setItem('xrlab.scale', String(Math.round(v * 100) / 100)); } catch (e) { /* storage off */ } }
+  get() { try { const v = parseFloat(localStorage.getItem('xrlab.res2')); return v >= 0.8 && v <= 1 ? v : 1; } catch (e) { return 1; } },
+  set(v) { try { localStorage.setItem('xrlab.res2', String(Math.round(v * 100) / 100)); } catch (e) { /* storage off */ } }
 };
 const perf = { ema: 0, lvl: 0, t: 0, sh: 0, good: 0 };
 function setShadowSoft(soft) {
@@ -806,9 +1027,10 @@ function xrPerfTick(dt) {
   const rate = s.frameRate || 72, target = 1 / rate;
   perf.ema = perf.ema ? perf.ema * 0.94 + dt * 0.06 : target;
   perf.t += dt; if (perf.ema < target * 1.1) perf.good += dt;
+  if (dynRes.step(dt, perf.ema / target)) return; // resolution still has room to give: leave the other steps for later
   if (perf.t > 2.5 && perf.ema > target * 1.25 && perf.lvl < 2) {
     perf.lvl++; perf.t = 0; perf.ema = 0; shadowDirty = true;
-    renderer.xr.setFoveation(1);
+    renderer.xr.setFoveation(0.5);
     if (perf.lvl === 2 && s.updateTargetFrameRate && s.supportedFrameRates) {
       const lower = [...s.supportedFrameRates].filter(f => f >= 60 && f < rate - 1).sort((a, b) => b - a);
       if (lower.length) s.updateTargetFrameRate(lower[0]).catch(() => {});
@@ -817,7 +1039,7 @@ function xrPerfTick(dt) {
 }
 function xrPerfEnd() { // remember for the next VR session
   const cur = xrScale.get();
-  if (perf.lvl >= 2) xrScale.set(Math.max(0.75, cur - 0.1));
+  if (perf.lvl >= 2) xrScale.set(Math.max(0.8, cur - 0.1));
   else if (perf.lvl === 0 && perf.good > 60 && cur < 1) xrScale.set(Math.min(1, cur + 0.05));
 }
 let glassCheap = false;
@@ -841,7 +1063,7 @@ function sharpenText() { // canvas text: sample a finer mip level so labels and 
     for (const m of [].concat(o.material)) {
       const t = m.map; if (!t || !t.isCanvasTexture || t.wrapS === THREE.RepeatWrapping || m.userData.sharp) continue;
       m.userData.sharp = true;
-      m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#ifdef USE_MAP\n  vec4 sampledDiffuseColor = texture2D( map, vMapUv, -0.65 );\n  diffuseColor *= sampledDiffuseColor;\n#endif'); };
+      m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#ifdef USE_MAP\n  vec4 sampledDiffuseColor = texture2D( map, vMapUv, -0.9 );\n  diffuseColor *= sampledDiffuseColor;\n#endif'); };
       m.customProgramCacheKey = () => 'sharp'; m.needsUpdate = true;
     }
   });
@@ -991,6 +1213,7 @@ function drawHowto(g, s) {
     g.fillStyle = '#13201c'; fitFont(g, it.t, 900, 36, cw - 210); g.fillText(it.t, x + 182, y + 64);
     g.fillStyle = '#46524e'; g.font = `500 27px ${FONT}`; wrapText(g, it.d, x + 182, y + 108, cw - 206, 34, 2);
   });
+  g.fillStyle = '#0e7a66'; g.font = `700 27px ${FONT}`; g.textAlign = 'center'; g.fillText('글씨가 작으면 화면 오른쪽 위의 돋보기 버튼을 눌러 눈앞에 크게 띄워 보세요', W / 2, H - 138); g.textAlign = 'left';
   sbtn(s, g, 'ht-ok', W / 2 - 260, H - 122, 520, 92, '알겠어요, 시작!', { primary: true, size: 38, click: () => howtoClose() });
 }
 function buildHowto() {
@@ -1031,7 +1254,7 @@ function setQuality(hq) {
   highQuality = hq;
   applyGlass();
   if (!renderer.xr.isPresenting) renderer.setPixelRatio(hq ? Math.min(devicePixelRatio, 2) : Math.min(devicePixelRatio, 1.25));
-  renderer.xr.setFoveation(hq ? 0.3 : 0.6); // edges of view cheaper, centre stays sharp
+  renderer.xr.setFoveation(hq ? 0 : 0.2); // text-first: keep the lens edges nearly as sharp as the centre
   const size = hq ? 2048 : 1024;
   if (sun && sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
   shadowDirty = true; markScreens(); renderBar();
@@ -1088,11 +1311,11 @@ function immViewer(out) { // viewer position in IMM.g local coordinates
 function immEnter(sc) {
   if (IMM.on === sc) return;
   if (IMM.on) immLeave(true);
-  if (!sc.G) { sc.G = new THREE.Group(); IMM.g.add(sc.G); sc.build(sc.G); pickFor = null; }
+  if (!sc.G) { sc.G = new THREE.Group(); IMM.g.add(sc.G); sc.build(sc.G); pickFor = null; sharpenText(); }
   for (const c of IMM.g.children) c.visible = c === sc.G;
   immAnchor();
   if (!IMM.saved) IMM.saved = { bg: scene.background, cam: camera.position.clone(), tgt: controls.target.clone(), mn: controls.minDistance, mx: controls.maxDistance, mp: controls.maxPolarAngle, np: controls.minPolarAngle, fog: scene.fog, far: camera.far }; camera.far = 400; camera.updateProjectionMatrix();
-  labRoot.visible = false; IMM.g.visible = true; scene.background = new THREE.Color(0x01020a); scene.fog = null;
+  veilCut(); labRoot.visible = false; IMM.g.visible = true; scene.background = new THREE.Color(0x01020a); scene.fog = null;
   IMM.on = sc; sc.enter && sc.enter(); immDeskCam(sc);
   pickFor = null; shadowDirty = true; renderBar(); markScreens(); drawerDirty = true;
   tone(520, 780, 0.25, 0.05); log(`${sc.title} — ${renderer.xr.isPresenting ? '고개를 돌려 둘러보세요. 아래 조작판으로 시간을 흘려요' : '화면을 끌어 둘러보고, 아래 버튼으로 시간을 흘려요'}`, true);
@@ -1105,7 +1328,7 @@ function immDeskCam(sc) {
 }
 function immLeave(silent) {
   const sc = IMM.on; if (!sc) return;
-  sc.exit && sc.exit(); IMM.on = null; IMM.g.visible = false; labRoot.visible = true;
+  veilCut(); sc.exit && sc.exit(); IMM.on = null; IMM.g.visible = false; labRoot.visible = true;
   const s = IMM.saved; IMM.saved = null;
   if (s) { scene.background = s.bg; scene.fog = s.fog; camera.far = s.far; camera.updateProjectionMatrix(); controls.minDistance = s.mn; controls.maxDistance = s.mx; controls.maxPolarAngle = s.mp; controls.minPolarAngle = s.np; if (!renderer.xr.isPresenting) { camera.position.copy(s.cam); controls.target.copy(s.tgt); controls.update(); } }
   applyBlackout(blackout);
@@ -1275,7 +1498,7 @@ function csLoadSet(k) {
   // photo plate: 3.5 cm in front of the eye, sized so its stars line up with the sight lines
   const dist = 0.035, half = dist * Math.tan(14 * CS_R) / 0.6; T.photo.scale.setScalar(half * 2 / 0.1); T.photo.position.copy(T.eyeL).add(V3(0, 0, -dist));
   // ruler
-  for (const c of [...T.ruler.children]) { T.ruler.remove(c); }
+  for (const c of [...T.ruler.children]) { T.ruler.remove(c); if (c.geometry) c.geometry.dispose(); if (c.material) { if (c.material.map) c.material.map.dispose(); c.material.dispose(); } } // free the old ruler's labels
   const rx = 0.19, ticks = [];
   const maxD = (CS.smax - 0.035) / S.kd;
   for (let d = 0; d <= maxD; d += S.tick) { const z = T.eyeL.z - csSOf(d); ticks.push(V3(rx, 0.007, z), V3(rx - (d % (S.tick * 5) === 0 ? 0.02 : 0.01), 0.007, z)); if (d % (S.tick * (k === 'ori' ? 2 : 2)) === 0) { const l = csLabel(`${d}`, null, 0.028, '#13201c', '#e9efed'); l.rotation.x = -Math.PI / 2; l.position.set(rx - 0.035, 0.0075, z); T.ruler.add(l); } }
@@ -3773,7 +3996,7 @@ function duBuildBench(G) {
   B.bulb = new THREE.Mesh(new THREE.SphereGeometry(0.022, 24, 16), new THREE.MeshBasicMaterial({ color: 0xfff4dc, toneMapped: false })); B.bulb.position.copy(DUB.L).add(V3(0.03, 0, 0)); G.add(B.bulb);
   const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, DUB.L.y, 10), metal); stand.position.set(DUB.L.x, DUB.L.y / 2, DUB.L.z); G.add(stand);
   // tank
-  const glass = new THREE.Mesh(new THREE.BoxGeometry(DUB.tw, DUB.th, DUB.td), new THREE.MeshPhysicalMaterial({ color: 0xe8f4ff, roughness: 0.05, transmission: 0.9, transparent: true, opacity: 0.22, depthWrite: false })); glass.position.copy(DUB.T); G.add(glass);
+  const glass = new THREE.Mesh(new THREE.BoxGeometry(DUB.tw, DUB.th, DUB.td), new THREE.MeshPhysicalMaterial({ color: 0xe8f4ff, roughness: 0.05, transparent: true, opacity: 0.22, depthWrite: false })); glass.position.copy(DUB.T); G.add(glass);
   const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(DUB.tw, DUB.th, DUB.td)), new THREE.LineBasicMaterial({ color: 0xbfd6ff, transparent: true, opacity: 0.6 })); edges.position.copy(DUB.T); G.add(edges);
   const tb = new THREE.Mesh(new THREE.BoxGeometry(DUB.tw + 0.02, 0.012, DUB.td + 0.02), metal); tb.position.copy(DUB.T).add(V3(0, -DUB.th / 2 - 0.006, 0)); G.add(tb);
   const legs = new THREE.Mesh(new THREE.BoxGeometry(0.04, DUB.T.y - DUB.th / 2 - 0.012, 0.04), metal); legs.position.set(DUB.T.x, (DUB.T.y - DUB.th / 2 - 0.012) / 2, DUB.T.z); G.add(legs);
@@ -4991,6 +5214,9 @@ function gyPanelClick(px, py) {
     const bw = (GYV.cw - 40) / 5, i = Math.floor((px - 20) / bw); if (i >= 0 && i < 4) { gyx.reg = GY_CR[i].k; gyx.marks = gyx.marks || {}; plink(); gyx.vsig = performance.now(); } else if (i === 4) gyCrDone(); return;
   }
   const Rg = GY_CR.find(r => r.k === gyx.reg), x = px - GYV.x0, y = py - GYV.y0; if (x < 0 || y < 0 || x > GYV.w || y > GYV.h) return;
+  if (!Rg) { gyWarn('먼저 아래 버튼에서 세는 지역을 골라요'); return; }
+  if (!Rg.cr) gyCrBuild(Rg);
+  gyx.marks = gyx.marks || {};
   const M = gyx.marks[Rg.k] || (gyx.marks[Rg.k] = new Set());
   const hit = Rg.cr.findIndex(q => Math.hypot(q.x - x, q.y - y) < q.r + 6);
   if (hit < 0) { gyWarn('충돌구가 아니에요. 둥근 테두리와 그림자가 있는 구덩이를 눌러요'); return; }
@@ -5853,15 +6079,18 @@ const LVMAP = { cons: CS_LV, sun: SN_LV, parx: PX_LV, bin: BN_LV, msfit: MF_LV, 
 /* ================= start / switch experiment ================= */
 function startExp(exp, level) {
   level = lvFix(exp, level);
+  sharpenText(); zvClose();
   for (const st of inputs) if (st.holding) release(st);
   if (deskObj) deskDrop(false);
   state.exp = exp; state.level = level; menuSel = { exp, level };
   if (EXP && EXP.onLeave) EXP.onLeave();
   EXP = EXPS[exp];
-  for (const k in EXPS) EXPS[k].g.visible = k === exp;
+  // only the running experiment stays in the scene graph: hidden ones are detached so their objects cost nothing per frame
+  veilCut(); freeTextures(exp);
+  for (const k in EXPS) { const g = EXPS[k].g, on = k === exp; g.visible = on; if (on) { if (!g.parent && g.userData.home) g.userData.home.add(g); } else if (g.parent) { g.userData.home = g.parent; g.parent.remove(g); } }
   blackoutT = exp === 'esc' ? 1 : 0; pickFor = null;
   for (const o of EXP.grabs) if (o.free) { o.free = false; sendHome(o); if (o.onHome) o.onHome(); }
-  EXP._lay = null; EXP.setLevel(level); shadowDirty = true; looseN = -1;
+  EXP._lay = null; EXP.setLevel(level); shadowDirty = true; looseN = -1; zvScan(scene); sharpenText();
   wallSync();
   hist.past.length = 0; hist.future.length = 0; res.page = 0;
   screens[0].page = 'guide';
@@ -5881,7 +6110,24 @@ const JOINTS = ['wrist', 'thumb-metacarpal', 'thumb-phalanx-proximal', 'thumb-ph
 const BONES = []; { const ch = [[0, 1, 2, 3, 4], [0, 5, 6, 7, 8, 9], [0, 10, 11, 12, 13, 14], [0, 15, 16, 17, 18, 19], [0, 20, 21, 22, 23, 24]]; for (const c of ch) for (let i = 0; i < c.length - 1; i++) BONES.push([c[i], c[i + 1]]); BONES.push([5, 10], [10, 15], [15, 20]); }
 const handMat = new THREE.MeshStandardMaterial({ color: 0xe9e2da, roughness: 0.55 });
 const jointGeo = new THREE.SphereGeometry(1, 14, 10), boneGeo = new THREE.CylinderGeometry(1, 1, 1, 10, 1, true);
-function makeHandViz() { const g = new THREE.Group(); g.visible = false; const js = JOINTS.map(() => { const m = new THREE.Mesh(jointGeo, handMat); g.add(m); return m; }); const bs = BONES.map(() => { const m = new THREE.Mesh(boneGeo, handMat); g.add(m); return m; }); return { g, js, bs }; }
+/* hands: a skinned hand model that follows the tracked joints; simple capsules stand in until it has loaded. Capsules are instanced
+   (2 draws a hand instead of about 50). */
+const handSkin = {};
+function loadHandSkin(st, side) {
+  const v = st.viz; if (v.side === side || (side !== 'left' && side !== 'right')) return;
+  v.side = side; if (v.skin) { v.skin.g.visible = false; v.skin = null; }
+  if (!handSkin[side]) {
+    const g = new THREE.Group(), K = handSkin[side] = { g, ready: false }; g.visible = false;
+    try { K.model = new XRHandMeshModel(g, { joints: {} }, null, side, null, ob => { ob.traverse(m => { if (m.isMesh) { m.material = handMat; m.castShadow = m.receiveShadow = false; m.frustumCulled = false; } }); K.ready = true; }); } catch (e) { /* capsules stay */ }
+  }
+  v.skin = handSkin[side]; st.hand.add(v.skin.g);
+}
+function makeHandViz() {
+  const g = new THREE.Group(); g.visible = false;
+  const js = new THREE.InstancedMesh(jointGeo, handMat, JOINTS.length), bs = new THREE.InstancedMesh(boneGeo, handMat, BONES.length);
+  js.frustumCulled = bs.frustumCulled = false; g.add(js, bs);
+  return { g, js, bs, P: JOINTS.map(() => V3()), R: JOINTS.map(() => 0), skin: null, side: null };
+}
 const inputs = [0, 1].map(makeInput);
 function makeInput(i) {
   const ctrl = renderer.xr.getController(i), grip = renderer.xr.getControllerGrip(i), hand = renderer.xr.getHand(i);
@@ -5891,10 +6137,10 @@ function makeInput(i) {
   st.cursor = new THREE.Mesh(new THREE.SphereGeometry(0.004, 12, 8), new THREE.MeshBasicMaterial({ color: 0x19c79f, toneMapped: false })); st.cursor.visible = false; scene.add(st.cursor);
   st.model = cmf.createControllerModel(grip); grip.add(st.model);
   st.viz = makeHandViz(); scene.add(st.viz.g);
-  ctrl.addEventListener('connected', e => { st.source = e.data; st.isHand = !!e.data.hand; st.hasGrip = !!e.data.gripSpace; st.model.visible = !st.isHand; });
+  ctrl.addEventListener('connected', e => { st.source = e.data; st.isHand = !!e.data.hand; if (st.isHand) loadHandSkin(st, e.data.handedness); st.hasGrip = !!e.data.gripSpace; st.model.visible = !st.isHand; });
   ctrl.addEventListener('disconnected', () => { if (st.holding) release(st); st.source = null; st.isHand = false; st.ray.visible = false; st.viz.g.visible = false; st.cursor.visible = false; });
-  ctrl.addEventListener('selectstart', () => btnDown(st, 'select'));
-  ctrl.addEventListener('selectend', () => btnUp(st, 'select'));
+  ctrl.addEventListener('selectstart', () => { st.nat = true; st.natUsed = false; btnDown(st, 'select'); });
+  ctrl.addEventListener('selectend', () => { st.nat = false; btnUp(st, 'select'); });
   ctrl.addEventListener('squeezestart', () => btnDown(st, 'squeeze'));
   ctrl.addEventListener('squeezeend', () => btnUp(st, 'squeeze'));
   return st;
@@ -5912,7 +6158,7 @@ function handFrame(st) {
 }
 function distToSeg(p, o) {
   const a = o.seg[0].clone().applyMatrix4(o.root.matrixWorld), b = o.seg[1].clone().applyMatrix4(o.root.matrixWorld);
-  const ab = b.sub(a), t = Math.max(0, Math.min(1, p.clone().sub(a).dot(ab) / ab.lengthSq()));
+  const ab = b.sub(a), t = Math.max(0, Math.min(1, p.clone().sub(a).dot(ab) / (ab.lengthSq() || 1)));
   return a.addScaledVector(ab, t).distanceTo(p);
 }
 function findNear(p, thr, st) { let best = null, bd = thr; for (const o of activeGrabs()) { if ((o.held && o.held !== st) || !isShown(o.root)) continue; const d = distToSeg(p, o); if (d < bd) { bd = d; best = o; } } return best; }
@@ -5934,27 +6180,29 @@ function press(st, b) {
   const h = st.isHand && performance.now() - st.stableT < 450 ? st.stableHit : rayHit(st);
   if (st.isHand && (st.nearScr || st.nearBtn) && !(h && h.obj && !h.obj.onClick)) return;
   if (h && h.button) return clickScreen(h.screen, h.button);
-  if (h && h.obj && h.obj.onClick) { h.obj.onClick(h.point.clone().applyMatrix4(labInv)); haptic(st, 0.4, 25); return; }
+  if (h && h.obj && h.obj.onClick) { glideArm(); h.obj.onClick(h.point.clone().applyMatrix4(labInv)); haptic(st, 0.4, 25); return; }
   if (h && h.obj && !(h.obj.held && h.obj.held !== st)) return grab(st, h.obj, f, true, b);
   const other = inputs[1 - st.i];
   if (other.holding && other.holding.kind === 'dropper') { setSqueeze(other.holding, true); st.squeezingOther = other.holding; }
 }
 function grab(st, o, f, viaRay, b) {
-  if (o.onClick) { o.onClick(null); haptic(st, 0.4, 25); return; }
+  if (o.onClick) { glideArm(); o.onClick(null); haptic(st, 0.4, 25); return; }
   for (const s of inputs) if (s !== st && s.holding === o) { s.holding = null; if (o.squeeze) setSqueeze(o, false); }
   if (o.desk) deskDrop(false);
   o.anim = null; o.held = st; if (o.kind === 'thermo') o.well = -1;
   if (o.onHeld) o.lastAng = null;
+  const far = viaRay && !o.onHeld ? { t: 0, p: o.root.position.clone(), q: o.root.quaternion.clone() } : null;
   if (viaRay && !o.onHeld) {
     const p = labLocal(V3().setFromMatrixPosition(f)), q = o.kind === 'thermo' ? yawFacing(p) : o.kind === 'magnet' ? o.root.quaternion.clone() : new THREE.Quaternion();
     o.root.quaternion.copy(q); o.root.position.copy(p).sub(o.anchor.clone().applyQuaternion(q));
   }
   o.root.updateMatrixWorld(true);
   st.offset.copy(f).invert().multiply(o.root.matrixWorld);
-  st.holding = o; st.grabBtn = b; o.smoothed = false; haptic(st, 0.4, 25); tick(1.2);
-  if (o.kind === 'dropper') log(`${o.r.name} 스포이트를 들었어요`);
+  if (far) { o.root.position.copy(far.p); o.root.quaternion.copy(far.q); }
+  st.holding = o; st.grabBtn = b; o.smoothed = false; o.flyIn = far; haptic(st, 0.4, 25); tick(1.2);
+  if (o.kind === 'dropper' && o.r) log(`${o.r.name} 스포이트를 들었어요`);
 }
-function release(st) { const o = st.holding; if (!o) return; st.holding = null; o.held = null; if (o.squeeze) setSqueeze(o, false); st.mid = false; settle(o); }
+function release(st) { const o = st.holding; if (!o) return; st.holding = null; o.held = null; if (o.squeeze) setSqueeze(o, false); st.mid = false; glideArm(); settle(o); }
 function btnDown(st, b) { if (st.isHand) return; if (st.holding) { if (b !== st.grabBtn) setSqueeze(st.holding, true); return; } press(st, b); }
 function btnUp(st, b) {
   if (st.isHand) return;
@@ -5994,12 +6242,13 @@ function pokeBtns(st, ix) {
     if (!o || !o.onClick || m.userData.screen || !isShown(m)) { st.btnArm.delete(m); continue; }
     const g = m.geometry; if (!g.boundingBox) g.computeBoundingBox();
     m.getWorldScale(_ws); const lp = m.worldToLocal(_pk.copy(ix)), bb = g.boundingBox;
-    const dx = Math.max(bb.min.x - lp.x, 0, lp.x - bb.max.x) * _ws.x, dy = Math.max(bb.min.y - lp.y, 0, lp.y - bb.max.y) * _ws.y, dz = Math.max(bb.min.z - lp.z, 0, lp.z - bb.max.z) * _ws.z;
-    const d = Math.hypot(dx, dy, dz) - tipR;
+    let d;
+    if (g.type === 'SphereGeometry') { const sc = Math.max(_ws.x, _ws.y, _ws.z); d = lp.length() * sc - g.parameters.radius * sc - tipR; } // round targets: measure to the sphere, not its box
+    else { const dx = Math.max(bb.min.x - lp.x, 0, lp.x - bb.max.x) * _ws.x, dy = Math.max(bb.min.y - lp.y, 0, lp.y - bb.max.y) * _ws.y, dz = Math.max(bb.min.z - lp.z, 0, lp.z - bb.max.z) * _ws.z; d = Math.hypot(dx, dy, dz) - tipR; }
     if (d > 0.05) { st.btnArm.delete(m); continue; }
     if (!best || d < best.d) best = { m, o, d };
     const armed = st.btnArm.has(m) ? st.btnArm.get(m) : d > 0.004;
-    if (armed && d <= 0.002) { st.btnArm.set(m, false); if (!st.pokeCool) { o.onClick(_bp.copy(ix).applyMatrix4(labInv).clone()); st.pokeCool = 0.35; haptic(st, 0.35, 18); tick(0.9); } }
+    if (armed && d <= 0.002) { st.btnArm.set(m, false); if (!st.pokeCool) { glideArm(); o.onClick(_bp.copy(ix).applyMatrix4(labInv).clone()); st.pokeCool = 0.35; haptic(st, 0.35, 18); tick(0.9); } }
     else st.btnArm.set(m, armed || d > 0.012);
   }
   return best && best.d < 0.03 ? best : null;
@@ -6010,16 +6259,20 @@ function btnHL(list) {
   for (const o of [...hlSet]) if (!list.includes(o)) { const m = o.root.material; if (m && m.emissive) m.emissive.setHex(0); hlSet.delete(o); }
   for (const o of list) if (o && o.kind === 'btn' && !hlSet.has(o)) { const m = o.root.material; if (m && m.emissive) { m.emissive.setHex(0x3a4a44); hlSet.add(o); } }
 }
+const _hm = new THREE.Matrix4(), _h0 = new THREE.Matrix4().makeScale(0, 0, 0), _hq = new THREE.Quaternion(), _hs = V3(), _hp = V3();
 function updateHandViz(st) {
-  const v = st.viz; v.g.visible = st.isHand && !arMode; if (!v.g.visible) return;
-  JOINTS.forEach((n, k) => { const j = st.hand.joints[n], m = v.js[k]; if (!j || !j.visible) { m.visible = false; return; } m.visible = true; j.getWorldPosition(m.position); m.scale.setScalar((j.jointRadius || 0.008) * 0.95); });
+  const v = st.viz, on = st.isHand && !arMode, K = v.skin, jt = st.hand.joints, wr = jt['wrist'], seen = !!(wr && wr.visible);
+  const skinned = !!(K && K.ready && JOINTS.every(n => jt[n]));
+  if (K) K.g.visible = on && skinned && seen;
+  v.g.visible = on && !skinned; if (!on) return;
+  if (skinned) { K.model.controller = st.hand; K.model.updateMesh(); return; }
+  JOINTS.forEach((n, k) => { const j = jt[n]; if (!j || !j.visible) { v.R[k] = 0; v.js.setMatrixAt(k, _h0); return; } v.R[k] = (j.jointRadius || 0.008) * 0.95; j.getWorldPosition(v.P[k]); v.js.setMatrixAt(k, _hm.makeScale(v.R[k], v.R[k], v.R[k]).setPosition(v.P[k])); });
   BONES.forEach(([a, b], k) => {
-    const A = v.js[a], B = v.js[b], m = v.bs[k];
-    if (!A.visible || !B.visible) { m.visible = false; return; }
-    m.visible = true; m.position.addVectors(A.position, B.position).multiplyScalar(0.5);
-    _d.subVectors(B.position, A.position); const len = _d.length();
-    m.quaternion.setFromUnitVectors(UP, _d.normalize()); const r = Math.min(A.scale.x, B.scale.x) * 0.82; m.scale.set(r, len, r);
+    if (!v.R[a] || !v.R[b]) { v.bs.setMatrixAt(k, _h0); return; }
+    _hp.addVectors(v.P[a], v.P[b]).multiplyScalar(0.5); _d.subVectors(v.P[b], v.P[a]); const len = _d.length(), r = Math.min(v.R[a], v.R[b]) * 0.82;
+    v.bs.setMatrixAt(k, _hm.compose(_hp, _hq.setFromUnitVectors(UP, _d.normalize()), _hs.set(r, len, r)));
   });
+  v.js.instanceMatrix.needsUpdate = v.bs.instanceMatrix.needsUpdate = true;
 }
 function updateInput(st, dt) {
   st.ctrl.updateMatrixWorld(true); st.grip.updateMatrixWorld(true); st.hand.updateMatrixWorld(true);
@@ -6033,11 +6286,12 @@ function updateInput(st, dt) {
     st.nearBtn = ix && !st.holding && !st.nearScr ? pokeBtns(st, ix) : null;
     if (t && ix) {
       const d = t.distanceTo(ix);
-      if (!st.pinch && d < 0.018) { st.pinch = true; st.pinchMin = d; press(st, 'pinch'); }
+      if (!st.pinch && (d < 0.018 || (st.nat && !st.natUsed && d < 0.04))) { st.pinch = true; st.natUsed = true; st.openT = 0; st.pinchMin = d; press(st, 'pinch'); }
       else if (st.pinch) {
         st.pinchMin = Math.min(st.pinchMin, d);
         const relD = st.holding ? 0.034 : Math.max(0.024, st.pinchMin + 0.012);
-        if (d > relD) { st.pinch = false; if (st.holding) release(st); if (st.squeezingOther) { setSqueeze(st.squeezingOther, false); st.squeezingOther = null; } }
+        st.openT = d > relD && (!st.nat || d > 0.06) ? (st.openT || 0) + dt : 0;
+        if (st.openT > 0.045 || (st.openT && d > relD + 0.02)) { st.pinch = false; st.openT = 0; if (st.holding) release(st); if (st.squeezingOther) { setSqueeze(st.squeezingOther, false); st.squeezingOther = null; } }
       }
       if (st.holding && (st.holding.kind === 'dropper' || st.holding.onSqueeze) && md) {
         const dm = t.distanceTo(md);
@@ -6070,16 +6324,27 @@ function updateInput(st, dt) {
   if (hit && hit.screen && hit.button) st.hover = { s: hit.screen, id: hit.button };
   if (hit && hit.obj && hit.obj.onClick) st.hov3 = hit.obj;
 }
+/* held objects: speed-adaptive filter (1-euro). Still hand → strong smoothing, no tremble; fast hand → almost no lag. */
+const lpK = (hz, dt) => 1 - Math.exp(-2 * Math.PI * hz * dt);
 function updateHeld(dt) {
   for (const st of inputs) {
     const o = st.holding; if (!o) continue;
     const f = handFrame(st); if (!f) continue;
     if (o.onHeld) { o.onHeld(_tp.setFromMatrixPosition(f).applyMatrix4(labInv), dt); continue; }
     _m.multiplyMatrices(f, st.offset); _m2.multiplyMatrices(labInv, _m); _m2.decompose(_tp, _tq, _s);
-    if (!st.isHand || !o.smoothed) { o.root.position.copy(_tp); o.root.quaternion.copy(_tq); o.smoothed = true; continue; }
-    const spd = _tp.distanceTo(o.root.position) / Math.max(dt, 1e-3);
-    o.root.position.lerp(_tp, 1 - Math.exp(-dt / (spd > 0.25 ? 0.006 : 0.028)));
-    o.root.quaternion.slerp(_tq, 1 - Math.exp(-dt / 0.035));
+    const F = o.filt || (o.filt = { p: V3(), q: new THREE.Quaternion(), v: 0, w: 0, lp: V3(), lq: new THREE.Quaternion() });
+    if (!o.smoothed) { o.smoothed = true; F.p.copy(_tp); F.lp.copy(_tp); F.q.copy(_tq); F.lq.copy(_tq); F.v = F.w = 0; }
+    else {
+      const h = Math.max(dt, 1e-3), kv = lpK(4, h);
+      F.v += (_tp.distanceTo(F.lp) / h - F.v) * kv; F.w += (_tq.angleTo(F.lq) / h - F.w) * kv; F.lp.copy(_tp); F.lq.copy(_tq);
+      if (st.isHand) { F.p.lerp(_tp, lpK(2.2 + 45 * F.v, h)); F.q.slerp(_tq, lpK(1.8 + 3.5 * F.w, h)); }
+      else { F.p.copy(_tp); F.q.copy(_tq); }
+    }
+    const y = o.flyIn;
+    if (y) { // picked from afar: glide to the hand instead of jumping there
+      y.t += dt; const k = Math.min(1, y.t / 0.2), e = 1 - (1 - k) ** 3;
+      o.root.position.lerpVectors(y.p, F.p, e); o.root.quaternion.slerpQuaternions(y.q, F.q, e); if (k >= 1) o.flyIn = null;
+    } else { o.root.position.copy(F.p); o.root.quaternion.copy(F.q); }
   }
 }
 
@@ -6129,7 +6394,7 @@ function deskPick(o) {
   if (o.kind === 'magnet') { const ax = V3(1, 0, 0).applyQuaternion(o.root.quaternion); em.deskYaw = Math.cos(Math.atan2(-ax.z, ax.x)) >= 0 ? 0 : Math.PI; }
   deskMove(); tick(1.2); renderBar();
   if (o.pickMsg && o.kind !== 'part') log(o.pickMsg);
-  else if (o.kind === 'dropper') log(`${o.r.name} 스포이트를 들었어요. 홈 위에서 누르거나 Space`);
+  else if (o.kind === 'dropper' && o.r) log(`${o.r.name} 스포이트를 들었어요. 홈 위에서 누르거나 Space`);
   else if (o.kind === 'thermo') log('온도계를 들었어요. 홈 위에서 눌러 꽂으세요');
   else if (o.kind === 'part') log(o.pickMsg || `${o.name}을(를) 들었어요. 작업 매트 위에서 다시 누르세요`);
   else if (o.kind === 'tool') log('누른 채 사포를 전선 끝에 대고 좌우로 문질러요');
@@ -6137,7 +6402,7 @@ function deskPick(o) {
   else if (o.kind === 'stick') log('누른 채 위아래로 빠르게 끌면 젓가락이 돌아가요');
   else if (o.kind === 'crank') { o.lastAng = null; log('누른 채 손잡이를 따라 원을 그리며 끌어 보세요'); }
 }
-function deskDrop(doSettle = true) { const o = deskObj; if (!o) return; o.desk = false; deskObj = null; controls.enabled = true; if (o.squeeze) setSqueeze(o, false); if (doSettle) settle(o); renderBar(); }
+function deskDrop(doSettle = true) { const o = deskObj; if (!o) return; o.desk = false; deskObj = null; controls.enabled = true; if (o.squeeze) setSqueeze(o, false); if (doSettle) { glideArm(); settle(o); } renderBar(); }
 const cvs = renderer.domElement;
 cvs.addEventListener('contextmenu', e => { e.preventDefault(); if (deskObj) deskDrop(); });
 cvs.addEventListener('pointerdown', e => {
@@ -6154,7 +6419,7 @@ cvs.addEventListener('pointerdown', e => {
   const s = h.object.userData.screen;
   if (s) { const b = screenBtnAt(s, h.uv.x * s.cw, (1 - h.uv.y) * s.ch); if (b) clickScreen(s, b.id); return; }
   const o = h.object.userData.owner; if (!o) return;
-  if (o.onClick) { e.preventDefault(); o.onClick(h.point.clone().applyMatrix4(labInv)); return; }
+  if (o.onClick) { e.preventDefault(); glideArm(); o.onClick(h.point.clone().applyMatrix4(labInv)); return; }
   e.preventDefault(); deskPick(o);
   if (['drag', 'spin', 'crank', 'wind', 'rub', 'slide'].includes(o.deskMode)) { dragPtr = e.pointerId; try { cvs.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } }
 });
@@ -6197,14 +6462,14 @@ addEventListener('keyup', e => { if (e.code === 'Space' && deskObj) setSqueeze(d
 /* ================= HTML UI: start modal, bar, drawer ================= */
 const bar = $('#bar');
 function renderBar() {
-  if (!EXP) return;
+  if (!EXP || renderer.xr.isPresenting) return;
   const items = [...EXP.bar(), { id: 'tidy', label: '정리', disabled: !looseGrabs().length }, { id: 'undo', label: '되돌리기', disabled: !hist.past.length }, { id: 'redo', label: '다시 실행', disabled: !hist.future.length }, { id: 'sheet', label: '결과 기록', pressed: !$('#drawer').hidden }];
   bar.innerHTML = items.map(b => `<button data-id="${b.id}"${b.hold ? ' data-hold="1"' : ''}${b.primary ? ' class="primary"' : ''}${b.pressed != null ? ` aria-pressed="${!!b.pressed}"` : ''}${b.disabled ? ' disabled' : ''}>${esc(b.label)}</button>`).join('');
   $('#dUndo').disabled = !hist.past.length; $('#dRedo').disabled = !hist.future.length;
 }
 bar.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.dataset.hold) return;
-  ensureAudio(); const id = b.dataset.id;
+  ensureAudio(); glideArm(); const id = b.dataset.id;
   if (id === 'undo') undo(); else if (id === 'redo') redo(); else if (id === 'sheet') toggleDrawer(); else if (id === 'tidy') tidyUp(); else EXP.barAction(id);
   renderBar(); markScreens();
 });
@@ -6261,7 +6526,18 @@ $('#btnCsv').addEventListener('click', () => {
 });
 // start modal
 const startEl = $('#start'), stSel = { exp: 'kep', level: 0 };
+let stUnit = null;
+const stPicks = () => [...startEl.querySelectorAll('.pick')].filter(b => b.dataset.mk !== 'off');
+function renderUnitTabs() {
+  const box = $('#uTabs'), us = [...new Set(stPicks().map(b => HUB[b.dataset.exp]).filter(Boolean))].sort();
+  if (us.length < 2) { box.hidden = true; return; }
+  box.hidden = false;
+  box.innerHTML = us.map(u => { const [no, nm] = UNIT_NAME[u] || ['', u], n = stPicks().filter(b => HUB[b.dataset.exp] === u).length; return `<button type="button" role="tab" data-u="${u}" aria-selected="${u === stUnit}">${no}. ${nm}<small>실험 ${n}개</small></button>`; }).join('');
+  box.querySelectorAll('button').forEach(b => b.onclick = () => { stUnit = b.dataset.u; const f = stPicks().find(p => HUB[p.dataset.exp] === stUnit); if (f && HUB[stSel.exp] !== stUnit) stSel.exp = f.dataset.exp; renderStart(); });
+}
 function renderStart() {
+  if (!stUnit || !stPicks().some(b => HUB[b.dataset.exp] === stUnit)) stUnit = HUB[stSel.exp];
+  stPicks().forEach(b => { b.style.display = HUB[b.dataset.exp] === stUnit ? '' : 'none'; }); renderUnitTabs();
   const nVis = [...startEl.querySelectorAll('.pick')].filter(b => b.style.display !== 'none').length; startEl.querySelector('.mcard').classList.toggle('many', nVis > 4);
   startEl.querySelectorAll('.pick').forEach(b => b.setAttribute('aria-checked', String(b.dataset.exp === stSel.exp)));
   startEl.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-checked', String(lvPick(stSel.exp)[+b.dataset.lv] === lvFix(stSel.exp, stSel.level))));
@@ -6270,13 +6546,13 @@ function renderStart() {
 startEl.querySelectorAll('.pick').forEach(b => b.addEventListener('click', () => { stSel.exp = b.dataset.exp; renderStart(); }));
 startEl.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => { stSel.level = lvPick(stSel.exp)[+b.dataset.lv]; renderStart(); }));
 $('#btnStart').addEventListener('click', () => { ensureAudio(); startEl.hidden = true; startExp(stSel.exp, stSel.level); if (innerWidth >= 1200 && drawer.hidden) toggleDrawer(true); });
-$('#btnMenu').addEventListener('click', () => { stSel.exp = state.exp; stSel.level = state.level; renderStart(); startEl.hidden = false; });
+$('#btnMenu').addEventListener('click', () => { stSel.exp = state.exp; stSel.level = state.level; stUnit = HUB[state.exp]; renderStart(); startEl.hidden = false; });
 // launcher (index.html): subject -> unit -> experiment
 const HUB = { cons: 'space/s2', sun: 'space/s2', parx: 'space/s2', bin: 'space/s2', msfit: 'space/s3', gal: 'space/s3', dust: 'space/s3', rot: 'space/s3', kep: 'space/s1', geo: 'space/s1', hz: 'space/s1' };
 const QP = new URLSearchParams(location.search), Q_EXP = HUB[QP.get('exp')] ? QP.get('exp') : null;
 function goHub() { location.href = 'index.html#' + (HUB[state.exp || stSel.exp] || ''); }
 $('#btnHome').addEventListener('click', goHub); $('#stHome').addEventListener('click', goHub);
-if (Q_EXP) startEl.querySelectorAll('.pick').forEach(b => { if (HUB[b.dataset.exp] !== HUB[Q_EXP]) b.style.display = 'none'; });
+if (Q_EXP) stUnit = HUB[Q_EXP];
 if (Q_EXP && HUB[Q_EXP].startsWith('space/')) { document.title = 'XR 행성우주과학 실험실'; $('#stTitle').textContent = 'XR 행성우주과학 실험실'; }
 const intro = $('.intro'), fold = $('#btnFold');
 function setFold(min) { intro.classList.toggle('min', min); fold.textContent = min ? '펼치기' : '접기'; fold.setAttribute('aria-expanded', String(!min)); }
@@ -6301,8 +6577,12 @@ let arMode = false, placed = true, floorRef = true;
 const xrNote = $('#xrNote');
 async function checkXR() {
   let vr = false, ar = false;
+  let framed = false; try { framed = window.self !== window.top; } catch (e) { framed = true; }
+  const xrOk = !framed || !document.featurePolicy || document.featurePolicy.allowsFeature('xr-spatial-tracking');
+  if (!xrOk) { $('#btnVR').disabled = $('#btnAR').disabled = true; xrNote.textContent = '미리보기 창 안에서는 VR을 켤 수 없어요. 헤드셋 브라우저에서 GitHub 주소로 직접 열어 주세요.'; return; }
   try { if (navigator.xr) { vr = await navigator.xr.isSessionSupported('immersive-vr'); ar = await navigator.xr.isSessionSupported('immersive-ar'); } } catch (e) { /* blocked */ }
   $('#btnVR').disabled = !vr; $('#btnAR').disabled = !ar;
+  if (vr || ar) { xrDev = true; setShadowSoft(false); }
   if (vr || ar) xrNote.textContent = '헤드셋이 준비됐어요. 버튼을 누르면 실험실로 들어갑니다.';
   else if (!window.isSecureContext) xrNote.textContent = 'XR은 https 주소에서만 켜져요. 지금은 화면 모드로 실행 중입니다.';
   else xrNote.textContent = '이 화면에서는 VR/AR을 켤 수 없어요. 갤럭시 XR·퀘스트3 브라우저에서 이 페이지를 직접 열면 버튼이 켜집니다.';
@@ -6322,7 +6602,9 @@ async function enterXR(mode) {
   renderer.xr.setReferenceSpaceType(floorRef ? 'local-floor' : 'local');
   userQuality = highQuality; if (highQuality) setQuality(false);
   perf.ema = 0; perf.lvl = 0; perf.t = 0; perf.good = 0; setShadowSoft(false);
-  renderer.xr.setFramebufferScaleFactor(xrScale.get());
+  let nat = 1; try { if (window.XRWebGLLayer && XRWebGLLayer.getNativeFramebufferScaleFactor) nat = XRWebGLLayer.getNativeFramebufferScaleFactor(session) || 1; } catch (e) { /* not reported */ }
+  xrRes = clamp(nat, 1, dynRes.can() ? 1.3 : 1.15) * xrScale.get(); dynRes.reset(); xrLook(true); warmAll();
+  renderer.xr.setFramebufferScaleFactor(xrRes);
   await renderer.xr.setSession(session);
   if (QP.get('diag')) setTimeout(() => { if (renderer.xr.isPresenting) diagStart(); }, 5000);
   else setTimeout(() => { if (renderer.xr.isPresenting) howtoOpen(false); }, 1200);
@@ -6332,7 +6614,7 @@ async function enterXR(mode) {
     arMode = false; room.visible = bench.visible = true; scene.background = BG; renderer.setClearColor(0x000000, 1);
     for (const st of inputs) { if (st.holding) release(st); st.viz.g.visible = false; st.cursor.visible = false; }
     labRoot.position.set(0, 0.9, 0); labRoot.rotation.set(0, 0, 0); placed = true;
-    camera.position.copy(CAM0); controls.target.copy(TGT0); xrPerfEnd(); setShadowSoft(true); setQuality(userQuality); markScreens();
+    camera.position.copy(CAM0); controls.target.copy(TGT0); xrPerfEnd(); setShadowSoft(!xrDev); xrLook(false); setQuality(userQuality); markScreens();
   });
 }
 $('#btnVR').addEventListener('click', () => enterXR('immersive-vr'));
@@ -6349,17 +6631,17 @@ function placeLab(frame) {
 }
 
 /* ================= main loop ================= */
-let last = performance.now(), lastRead = 0;
+let last = performance.now(), lastRead = 0, loopErrT = 0;
 function loop(t, frame) {
   const now = performance.now(), rawMs = now - last, dt = Math.min(0.05, rawMs / 1000); last = now;
   const xr = renderer.xr.isPresenting;
-  if (xr) xrPerfTick(dt); else deskPerfTick(dt);
+  if (xr) { if (frame) dynRes.apply(frame); xrPerfTick(dt); } else deskPerfTick(dt);
   if (xr && frame && !placed) placeLab(frame);
   labRoot.updateMatrixWorld(true); labInv.copy(labRoot.matrixWorld).invert();
   if (xr) renderer.xr.getCamera().getWorldPosition(camWorld); else camWorld.copy(camera.position);
   camLab.copy(camWorld).applyMatrix4(labInv);
   if (xr) {
-    for (const st of inputs) updateInput(st, dt);
+    for (const st of inputs) try { updateInput(st, dt); } catch (e) { console.error('input', e); }
     for (const s of screens) { const h = inputs.map(i => i.hover).find(h => h && h.s === s); setHover(s, h ? h.id : null); }
     btnHL(inputs.map(i => i.hov3));
     updateHeld(dt);
@@ -6367,13 +6649,13 @@ function loop(t, frame) {
   updateAnims(dt);
   { const bt = arMode ? 0 : blackoutT; if (Math.abs(blackout - bt) > 0.002) applyBlackout(Math.abs(blackout - bt) < 0.01 ? bt : blackout + (bt - blackout) * Math.min(1, dt * 1.5)); }
   if (!diag.noShadow && (shadowDirty || deskObj || inputs.some(s => s.holding) || allGrabs.some(o => o.anim) || (EXP && EXP.needShadow && EXP.needShadow())) && (!xr || shadowDirty || ++perf.sh % [2, 5, 8][perf.lvl] === 0)) { renderer.shadowMap.needsUpdate = true; shadowDirty = false; }
-  if (EXP) EXP.update(dt, now);
+  if (EXP) try { EXP.update(dt, now); } catch (e) { if (now - loopErrT > 2000) { loopErrT = now; console.error('update', EXP.key, e); } }
   if (IMM.on) IMM.on.update(dt);
   updateScreens(now);
-  if (drawerDirty && now - drawerLast > 300) renderDrawer();
-  if (EXP && now - lastRead > 120) { lastRead = now; $('#readText').textContent = (IMM.on && IMM.on.C && IMM.on.C.info.userData.t1) || EXP.readingText(); }
+  if (!xr && drawerDirty && now - drawerLast > 300) renderDrawer();
+  if (!xr && EXP && now - lastRead > 120) { lastRead = now; $('#readText').textContent = (IMM.on && IMM.on.C && IMM.on.C.info.userData.t1) || EXP.readingText(); }
   if (!xr) controls.update();
-  renderer.render(scene, camera);
+  glideBegin(dt); veilTick(dt); markTick(now); texFlush(); renderer.render(scene, camera); glideEnd(); if (!xr) warmTick(now);
   if (diag.on || diag.hideAt) diagTick(rawMs, performance.now() - now);
 }
 /* keep the 3-D desk (and its front buttons) inside the part of the window not covered by the bottom tool bar */
@@ -6395,7 +6677,7 @@ setTimeout(fitView, 0);
 /* ================= boot ================= */
 async function boot() {
   try { await Promise.race([document.fonts.load(`700 40px 'Noto Sans KR'`).then(() => document.fonts.load(`900 40px 'Noto Sans KR'`)), new Promise(r => setTimeout(r, 2500))]); } catch (e) { /* fallback font */ }
-  buildRoom(); buildLights(); buildMat(); buildWallBoard();
+  buildRoom(); buildLights(); buildMat(); buildWallBoard(); mergeStatic(room); mergeStatic(bench);
   const g1 = makeScreen(1200, 800, 0.4, 0.2667, V3(-0.65, 0.19, -0.02), drawGuideScreen); g1.page = 'guide';
   makeScreen(1380, 960, 0.46, 0.32, V3(0.735, 0.2, -0.02), drawResultScreen);
   try { buildCons(); } catch (e) { console.error('buildCons', e); }
@@ -6423,7 +6705,7 @@ async function boot() {
   renderer.setAnimationLoop(loop);
   checkXR();
   const ld = $('#loading'); ld.style.opacity = '0'; setTimeout(() => ld.remove(), 600);
-  window.__lab = { labRoot, EXPS, hzx, HZ_ST, HZ_EX, gyx, GY_B, GY_CR, gyPanelClick, gyPick, gyJudge, kpx, KP_BODIES, imDoor, activePickables, raycaster, screens, camera, controls, renderer, scene, loop, wall, tidyUp, looseGrabs, restFree, settle, staticLayout, state, IMM, immEnter, immLeave, IMS, IM_CS, IM_PX, IM_GL, dux, DU_F, DU_B, DU_S, duMeasure, duSetBand, duB68Click, duCorrect, duPts, rox, RO_R, roPick, roSpecClick, roLX, roMass, roSetMh, roFitScore, roVobs, roVc, glx, GL_ST, GL_GC, GL_C, glMag, glLcXY, glLcClick, glSelect, glSetLP, glReadM, glCalc, glSetC, glRec2, glView, glPanelPt, glPL, mfx, MF_CL, MF_M45, MF_POS, MF_BEST, mfPhotoClick, mfFill, mfSetD, mfRecord, mfSelect, mfBoardClick, mfPanelPt, bnx, BN_SYS, BN_DATA, bnPos, bnToPx, bnViewClick, bnPanelPt, bnSelect, bnMark, bnCalc, bnPlot, bnFillRest, bnTrend, bnStarS, bnSetH, bnLine, bnLS, pxx, PX_ST, PX_M, pxOff, pxSetDay, pxShoot, pxViewClick, pxToPx, pxPanelPt, pxSelect, pxSelect2, pxSetD, pxRecord, snx, snCompXY, snPanelPt, snViewClick, SN_C, snSpots, snOff, snSetAim, snNudge, snShoot, snSetDay, snCompClick, snRead, snGrid, snSetT1, csx, CS_SET, csCheckAll, csReveal, csCheckGroup, csTurn, csLoadSet, csSlide, csPinErr, applyBlackout, startExp, undo, redo, setConcl, deskPick, deskDrop };
+  window.__lab = { grab, release, distToSeg, settle, labInv, get APK() { return activePickables; }, inputs, glide, glideArm, clickScreen, IMMnow: immNow, updateHeld, dynRes, WARM, allGrabs, veil, TEX_Q, handSkin, ZOOMV, zvToggle, zvClose, mouse, labRoot, EXPS, hzx, HZ_ST, HZ_EX, gyx, GY_B, GY_CR, gyPanelClick, gyPick, gyJudge, kpx, KP_BODIES, imDoor, activePickables, raycaster, screens, camera, controls, renderer, scene, loop, wall, tidyUp, looseGrabs, restFree, settle, staticLayout, state, IMM, immEnter, immLeave, IMS, IM_CS, IM_PX, IM_GL, dux, DU_F, DU_B, DU_S, duMeasure, duSetBand, duB68Click, duCorrect, duPts, rox, RO_R, roPick, roSpecClick, roLX, roMass, roSetMh, roFitScore, roVobs, roVc, glx, GL_ST, GL_GC, GL_C, glMag, glLcXY, glLcClick, glSelect, glSetLP, glReadM, glCalc, glSetC, glRec2, glView, glPanelPt, glPL, mfx, MF_CL, MF_M45, MF_POS, MF_BEST, mfPhotoClick, mfFill, mfSetD, mfRecord, mfSelect, mfBoardClick, mfPanelPt, bnx, BN_SYS, BN_DATA, bnPos, bnToPx, bnViewClick, bnPanelPt, bnSelect, bnMark, bnCalc, bnPlot, bnFillRest, bnTrend, bnStarS, bnSetH, bnLine, bnLS, pxx, PX_ST, PX_M, pxOff, pxSetDay, pxShoot, pxViewClick, pxToPx, pxPanelPt, pxSelect, pxSelect2, pxSetD, pxRecord, snx, snCompXY, snPanelPt, snViewClick, SN_C, snSpots, snOff, snSetAim, snNudge, snShoot, snSetDay, snCompClick, snRead, snGrid, snSetT1, csx, CS_SET, csCheckAll, csReveal, csCheckGroup, csTurn, csLoadSet, csSlide, csPinErr, applyBlackout, startExp, undo, redo, setConcl, deskPick, deskDrop };
 }
 boot();
 }
