@@ -76,6 +76,8 @@ label.nm input{flex:1;font:inherit;font-size:16px;min-height:40px;padding:0 10px
 .graph{width:100%;height:auto;display:block;background:light-dark(#fff,#101816);border-radius:12px;border:1px solid var(--line)}
 .modal{position:fixed;inset:0;display:grid;place-items:center;background:rgba(18,30,27,.38);z-index:8;padding:16px}
 .modal[hidden]{display:none}.modal>.mcard{max-height:calc(100vh - 32px);overflow-y:auto}#start .pick svg{height:56px}#start .pick{min-height:0}
+#start .mcard.many{width:min(980px,100%)}#start .many .picks{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}#start .many .pick{padding:8px 10px;gap:4px}#start .many .pick svg{height:40px}#start .many .pick span{display:none}#start .many .pick b{font-size:15px;line-height:1.3}
+@media(max-width:760px){#start .many .picks{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .htgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 16px}
 .htitem{display:flex;gap:12px;align-items:center;background:var(--soft,#eef5f2);border-radius:14px;padding:10px 12px}
 .htitem canvas{width:64px;height:64px;flex:none}
@@ -493,15 +495,19 @@ function drawGuideScreen(g, s) {
   acts.forEach((a, i) => sbtn(s, g, a.id, 32 + i * (bw + 16), 646, bw, 112, a.label, { on: a.on, click: a.click, disabled: a.disabled, size: 29 }));
 }
 function drawMenu(g, s) {
-  const W = s.cw, half = (W - 80) / 2;
+  const W = s.cw;
   g.fillStyle = '#6a7773'; g.font = `700 24px ${FONT}`; g.fillText('실험 고르기', 44, 156);
   const grpOf = k => (HUB[k] || 'earth/').split('/')[0], myG = grpOf(state.exp || menuSel.exp);
-  [['kep', '케플러 법칙 (22~27쪽)'], ['geo', '태양계 천체의 지질학적 특징 (31쪽)'], ['hz', '생명 가능 지대 추론 (37쪽)'], ['sun', '태양 흑점·자전 주기 (53~55쪽)'], ['parx', '연주시차·거리지수 (60~63쪽)'], ['cons', '입체 별자리·고유 운동 (66·67쪽)'], ['bin', '쌍성의 질량·질량–광도 관계 (68~71쪽)'], ['msfit', '주계열 맞추기·성단의 나이 (86~89쪽)'], ['gal', '세페이드·우리은하의 중심 (89~91쪽)'], ['dust', '성간 티끌과 성간 소광 (94~96쪽)'], ['rot', '회전 속도 곡선·암흑 물질 (98~100쪽)']].filter(([k]) => grpOf(k) === myG).forEach(([k, l], i, A) => { const nc = A.length > 4 ? 3 : 2, cw = (W - 64 - 16 * (nc - 1)) / nc; sbtn(s, g, 'm-' + k, 32 + (i % nc) * (cw + 16), 172 + Math.floor(i / nc) * 82, cw, 70, l, { on: menuSel.exp === k, size: nc === 3 ? 24 : 28, click: () => { menuSel.exp = k; } }); });
-  g.fillStyle = '#6a7773'; g.font = `700 24px ${FONT}`; g.fillText('단계', 44, 368);
-  const bw = (W - 64 - 32) / 3;
-  const bw2 = (W - 64 - 16) / 2; lvPick(menuSel.exp).forEach((lv, i) => sbtn(s, g, 'm-lv' + i, 32 + i * (bw2 + 16), 384, bw2, 80, LV_NAME[i], { on: lvFix(menuSel.exp, menuSel.level) === lv, size: 32, click: () => { menuSel.level = lv; } }));
-  g.fillStyle = '#4d5a56'; g.font = `500 26px ${FONT}`;
-  wrapText(g, LVMAP[menuSel.exp][lvFix(menuSel.exp, menuSel.level)].desc, 44, 512, W - 88, 36, 3);
+  const items = [['kep', '케플러 법칙 (22~27쪽)'], ['geo', '태양계 천체의 지질학적 특징 (31쪽)'], ['hz', '생명 가능 지대 추론 (37쪽)'], ['sun', '태양 흑점·자전 주기 (53~55쪽)'], ['parx', '연주시차·거리지수 (60~63쪽)'], ['cons', '입체 별자리·고유 운동 (66·67쪽)'], ['bin', '쌍성의 질량·질량–광도 관계 (68~71쪽)'], ['msfit', '주계열 맞추기·성단의 나이 (86~89쪽)'], ['gal', '세페이드·우리은하의 중심 (89~91쪽)'], ['dust', '성간 티끌과 성간 소광 (94~96쪽)'], ['rot', '회전 속도 곡선·암흑 물질 (98~100쪽)']].filter(([k]) => grpOf(k) === myG);
+  // grid sized to the number of experiments so the level buttons below are never covered
+  const nc = items.length > 4 ? 3 : 2, rows = Math.ceil(items.length / nc), top = 172, listBot = 452, pitch = Math.min(82, (listBot - top) / rows), bh = pitch - 10, cw = (W - 64 - 16 * (nc - 1)) / nc;
+  items.forEach(([k, l], i) => sbtn(s, g, 'm-' + k, 32 + (i % nc) * (cw + 16), top + Math.floor(i / nc) * pitch, cw, bh, l, { on: menuSel.exp === k, size: Math.min(nc === 3 ? 24 : 28, Math.round(bh * 0.42)), click: () => { menuSel.exp = k; } }));
+  const ly = Math.max(368, top + rows * pitch + 28), compact = ly > 400;
+  g.fillStyle = '#6a7773'; g.font = `700 24px ${FONT}`; g.fillText('단계', 44, ly);
+  const bw2 = (W - 64 - 16) / 2, lbh = compact ? 60 : 80; lvPick(menuSel.exp).forEach((lv, i) => sbtn(s, g, 'm-lv' + i, 32 + i * (bw2 + 16), ly + 14, bw2, lbh, LV_NAME[i], { on: lvFix(menuSel.exp, menuSel.level) === lv, size: compact ? 28 : 32, click: () => { menuSel.level = lv; } }));
+  g.fillStyle = '#4d5a56'; g.font = `500 ${compact ? 23 : 26}px ${FONT}`;
+  const dy = ly + 14 + lbh + (compact ? 34 : 48), nl = Math.max(1, Math.min(3, Math.floor((636 - dy) / (compact ? 30 : 36)) + 1));
+  wrapText(g, LVMAP[menuSel.exp][lvFix(menuSel.exp, menuSel.level)].desc, 44, dy, W - 88, compact ? 30 : 36, nl);
   const qw = 250;
   sbtn(s, g, 'diag', W - 32 - 3 * qw - 32, 646, qw, 112, diag.on ? '진단 중…' : '성능 진단', { size: 28, click: () => diagStart() });
   sbtn(s, g, 'm-start', 32, 646, W - 64 - 3 * (qw + 16), 112, '이 실험 시작하기', { primary: true, size: 34, click: () => startExp(menuSel.exp, lvFix(menuSel.exp, menuSel.level)) });
@@ -6256,6 +6262,7 @@ $('#btnCsv').addEventListener('click', () => {
 // start modal
 const startEl = $('#start'), stSel = { exp: 'kep', level: 0 };
 function renderStart() {
+  const nVis = [...startEl.querySelectorAll('.pick')].filter(b => b.style.display !== 'none').length; startEl.querySelector('.mcard').classList.toggle('many', nVis > 4);
   startEl.querySelectorAll('.pick').forEach(b => b.setAttribute('aria-checked', String(b.dataset.exp === stSel.exp)));
   startEl.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-checked', String(lvPick(stSel.exp)[+b.dataset.lv] === lvFix(stSel.exp, stSel.level))));
   $('#lvDesc').textContent = LVMAP[stSel.exp][lvFix(stSel.exp, stSel.level)].desc;
@@ -6389,8 +6396,8 @@ setTimeout(fitView, 0);
 async function boot() {
   try { await Promise.race([document.fonts.load(`700 40px 'Noto Sans KR'`).then(() => document.fonts.load(`900 40px 'Noto Sans KR'`)), new Promise(r => setTimeout(r, 2500))]); } catch (e) { /* fallback font */ }
   buildRoom(); buildLights(); buildMat(); buildWallBoard();
-  const g1 = makeScreen(1200, 800, 0.4, 0.2667, V3(-0.6, 0.19, -0.02), drawGuideScreen); g1.page = 'guide';
-  makeScreen(1380, 960, 0.46, 0.32, V3(0.62, 0.2, -0.02), drawResultScreen);
+  const g1 = makeScreen(1200, 800, 0.4, 0.2667, V3(-0.65, 0.19, -0.02), drawGuideScreen); g1.page = 'guide';
+  makeScreen(1380, 960, 0.46, 0.32, V3(0.735, 0.2, -0.02), drawResultScreen);
   try { buildCons(); } catch (e) { console.error('buildCons', e); }
   try { buildSun(); } catch (e) { console.error('buildSun', e); }
   try { buildParx(); } catch (e) { console.error('buildParx', e); }
@@ -6416,7 +6423,7 @@ async function boot() {
   renderer.setAnimationLoop(loop);
   checkXR();
   const ld = $('#loading'); ld.style.opacity = '0'; setTimeout(() => ld.remove(), 600);
-  window.__lab = { hzx, HZ_ST, HZ_EX, gyx, GY_B, GY_CR, gyPanelClick, gyPick, gyJudge, kpx, KP_BODIES, imDoor, activePickables, raycaster, screens, camera, controls, renderer, scene, loop, wall, tidyUp, looseGrabs, restFree, settle, staticLayout, state, IMM, immEnter, immLeave, IMS, IM_CS, IM_PX, IM_GL, dux, DU_F, DU_B, DU_S, duMeasure, duSetBand, duB68Click, duCorrect, duPts, rox, RO_R, roPick, roSpecClick, roLX, roMass, roSetMh, roFitScore, roVobs, roVc, glx, GL_ST, GL_GC, GL_C, glMag, glLcXY, glLcClick, glSelect, glSetLP, glReadM, glCalc, glSetC, glRec2, glView, glPanelPt, glPL, mfx, MF_CL, MF_M45, MF_POS, MF_BEST, mfPhotoClick, mfFill, mfSetD, mfRecord, mfSelect, mfBoardClick, mfPanelPt, bnx, BN_SYS, BN_DATA, bnPos, bnToPx, bnViewClick, bnPanelPt, bnSelect, bnMark, bnCalc, bnPlot, bnFillRest, bnTrend, bnStarS, bnSetH, bnLine, bnLS, pxx, PX_ST, PX_M, pxOff, pxSetDay, pxShoot, pxViewClick, pxToPx, pxPanelPt, pxSelect, pxSelect2, pxSetD, pxRecord, snx, snCompXY, snPanelPt, snViewClick, SN_C, snSpots, snOff, snSetAim, snNudge, snShoot, snSetDay, snCompClick, snRead, snGrid, snSetT1, csx, CS_SET, csCheckAll, csReveal, csCheckGroup, csTurn, csLoadSet, csSlide, csPinErr, applyBlackout, startExp, undo, redo, setConcl, deskPick, deskDrop };
+  window.__lab = { labRoot, EXPS, hzx, HZ_ST, HZ_EX, gyx, GY_B, GY_CR, gyPanelClick, gyPick, gyJudge, kpx, KP_BODIES, imDoor, activePickables, raycaster, screens, camera, controls, renderer, scene, loop, wall, tidyUp, looseGrabs, restFree, settle, staticLayout, state, IMM, immEnter, immLeave, IMS, IM_CS, IM_PX, IM_GL, dux, DU_F, DU_B, DU_S, duMeasure, duSetBand, duB68Click, duCorrect, duPts, rox, RO_R, roPick, roSpecClick, roLX, roMass, roSetMh, roFitScore, roVobs, roVc, glx, GL_ST, GL_GC, GL_C, glMag, glLcXY, glLcClick, glSelect, glSetLP, glReadM, glCalc, glSetC, glRec2, glView, glPanelPt, glPL, mfx, MF_CL, MF_M45, MF_POS, MF_BEST, mfPhotoClick, mfFill, mfSetD, mfRecord, mfSelect, mfBoardClick, mfPanelPt, bnx, BN_SYS, BN_DATA, bnPos, bnToPx, bnViewClick, bnPanelPt, bnSelect, bnMark, bnCalc, bnPlot, bnFillRest, bnTrend, bnStarS, bnSetH, bnLine, bnLS, pxx, PX_ST, PX_M, pxOff, pxSetDay, pxShoot, pxViewClick, pxToPx, pxPanelPt, pxSelect, pxSelect2, pxSetD, pxRecord, snx, snCompXY, snPanelPt, snViewClick, SN_C, snSpots, snOff, snSetAim, snNudge, snShoot, snSetDay, snCompClick, snRead, snGrid, snSetT1, csx, CS_SET, csCheckAll, csReveal, csCheckGroup, csTurn, csLoadSet, csSlide, csPinErr, applyBlackout, startExp, undo, redo, setConcl, deskPick, deskDrop };
 }
 boot();
 }

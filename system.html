@@ -76,6 +76,8 @@ label.nm input{flex:1;font:inherit;font-size:16px;min-height:40px;padding:0 10px
 .graph{width:100%;height:auto;display:block;background:light-dark(#fff,#101816);border-radius:12px;border:1px solid var(--line)}
 .modal{position:fixed;inset:0;display:grid;place-items:center;background:rgba(18,30,27,.38);z-index:8;padding:16px}
 .modal[hidden]{display:none}.modal>.mcard{max-height:calc(100vh - 32px);overflow-y:auto}#start .pick svg{height:56px}#start .pick{min-height:0}
+#start .mcard.many{width:min(980px,100%)}#start .many .picks{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}#start .many .pick{padding:8px 10px;gap:4px}#start .many .pick svg{height:40px}#start .many .pick span{display:none}#start .many .pick b{font-size:15px;line-height:1.3}
+@media(max-width:760px){#start .many .picks{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .htgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 16px}
 .htitem{display:flex;gap:12px;align-items:center;background:var(--soft,#eef5f2);border-radius:14px;padding:10px 12px}
 .htitem canvas{width:64px;height:64px;flex:none}
@@ -157,6 +159,14 @@ label.nm input{flex:1;font:inherit;font-size:16px;min-height:40px;padding:0 10px
         <svg viewBox="0 0 220 70" aria-hidden="true"><rect x="4" y="4" width="212" height="62" rx="6" fill="#f3efe6"/><circle cx="48" cy="35" r="28" fill="#d9783a"/><circle cx="48" cy="35" r="27" fill="none" stroke="#9a6a3a" stroke-width="2"/><circle cx="48" cy="35" r="15" fill="#f0a53a"/><circle cx="48" cy="35" r="7" fill="#ffe07a"/><path d="M48 7 Q70 20 72 50" fill="none" stroke="#2b54c9" stroke-width="2"/><path d="M48 7 Q30 22 26 52" fill="none" stroke="#d0342c" stroke-width="2"/><path d="M95 60 L95 10 M95 60 L210 60" stroke="#56635f" stroke-width="1.5"/><path d="M98 50 L130 30 L150 22 L152 40 L175 32 L177 26 L208 22" fill="none" stroke="#2b54c9" stroke-width="2.5"/><path d="M98 56 L130 44 L150 38 L150 60 M175 52 L208 50" fill="none" stroke="#d0342c" stroke-width="2.5"/></svg>
         <b>지구 내부 구조 추정하기</b><span>지구시스템과학 · 42~43쪽 — 탐침으로 깊이별 P파·S파 속도를 재어 불연속면을 찾고, 심화에서는 암영대로 액체 외핵과 내핵을 추론해요.</span>
       </button>
+      <button class="pick" role="radio" data-exp="gflow" aria-checked="false">
+        <svg viewBox="0 0 220 70" aria-hidden="true"><rect x="4" y="4" width="212" height="62" rx="6" fill="#f3efe6"/><rect x="12" y="14" width="26" height="44" fill="none" stroke="#7aa0b8" stroke-width="2"/><rect x="13" y="24" width="24" height="33" fill="#4f9fe0" opacity=".7"/><rect x="58" y="14" width="26" height="44" fill="none" stroke="#7aa0b8" stroke-width="2"/><rect x="59" y="40" width="24" height="17" fill="#4f9fe0" opacity=".7"/><rect x="38" y="52" width="20" height="5" fill="#9ab8c8"/><circle cx="48" cy="48" r="4" fill="#c0362a"/><ellipse cx="160" cy="36" rx="48" ry="24" fill="#f5c06a"/><ellipse cx="148" cy="36" rx="26" ry="14" fill="#e0703a"/><path d="M118 36 A36 18 0 1 1 118 37" fill="none" stroke="#0f7a4a" stroke-width="2.5"/><path d="M114 30 l4 8 l5 -7" fill="none" stroke="#0f7a4a" stroke-width="2.5"/></svg>
+        <b>수평 방향의 물 흐름과 지형류</b><span>지구시스템과학 · 54~61쪽 — 두 수조의 수압 차로 물이 흐르는 원리를 확인하고, 심화에서는 해수면 언덕에 부표를 띄워 지형류의 방향과 세기를 비교해요.</span>
+      </button>
+      <button class="pick" role="radio" data-exp="wave" aria-checked="false">
+        <svg viewBox="0 0 220 70" aria-hidden="true"><rect x="4" y="4" width="212" height="62" rx="6" fill="#f3efe6"/><rect x="10" y="30" width="120" height="30" fill="#4f9fe0" opacity=".8"/><path d="M10 30 q15 -10 30 0 t30 0 t30 0 t30 0" fill="#4f9fe0" opacity=".8"/><rect x="12" y="34" width="8" height="4" fill="#fff"/><g transform="translate(150 16)"><circle cx="14" cy="14" r="12" fill="none" stroke="#8fd0e8" stroke-width="3"/><path d="M14 4 l3 10 l-3 10 l-3 -10z" fill="#fff" stroke="#5aa0c0"/><rect x="12" y="26" width="4" height="20" fill="#cfd6d8"/></g><circle cx="60" cy="44" r="7" fill="none" stroke="#fff" stroke-width="2"/><circle cx="60" cy="52" r="4" fill="none" stroke="#fff" stroke-width="1.5"/><path d="M136 28 h10" stroke="#5aa0c0" stroke-width="2"/></svg>
+        <b>해파의 발생과 전파</b><span>지구시스템과학 · 62~63쪽 — 손선풍기로 수조에 해파를 만들어 관찰하고, 심화에서는 심해파·천해파의 물 입자 운동과 속도, 해안에서의 굴절을 봐요.</span>
+      </button>
     </div>
     <div class="seg" role="radiogroup" aria-label="단계">
       <button role="radio" data-lv="0" aria-checked="true">기본</button>
@@ -179,7 +189,7 @@ const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const UP = V3(0, 1, 0);
 const LV = ['초급', '중급', '고급'];
 // 두 단계(기본·심화)만 보여 줘요: [기본, 심화]에 쓰는 원래 단계 번호
-const LV_PICK = { pol: [0, 1], moho: [0, 1], intr: [0, 1] };
+const LV_PICK = { pol: [0, 1], moho: [0, 1], intr: [0, 1], gflow: [0, 1], wave: [0, 1] };
 const LV_NAME = ['기본', '심화'];
 const lvPick = exp => LV_PICK[exp] || [0, 1];
 const lvFix = (exp, lv) => { const p = lvPick(exp); return p.includes(lv) ? lv : lv > 0 ? p[1] : p[0]; };
@@ -461,15 +471,19 @@ function drawGuideScreen(g, s) {
   acts.forEach((a, i) => sbtn(s, g, a.id, 32 + i * (bw + 16), 646, bw, 112, a.label, { on: a.on, click: a.click, disabled: a.disabled, size: 29 }));
 }
 function drawMenu(g, s) {
-  const W = s.cw, half = (W - 80) / 2;
+  const W = s.cw;
   g.fillStyle = '#6a7773'; g.font = `700 24px ${FONT}`; g.fillText('실험 고르기', 44, 156);
   const grpOf = k => (HUB[k] || 'earth/').split('/')[0], myG = grpOf(state.exp || menuSel.exp);
-  [['pol', '편광 현미경 관찰 (34·35쪽)'], ['moho', '지각의 두께 구하기 (40·41쪽)'], ['intr', '지구 내부 구조 추정하기 (42·43쪽)']].filter(([k]) => grpOf(k) === myG).forEach(([k, l], i, A) => { const nc = A.length > 4 ? 3 : 2, cw = (W - 64 - 16 * (nc - 1)) / nc; sbtn(s, g, 'm-' + k, 32 + (i % nc) * (cw + 16), 172 + Math.floor(i / nc) * 82, cw, 70, l, { on: menuSel.exp === k, size: nc === 3 ? 24 : 28, click: () => { menuSel.exp = k; } }); });
-  g.fillStyle = '#6a7773'; g.font = `700 24px ${FONT}`; g.fillText('단계', 44, 368);
-  const bw = (W - 64 - 32) / 3;
-  const bw2 = (W - 64 - 16) / 2; lvPick(menuSel.exp).forEach((lv, i) => sbtn(s, g, 'm-lv' + i, 32 + i * (bw2 + 16), 384, bw2, 80, LV_NAME[i], { on: lvFix(menuSel.exp, menuSel.level) === lv, size: 32, click: () => { menuSel.level = lv; } }));
-  g.fillStyle = '#4d5a56'; g.font = `500 26px ${FONT}`;
-  wrapText(g, LVMAP[menuSel.exp][lvFix(menuSel.exp, menuSel.level)].desc, 44, 512, W - 88, 36, 3);
+  const items = [['pol', '편광 현미경 관찰 (34·35쪽)'], ['moho', '지각의 두께 구하기 (40·41쪽)'], ['intr', '지구 내부 구조 추정하기 (42·43쪽)'], ['gflow', '수평 방향의 물 흐름과 지형류 (54~61쪽)'], ['wave', '해파의 발생과 전파 (62·63쪽)']].filter(([k]) => grpOf(k) === myG);
+  // grid sized to the number of experiments so the level buttons below are never covered
+  const nc = items.length > 4 ? 3 : 2, rows = Math.ceil(items.length / nc), top = 172, listBot = 452, pitch = Math.min(82, (listBot - top) / rows), bh = pitch - 10, cw = (W - 64 - 16 * (nc - 1)) / nc;
+  items.forEach(([k, l], i) => sbtn(s, g, 'm-' + k, 32 + (i % nc) * (cw + 16), top + Math.floor(i / nc) * pitch, cw, bh, l, { on: menuSel.exp === k, size: Math.min(nc === 3 ? 24 : 28, Math.round(bh * 0.42)), click: () => { menuSel.exp = k; } }));
+  const ly = Math.max(368, top + rows * pitch + 28), compact = ly > 400;
+  g.fillStyle = '#6a7773'; g.font = `700 24px ${FONT}`; g.fillText('단계', 44, ly);
+  const bw2 = (W - 64 - 16) / 2, lbh = compact ? 60 : 80; lvPick(menuSel.exp).forEach((lv, i) => sbtn(s, g, 'm-lv' + i, 32 + i * (bw2 + 16), ly + 14, bw2, lbh, LV_NAME[i], { on: lvFix(menuSel.exp, menuSel.level) === lv, size: compact ? 28 : 32, click: () => { menuSel.level = lv; } }));
+  g.fillStyle = '#4d5a56'; g.font = `500 ${compact ? 23 : 26}px ${FONT}`;
+  const dy = ly + 14 + lbh + (compact ? 34 : 48), nl = Math.max(1, Math.min(3, Math.floor((636 - dy) / (compact ? 30 : 36)) + 1));
+  wrapText(g, LVMAP[menuSel.exp][lvFix(menuSel.exp, menuSel.level)].desc, 44, dy, W - 88, compact ? 30 : 36, nl);
   const qw = 250;
   sbtn(s, g, 'diag', W - 32 - 3 * qw - 32, 646, qw, 112, diag.on ? '진단 중…' : '성능 진단', { size: 28, click: () => diagStart() });
   sbtn(s, g, 'm-start', 32, 646, W - 64 - 3 * (qw + 16), 112, '이 실험 시작하기', { primary: true, size: 34, click: () => startExp(menuSel.exp, lvFix(menuSel.exp, menuSel.level)) });
@@ -1110,6 +1124,425 @@ function imConsole(G, list, rows) {
 const IM_RT = { R: 30, E: 3 };
 function imRtDir(lam, bet, l0, E = 1, R = IM_RT.R) { const a = (lam - l0) * (Math.PI / 180), b = clamp(bet * E, -80, 80) * (Math.PI / 180); return V3(-Math.sin(a) * Math.cos(b) * R, Math.sin(b) * R, -Math.cos(a) * Math.cos(b) * R); }
 const IMS = {};
+
+/* ===================================================================
+   수평 방향의 물 흐름과 지형류 (지구시스템과학 54~61쪽)
+   기본(54쪽 해 보기): 밸브로 이어진 두 수조 A·B의 수면 높이 차와 바닥 수압 차(ΔP = ρgΔh)를 재고,
+         밸브를 열어 물이 수압이 높은 쪽에서 낮은 쪽으로 흐르는 것과 높이 차가 클수록 빨리 흐르는 것을 확인한다.
+         같은 높이라도 밀도가 다른 액체(소금물)를 넣으면 밀도가 큰 쪽에서 작은 쪽으로 흐른다.
+   심화(55~61쪽, 60쪽 해 보기): 아열대 해양의 해수면 언덕 모형에 부표를 띄워 수압 경도력·전향력·지형류의
+         방향과 크기를 보고, A~D 지점의 지형류를 비교한다(서쪽 C는 경사가 급해 빠름, 저위도일수록 빠름).
+         남반구로 바꾸면 전향력이 왼쪽으로 작용해 시계 반대 방향으로 흐른다.
+   =================================================================== */
+const GF_LV = [
+  { desc: '교과서 54쪽 해 보기: 밸브로 이어진 두 수조의 수면 높이 차로 바닥 수압 차를 구하고, 밸브를 열어 물이 어느 쪽으로 흐르는지, 높이 차가 커지면 흐름이 어떻게 달라지는지 확인해요. 밀도가 다른 액체를 같은 높이로 넣으면 어떻게 될까요?' },
+  { desc: '교과서 55~61쪽: 아열대 해양의 해수면 언덕 모형에 부표를 띄워 수압 경도력과 전향력이 평형을 이루는 지형류를 관찰하고, A~D 지점의 흐름 방향과 세기를 비교해요. 남반구에서는 어떻게 흐를까요?' }
+];
+const GFG = new THREE.Group(); labRoot.add(GFG); GFG.visible = false;
+const gfx = { key: 'gflow', name: '수평 방향의 물 흐름과 지형류', g: GFG, grabs: [], pickables: [], cAns: {}, mPrev: [], warnT: -1e9 };
+const gfWarn = msg => { const now = performance.now(); if (now - gfx.warnT < 1500) return; gfx.warnT = now; tone(300, 220, 0.18, 0.05, 'square'); log(msg, true); };
+function gfChanged() { checkMissions(); gfDrawCard(); markScreens(); renderBar(); drawerDirty = true; gfx.vsig = performance.now(); }
+function gfBtn(G, label, pos, col, onClick, w = 0.06) {
+  const bm = new THREE.Mesh(new RoundedBoxGeometry(w, 0.012, 0.026, 2, 0.004), new THREE.MeshStandardMaterial({ color: col, roughness: 0.45 }));
+  bm.position.copy(pos); G.add(bm);
+  const tex = canvasTex(320, 96, () => {}), lab = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.95, 0.022), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
+  lab.rotation.x = -Math.PI / 2; lab.position.y = 0.0062; lab.userData.noRest = true; bm.add(lab);
+  bm.userData.setText = t => { if (bm.userData.t === t) return; bm.userData.t = t; const g = tex.userData.g; g.clearRect(0, 0, 320, 96); g.fillStyle = '#fff'; g.textAlign = 'center'; fitFont(g, t, 900, 46, 300); g.fillText(t, 160, 64); g.textAlign = 'left'; tex.needsUpdate = true; };
+  bm.userData.setText(label); bm.userData.sel = on => { bm.material.color.set(col); if (on) bm.material.color.lerp(new THREE.Color(0xc0861a), 0.75); };
+  const o = { kind: 'btn', root: bm, onClick: () => { bm.position.y = pos.y - 0.003; setTimeout(() => { bm.position.y = pos.y; }, 150); onClick(); } }; own(o, [bm], gfx.pickables); return bm;
+}
+function gfArrow(col) { const g = new THREE.Group(), m = new THREE.MeshBasicMaterial({ color: col, toneMapped: false, depthTest: false }); const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.0026, 0.0026, 1, 8), m); sh.position.y = 0.5; const hd = new THREE.Mesh(new THREE.ConeGeometry(0.006, 0.013, 12), m); g.add(sh, hd); g.renderOrder = 8; sh.renderOrder = 8; hd.renderOrder = 8;
+  g.userData.set = (from, dir, len) => { if (len < 0.003) { g.visible = false; return; } g.visible = true; g.position.copy(from); g.quaternion.setFromUnitVectors(UP, dir.clone().normalize()); sh.scale.y = Math.max(0.001, len - 0.009); hd.position.y = len - 0.0055; }; return g; }
+/* ================= 기본: 두 수조 ================= */
+const GF_G = 10, GF_RHO = { w: 1000, s: 1200 }, GF_K = 2.5e-5;
+const GFT = { y0: 0.035, sc: 0.05, Hmax: 3.5, w: 0.1, d: 0.09, z: -0.12, xA: -0.25, xB: -0.05 };
+const gfP = t => GF_G * (GF_RHO.s * t.s + GF_RHO.w * t.w); // bottom gauge pressure (Pa)
+const gfH = t => t.s + t.w;
+function gfBuildTanks(G) {
+  const T = {}, H = GFT.Hmax * GFT.sc;
+  const base = new THREE.Mesh(new RoundedBoxGeometry(0.42, GFT.y0, 0.13, 3, 0.006), new THREE.MeshStandardMaterial({ color: 0x3a3f46, roughness: 0.6 })); base.position.set((GFT.xA + GFT.xB) / 2, GFT.y0 / 2, GFT.z); base.castShadow = true; G.add(base);
+  const glass = new THREE.MeshStandardMaterial({ color: 0xdff2ff, transparent: true, opacity: 0.16, roughness: 0.05, depthWrite: false, side: THREE.DoubleSide });
+  T.tk = ['A', 'B'].map((n, i) => {
+    const x = i ? GFT.xB : GFT.xA, o = {};
+    const box = new THREE.Mesh(new THREE.BoxGeometry(GFT.w, H + 0.01, GFT.d), glass); box.position.set(x, GFT.y0 + (H + 0.01) / 2, GFT.z); box.renderOrder = 3; G.add(box);
+    const ed = new THREE.LineSegments(new THREE.EdgesGeometry(box.geometry), new THREE.LineBasicMaterial({ color: 0x9ab8c8 })); ed.position.copy(box.position); G.add(ed);
+    const sc = canvasTex(128, 512, g => { g.clearRect(0, 0, 128, 512); g.strokeStyle = '#ffffff'; g.fillStyle = '#ffffff'; g.font = `800 26px ${FONT}`; for (let k = 0; k <= 14; k++) { const y = 512 - 6 - k / 14 * 500 * (3.5 / 3.5); g.lineWidth = k % 2 ? 2 : 4; g.beginPath(); g.moveTo(0, y); g.lineTo(k % 2 ? 26 : 46, y); g.stroke(); if (k % 2 === 0) g.fillText(`${k / 4 * 1}`.replace(/(\.\d)\d+/, '$1') + ' m', 52, y + 9); } });
+    const scale = new THREE.Mesh(new THREE.PlaneGeometry(0.03, H * 512 / 500), new THREE.MeshBasicMaterial({ map: sc, transparent: true, depthWrite: false })); scale.position.set(x - GFT.w / 2 + 0.017, GFT.y0 + H * 512 / 500 / 2 - 0.0006, GFT.z - GFT.d / 2 + 0.002); G.add(scale);
+    const wm = new THREE.MeshStandardMaterial({ color: 0x4f9fe0, transparent: true, opacity: 0.55, roughness: 0.1, depthWrite: false }), sm = new THREE.MeshStandardMaterial({ color: 0xd8583a, transparent: true, opacity: 0.72, roughness: 0.2, depthWrite: false });
+    o.wM = new THREE.Mesh(new THREE.BoxGeometry(GFT.w - 0.004, 1, GFT.d - 0.004), wm); o.sM = new THREE.Mesh(new THREE.BoxGeometry(GFT.w - 0.004, 1, GFT.d - 0.004), sm); o.wM.renderOrder = 2; o.sM.renderOrder = 2; o.wM.position.x = o.sM.position.x = x; o.wM.position.z = o.sM.position.z = GFT.z; G.add(o.wM, o.sM);
+    o.surf = new THREE.Mesh(new THREE.PlaneGeometry(GFT.w - 0.004, GFT.d - 0.004), new THREE.MeshStandardMaterial({ color: 0xbfe4ff, transparent: true, opacity: 0.5, roughness: 0.05, metalness: 0.2, depthWrite: false })); o.surf.rotation.x = -Math.PI / 2; o.surf.position.set(x, 0, GFT.z); G.add(o.surf);
+    o.gTex = canvasTex(256, 256, () => {}); const gx = x + (i ? 1 : -1) * (GFT.w / 2 + 0.034); const dial = new THREE.Mesh(new THREE.CircleGeometry(0.026, 40), new THREE.MeshBasicMaterial({ map: o.gTex, toneMapped: false })); dial.position.set(gx, GFT.y0 + 0.036, GFT.z + 0.02); G.add(dial);
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.005, GFT.y0 + 0.01, 10), M.steel); post.position.set(gx, (GFT.y0 + 0.01) / 2, GFT.z + 0.012); G.add(post);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.026, 0.003, 8, 40), M.steel); rim.position.copy(dial.position); G.add(rim);
+    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.0025, 0.0025, 0.03, 8), M.steel); tube.rotation.z = Math.PI / 2; tube.position.set((gx + x + (i ? 1 : -1) * GFT.w / 2) / 2, GFT.y0 + 0.008, GFT.z + 0.012); G.add(tube);
+    o.lab = csLabel(`수조 ${n}`, '물 0 m', 0.07); o.lab.position.set(x, GFT.y0 + H + 0.04, GFT.z); G.add(o.lab);
+    return o; });
+  // pipe + valve
+  const pl = GFT.xB - GFT.xA - GFT.w, px = (GFT.xA + GFT.xB) / 2, py = GFT.y0 + 0.012;
+  const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.0085, pl + 0.006, 20, 1, true), new THREE.MeshStandardMaterial({ color: 0xe8f4ff, transparent: true, opacity: 0.3, roughness: 0.05, side: THREE.DoubleSide, depthWrite: false })); pipe.rotation.z = Math.PI / 2; pipe.position.set(px, py, GFT.z); G.add(pipe);
+  T.pipeFluid = new THREE.Mesh(new THREE.CylinderGeometry(0.0072, 0.0072, pl, 16), new THREE.MeshStandardMaterial({ color: 0x4f9fe0, transparent: true, opacity: 0.6 })); T.pipeFluid.rotation.z = Math.PI / 2; T.pipeFluid.position.set(px, py, GFT.z); G.add(T.pipeFluid);
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.024, 20), M.steel); body.position.set(px, py, GFT.z); G.add(body);
+  T.wheel = new THREE.Group(); T.wheel.position.set(px, py + 0.03, GFT.z); G.add(T.wheel);
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.0025, 0.0025, 0.03, 8), M.steel); stem.position.set(px, py + 0.015, GFT.z); G.add(stem);
+  const wh = new THREE.Mesh(new THREE.TorusGeometry(0.017, 0.0035, 10, 28), new THREE.MeshStandardMaterial({ color: 0xc0362a, roughness: 0.4 })); wh.rotation.x = Math.PI / 2; T.wheel.add(wh);
+  for (let k = 0; k < 3; k++) { const sp = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.003, 0.003), wh.material); sp.rotation.y = k * Math.PI / 3; T.wheel.add(sp); }
+  const hit = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.016, 16), new THREE.MeshBasicMaterial({ visible: false })); T.wheel.add(hit);
+  const vo = { kind: 'btn', root: T.wheel, onClick: () => gfValve() }; own(vo, [wh, hit], gfx.pickables);
+  T.vLab = csLabel('밸브 (닫힘)', '눌러서 열기', 0.07); T.vLab.position.set(px, py + 0.075, GFT.z + 0.01); G.add(T.vLab);
+  T.dots = []; for (let i = 0; i < 9; i++) { const d = new THREE.Mesh(new THREE.SphereGeometry(0.0022, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false })); d.position.set(px, py, GFT.z + 0.008); d.userData.u = i / 9; G.add(d); T.dots.push(d); }
+  T.px = px; T.pl = pl; T.py = py;
+  return T;
+}
+function gfGauge(o, P) {
+  const g = o.gTex.userData.g, hpa = P / 100, key = Math.round(hpa); if (o.gKey === key) return; o.gKey = key;
+  g.fillStyle = '#fbfaf5'; g.beginPath(); g.arc(128, 128, 126, 0, 7); g.fill();
+  const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25, A = v => a0 + clamp(v / 450, 0, 1) * (a1 - a0);
+  g.strokeStyle = '#16231f'; for (let v = 0; v <= 450; v += 25) { const a = A(v), r0 = v % 100 ? 100 : 92; g.lineWidth = v % 100 ? 2 : 4; g.beginPath(); g.moveTo(128 + Math.cos(a) * r0, 128 + Math.sin(a) * r0); g.lineTo(128 + Math.cos(a) * 114, 128 + Math.sin(a) * 114); g.stroke(); }
+  g.fillStyle = '#56635f'; g.font = `700 18px ${FONT}`; g.textAlign = 'center'; for (let v = 0; v <= 400; v += 100) { const a = A(v); g.fillText(`${v}`, 128 + Math.cos(a) * 74, 134 + Math.sin(a) * 74); }
+  g.fillStyle = '#16231f'; g.font = `900 30px ${FONT}`; g.fillText(`${hpa.toFixed(0)}`, 128, 186); g.font = `700 18px ${FONT}`; g.fillText('hPa', 128, 210);
+  const a = A(hpa); g.strokeStyle = '#c0362a'; g.lineWidth = 5; g.beginPath(); g.moveTo(128, 128); g.lineTo(128 + Math.cos(a) * 96, 128 + Math.sin(a) * 96); g.stroke(); g.fillStyle = '#16231f'; g.beginPath(); g.arc(128, 128, 9, 0, 7); g.fill(); g.textAlign = 'left';
+  o.gTex.needsUpdate = true;
+}
+function gfPoseTanks() {
+  const T = gfx.T;
+  gfx.tk.forEach((t, i) => { const o = T.tk[i], hs = Math.max(0.0005, t.s * GFT.sc), hw = Math.max(0.0005, t.w * GFT.sc);
+    o.sM.visible = t.s > 0.003; o.sM.scale.y = hs; o.sM.position.y = GFT.y0 + hs / 2;
+    o.wM.visible = t.w > 0.003; o.wM.scale.y = hw; o.wM.position.y = GFT.y0 + (t.s > 0.003 ? hs : 0) + hw / 2;
+    o.surf.position.y = GFT.y0 + gfH(t) * GFT.sc + 0.0005; o.surf.visible = gfH(t) > 0.01;
+    gfGauge(o, gfP(t));
+    const key = `${t.s.toFixed(2)}|${t.w.toFixed(2)}`; if (o.lKey !== key) { o.lKey = key; const desc = t.s > 0.003 && t.w > 0.003 ? `소금물 ${t.s.toFixed(2)} m + 물 ${t.w.toFixed(2)} m` : t.s > 0.003 ? `소금물 ${t.s.toFixed(2)} m` : `물 ${t.w.toFixed(2)} m`; csSetLabel(o.lab, `수조 ${i ? 'B' : 'A'} · 수면 ${gfH(t).toFixed(2)} m`, desc); } });
+  const src = gfx.q >= 0 ? gfx.tk[0] : gfx.tk[1]; T.pipeFluid.material.color.set(src.s > 0.003 ? 0xd8583a : 0x4f9fe0);
+}
+function gfTransfer(from, to, amt) { // move liquid from the bottom of `from` to `to`
+  let left = amt; const take = k => { const a = Math.min(left, from[k]); from[k] -= a; to[k] += a; left -= a; };
+  take('s'); take('w');
+}
+const gfDP = () => gfP(gfx.tk[0]) - gfP(gfx.tk[1]);
+function gfValve() {
+  if (gfx.lvl !== 0) return;
+  gfx.open = !gfx.open; tick(0.6);
+  if (gfx.open) { const a = gfx.tk[0], b = gfx.tk[1], dP = gfDP(); recordUndo('밸브 열기');
+    gfx.run = { no: gfx.runs.length + 1, hA: gfH(a), hB: gfH(b), lA: a.s > 0.003 ? '소금물' : '물', lB: b.s > 0.003 ? '소금물' : '물', dP, q0: GF_K * dP, t: 0, sA: [], sB: [], done: false };
+    gfx.runs.push(gfx.run); gfx.series = gfx.run;
+    log(Math.abs(dP) < 50 ? '밸브를 열었어요. 두 수조 바닥의 수압이 같아서 물이 움직이지 않아요' : `밸브를 열었어요. 바닥 수압 차 ${(Math.abs(dP) / 100).toFixed(0)} hPa — 수압이 높은 ${dP > 0 ? 'A' : 'B'}에서 ${dP > 0 ? 'B' : 'A'}로 흘러요`, true);
+  } else { log('밸브를 잠갔어요', true); }
+  gfx.T.vLab && csSetLabel(gfx.T.vLab, gfx.open ? '밸브 (열림)' : '밸브 (닫힘)', gfx.open ? '눌러서 잠그기' : '눌러서 열기');
+  gfChanged();
+}
+function gfLevel(i, d) {
+  if (gfx.open) return gfWarn('밸브를 잠근 뒤 물 높이를 바꿔요');
+  const t = gfx.tk[i], k = t.s > 0.003 ? 's' : 'w', h = gfH(t), nh = clamp(Math.round((h + d) * 4) / 4, 0.25, 3.5); if (nh === h) return;
+  recordUndo('물 높이'); t.s = 0; t.w = 0; t[k] = nh; plink(); gfPoseTanks(); gfChanged();
+}
+function gfLiquid(i) {
+  if (gfx.open) return gfWarn('밸브를 잠근 뒤 액체를 바꿔요');
+  const t = gfx.tk[i], h = Math.round(gfH(t) * 4) / 4, toS = !(t.s > 0.003 && t.w < 0.003); recordUndo('액체 바꾸기'); t.s = toS ? h : 0; t.w = toS ? 0 : h; plink();
+  log(`수조 ${i ? 'B' : 'A'}를 ${toS ? '소금물(밀도 1200 kg/m³)' : '물(밀도 1000 kg/m³)'}로 바꿨어요`, true); gfPoseTanks(); gfChanged();
+}
+function gfRefill() { if (gfx.open) gfValve(); recordUndo('다시 채우기'); gfx.tk = [{ s: 0, w: 2.5 }, { s: 0, w: 1.5 }]; gfx.q = 0; gfPoseTanks(); log('수조 A 2.5 m, B 1.5 m로 물을 다시 채웠어요', true); gfChanged(); }
+function gfRunKind(r) { if (!r) return null; const dh = Math.abs(r.hA - r.hB); if (r.lA === '물' && r.lB === '물') { if (Math.abs(dh - 1) < 0.01) return 'h1'; if (Math.abs(dh - 2) < 0.01) return 'h2'; return 'hx'; } if (r.lA !== r.lB && dh < 0.01) return 'rho'; return 'x'; }
+/* ================= 심화: 해수면 언덕(아열대 순환) ================= */
+const GFO = { Lx: 10000, Ly: 4400, H: 1.2, x0: 2600, sxW: 280, sxE: 4200, sy: 1100, c: V3(0, 0, 0), pos: V3(-0.13, 0.115, -0.1), tilt: 0.42, W: 0.40, vz: 0.032, Om: 7.292e-5 };
+GFO.D = GFO.W * GFO.Ly / GFO.Lx; GFO.y0 = GFO.Ly / 2;
+function gfEta(x, y) { const dx = x - GFO.x0, dy = y - GFO.y0, sx = dx < 0 ? GFO.sxW : GFO.sxE, m = GFO.H * Math.exp(-((dx / sx) ** 2) - ((dy / GFO.sy) ** 2)); return { e: m - 0.35, ex: m * -2 * dx / (sx * sx), ey: m * -2 * dy / (GFO.sy * GFO.sy) }; } // ex, ey: m per km
+const gfLat = y => (gfx.hemi === 'S' ? -50 : 10) + 40 * y / GFO.Ly;
+const gfF = y => 2 * GFO.Om * Math.sin(gfLat(y) * Math.PI / 180);
+const GF_PTS = [{ n: 'A', x: GFO.x0 + 2400, y: GFO.y0 }, { n: 'B', x: GFO.x0 + 300, y: GFO.y0 + 900 }, { n: 'C', x: GFO.x0 - 200, y: GFO.y0 }, { n: 'D', x: GFO.x0 + 300, y: GFO.y0 - 900 }];
+const gfToL = (x, y, lift = 0) => V3(GFO.c.x + (x / GFO.Lx - 0.5) * GFO.W, GFO.c.y + Math.max(0, gfEta(x, y).e + 0.35) * GFO.vz + lift, GFO.c.z - (y / GFO.Ly - 0.5) * GFO.D);
+const gfFromL = p => ({ x: ((p.x - GFO.c.x) / GFO.W + 0.5) * GFO.Lx, y: (0.5 - (p.z - GFO.c.z) / GFO.D) * GFO.Ly });
+function gfCmap(e) { const t = clamp((e + 0.45) / 1.35, 0, 1), S = [[0, [40, 60, 160]], [0.25, [70, 140, 220]], [0.45, [150, 210, 235]], [0.6, [250, 240, 180]], [0.8, [245, 160, 80]], [1, [200, 50, 40]]]; for (let i = 1; i < S.length; i++) if (t <= S[i][0]) { const [t0, a] = S[i - 1], [t1, b] = S[i], f = (t - t0) / (t1 - t0); return a.map((v, k) => v + (b[k] - v) * f); } return S[S.length - 1][1]; }
+function gfSurfCanvas() {
+  const W = 1000, H = Math.round(W * GFO.Ly / GFO.Lx), cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d'), img = g.createImageData(W, H);
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const x = (i + 0.5) / W * GFO.Lx, y = (1 - (j + 0.5) / H) * GFO.Ly, { e } = gfEta(x, y), c = gfCmap(e), q = (j * W + i) * 4; const lv = (e + 0.35) / 0.1, fr = lv - Math.floor(lv), line = fr < 0.06 || fr > 0.94; const k = line ? 0.55 : 1; img.data[q] = c[0] * k; img.data[q + 1] = c[1] * k; img.data[q + 2] = c[2] * k; img.data[q + 3] = 255; }
+  g.putImageData(img, 0, 0); return cv;
+}
+function gfBuildOcean(G0) {
+  const O = {}, { c, W, D } = GFO, G = new THREE.Group(); G.position.copy(GFO.pos); G.rotation.x = GFO.tilt; G0.add(G); O.grp = G;
+  const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.045, GFO.pos.y - 0.01, 24), new THREE.MeshStandardMaterial({ color: 0x3a3f46, roughness: 0.5, metalness: 0.3 })); ped.position.set(GFO.pos.x, (GFO.pos.y - 0.01) / 2, GFO.pos.z); G0.add(ped);
+  const stand = new THREE.Mesh(new RoundedBoxGeometry(W + 0.13, 0.014, D + 0.05, 3, 0.005), new THREE.MeshStandardMaterial({ color: 0x2e333a, roughness: 0.6 })); stand.position.set(0, -0.009, 0); stand.castShadow = true; G.add(stand);
+  O.pick = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.2), new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide })); O.pick.rotation.x = -Math.PI / 2; O.pick.position.y = 0.03; G.add(O.pick);
+  O.cv = gfSurfCanvas(); const tex = new THREE.CanvasTexture(O.cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const geo = new THREE.PlaneGeometry(W, D, 200, 88); geo.rotateX(-Math.PI / 2); const pa = geo.attributes.position;
+  for (let i = 0; i < pa.count; i++) { const { x, y } = gfFromL(V3(pa.getX(i) + c.x, 0, pa.getZ(i) + c.z)); pa.setY(i, Math.max(0, gfEta(x, y).e + 0.35) * GFO.vz); }
+  geo.computeVertexNormals(); O.surf = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35, metalness: 0.05 })); O.surf.position.set(c.x, c.y, c.z); O.surf.receiveShadow = true; G.add(O.surf);
+  const land = new THREE.MeshStandardMaterial({ color: 0x7a9a5a, roughness: 0.85 });
+  for (const sx of [-1, 1]) { const l = new THREE.Mesh(new RoundedBoxGeometry(0.035, 0.014, D + 0.02, 2, 0.004), land); l.position.set(c.x + sx * (W / 2 + 0.019), c.y + 0.004, c.z); G.add(l); }
+  O.landW = csLabel('아시아', null, 0.05); O.landW.position.set(c.x - W / 2 - 0.019, c.y + 0.03, c.z); O.landW.rotation.x = -GFO.tilt; G.add(O.landW);
+  O.landE = csLabel('북아메리카', null, 0.06); O.landE.position.set(c.x + W / 2 + 0.019, c.y + 0.03, c.z); O.landE.rotation.x = -GFO.tilt; G.add(O.landE);
+  O.latL = [0, 1, 2, 3, 4].map(k => { const m = csLabel('', null, 0.034); m.rotation.x = -Math.PI / 2; m.position.set(c.x - W / 2 - 0.058, c.y + 0.0008, c.z + D / 2 - k / 4 * D); G.add(m); return m; });
+  O.north = csLabel('↑ 북', null, 0.03); O.north.position.set(c.x + W / 2 - 0.02, c.y + 0.03, c.z - D / 2 - 0.012); O.north.rotation.x = -GFO.tilt; G.add(O.north);
+  O.pts = GF_PTS.map(P => { const g = new THREE.Group(), p = gfToL(P.x, P.y); g.position.copy(p); G.add(g);
+    const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.0012, 0.0012, 0.028, 6), M.dark); pin.position.y = 0.014; g.add(pin);
+    const lb = csLabel(P.n, null, 0.03, '#ffffff', '#16231f'); lb.position.y = 0.038; lb.rotation.x = -GFO.tilt; g.add(lb); return g; });
+  // buoy (grab and place)
+  O.buoy = new THREE.Group(); const bb = new THREE.Mesh(new THREE.SphereGeometry(0.0075, 20, 14), new THREE.MeshStandardMaterial({ color: 0xffcc22, roughness: 0.35, emissive: 0x403000 })); const flag = new THREE.Mesh(new THREE.CylinderGeometry(0.001, 0.001, 0.02, 6), M.dark); flag.position.y = 0.012; O.buoy.add(bb, flag); G.add(O.buoy);
+  O.home = V3(c.x + W / 2 + 0.03, c.y + 0.04, c.z + D / 2 + 0.03);
+  const bo = { kind: 'gfbuoy', root: O.buoy, held: null, desk: false, deskMode: 'drag', anim: null, tip: V3(), seg: [V3(0, -0.006, 0), V3(0, 0.02, 0)], anchor: V3(), homeP: O.home.clone(), homeQ: new THREE.Quaternion(), pickMsg: '부표를 잡았어요. 해수면 위 원하는 곳에 놓으면 흐름을 따라 움직여요' };
+  own(bo, [bb, flag], gfx.pickables); gfx.grabs.push(bo); allGrabs.push(bo);
+  bo.onHeld = p => { gfx.sim = null; G.updateMatrixWorld(true); O.buoy.position.copy(G.worldToLocal(p.clone().applyMatrix4(labRoot.matrixWorld))); };
+  bo.deskMoveFn = () => { raycaster.setFromCamera(mouse, camera); G.updateMatrixWorld(true); const h = raycaster.intersectObject(O.pick, false)[0]; if (h) { gfx.sim = null; O.buoy.position.copy(G.worldToLocal(h.point.clone())); } };
+  bo.settle = () => { bo.anim = null; const p = O.buoy.position, q = gfFromL(p); if (q.x > 60 && q.x < GFO.Lx - 60 && q.y > 60 && q.y < GFO.Ly - 60 && p.y < 0.09) gfRelease(q.x, q.y); else { O.buoy.position.copy(O.home); gfx.sim = null; } gfChanged(); };
+  O.bo = bo; O.buoy.position.copy(O.home);
+  O.aP = gfArrow(0x2b54c9); O.aC = gfArrow(0xd0342c); O.aV = gfArrow(0x1f9f5f); G.add(O.aP, O.aC, O.aV);
+  O.trailN = 900; O.trailPos = new Float32Array(O.trailN * 3); const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.BufferAttribute(O.trailPos, 3)); tg.setDrawRange(0, 0);
+  O.trail = new THREE.Line(tg, new THREE.LineBasicMaterial({ color: 0x1a1a1a, transparent: true, opacity: 0.75 })); O.trail.frustumCulled = false; G.add(O.trail);
+  return O;
+}
+function gfSetHemiLabels() {
+  const O = gfx.O, S = gfx.hemi === 'S';
+  csSetLabel(O.landW, S ? '오스트레일리아' : '아시아'); csSetLabel(O.landE, S ? '남아메리카' : '북아메리카');
+  O.latL.forEach((m, k) => { const lat = (S ? -50 : 10) + k * 10; csSetLabel(m, `${Math.abs(lat)}°${lat < 0 ? 'S' : 'N'}`); });
+}
+function gfRelease(x, y) {
+  const snap = GF_PTS.find(P => Math.hypot(P.x - x, P.y - y) < 320); if (snap) { x = snap.x; y = snap.y; }
+  gfx.sim = { x, y, x0: x, y0: y, u: 0, v: 0, t: 0, pt: snap ? snap.n : null, path: [[0, 0]], rec: false };
+  gfx.O.trailCount = 0; plink();
+  log(`부표를 ${snap ? `${snap.n} 지점` : '해수면'}에 띄웠어요. 처음에는 수압 경도력(파랑)을 따라 비탈 아래로 움직이다가 전향력(빨강)에 의해 ${gfx.hemi === 'S' ? '왼쪽' : '오른쪽'}으로 휘어져요`, true);
+}
+function gfReleaseAt(n) { if (gfx.lvl !== 1) return; const P = GF_PTS.find(q => q.n === n); gfRelease(P.x, P.y); gfChanged(); }
+function gfForces(s) { const E = gfEta(s.x, s.y), f = gfF(s.y), ax = -GF_G * E.ex / 1000, ay = -GF_G * E.ey / 1000; return { E, f, pgx: ax, pgy: ay, cox: f * s.v, coy: -f * s.u }; }
+function gfDir(u, v) { const a = Math.atan2(v, u) * 180 / Math.PI, k = Math.round(((90 - a) % 360 + 360) % 360 / 45) % 8; return ['북', '북동', '동', '남동', '남', '남서', '서', '북서'][k]; }
+function gfStep(dtReal) {
+  const s = gfx.sim; if (!s) return;
+  const ADJ = 6 * 86400, speed = s.t < ADJ ? 1.5 * 86400 : 25 * 86400; let rem = dtReal * speed;
+  while (rem > 0) {
+    if (s.t < ADJ) { const h = Math.min(600, rem, ADJ - s.t), F = gfForces(s), r = 1 / (1.5 * 86400); const du = F.pgx + F.cox - r * s.u, dv = F.pgy + F.coy - r * s.v; s.u += du * h; s.v += dv * h; s.x += s.u * h / 1000; s.y += s.v * h / 1000; s.t += h; rem -= h; if (s.path.length < 4000 && Math.floor(s.t / 1800) !== Math.floor((s.t - h) / 1800)) s.path.push([s.x - s.x0, s.y - s.y0]); }
+    else { const h = Math.min(3600, rem), E = gfEta(s.x, s.y), f = gfF(s.y); s.u = -GF_G / f * E.ey / 1000; s.v = GF_G / f * E.ex / 1000; s.x += s.u * h / 1000; s.y += s.v * h / 1000; s.t += h; rem -= h; }
+    s.x = clamp(s.x, 20, GFO.Lx - 20); s.y = clamp(s.y, 20, GFO.Ly - 20);
+  }
+  if (!s.rec && s.t >= ADJ) { s.rec = true; const F = gfForces(s), sp = Math.hypot(s.u, s.v), slope = Math.hypot(F.E.ex, F.E.ey), vg = GF_G * slope / 1000 / Math.abs(F.f);
+    if (s.pt) { const H = gfx.recs2[gfx.hemi] || (gfx.recs2[gfx.hemi] = {}); recordUndo('지형류 기록'); H[s.pt] = { n: s.pt, lat: gfLat(s.y0), slope, sp, vg, dir: gfDir(s.u, s.v), u: s.u, v: s.v }; chime();
+      log(`${s.pt} 지점 (${Math.abs(gfLat(s.y0)).toFixed(0)}°${gfx.hemi}): 수압 경도력과 전향력이 평형 → ${gfDir(s.u, s.v)}쪽으로 ${sp.toFixed(2)} m/s의 지형류. 해수면 높은 곳이 ${gfx.hemi === 'S' ? '왼쪽' : '오른쪽'}에 있어요`, true); gfChanged(); }
+    else log(`평형에 도달했어요: ${gfDir(s.u, s.v)}쪽으로 ${sp.toFixed(2)} m/s (이론값 ${vg.toFixed(2)} m/s)`, true); }
+}
+function gfPoseBuoy() {
+  const O = gfx.O, s = gfx.sim;
+  if (!s) { [O.aP, O.aC, O.aV].forEach(a => { a.visible = false; }); return; }
+  const p = gfToL(s.x, s.y, 0.004); O.buoy.position.copy(p);
+  const F = gfForces(s), pm = Math.hypot(F.pgx, F.pgy), cm = Math.hypot(F.cox, F.coy), L = 0.04, base = p.clone().add(V3(0, 0.006, 0));
+  O.aP.userData.set(base, V3(F.pgx, 0, -F.pgy), pm > 0 ? L : 0); O.aC.userData.set(base, V3(F.cox, 0, -F.coy), pm > 0 ? L * Math.min(1.6, cm / pm) : 0); O.aV.userData.set(base, V3(s.u, 0, -s.v), Math.hypot(s.u, s.v) > 1e-4 ? 0.03 : 0);
+  // trail
+  const n = O.trailCount || 0; if (n === 0 || O.trailPos[(n - 1) * 3] !== p.x || O.trailPos[(n - 1) * 3 + 2] !== p.z) { if (n >= O.trailN) { O.trailPos.copyWithin(0, 3); O.trailCount = O.trailN - 1; } const k = O.trailCount || 0; O.trailPos[k * 3] = p.x; O.trailPos[k * 3 + 1] = p.y - 0.002; O.trailPos[k * 3 + 2] = p.z; O.trailCount = k + 1; O.trail.geometry.attributes.position.needsUpdate = true; O.trail.geometry.setDrawRange(0, O.trailCount); }
+}
+function gfHemi() { if (gfx.lvl !== 1) return; recordUndo('반구 바꾸기'); gfx.hemi = gfx.hemi === 'S' ? 'N' : 'S'; gfx.sim = null; gfx.O.buoy.position.copy(gfx.O.home); gfx.O.trailCount = 0; gfx.O.trail.geometry.setDrawRange(0, 0); gfSetHemiLabels(); gfx.hBtn.userData.setText(gfx.hemi === 'S' ? '북반구로' : '남반구로'); plink(); log(gfx.hemi === 'S' ? '남반구의 아열대 해양으로 바꿨어요. 해수면 모양은 같아요. 부표를 띄워 흐름 방향을 비교해요' : '북반구로 돌아왔어요', true); gfChanged(); }
+/* ================= board ================= */
+const GFB = { cw: 1400, ch: 860, W: 0.40, c: V3(0.2, 0.2, -0.16), yaw: -0.32 };
+function gfBuildBoard(G0) {
+  const B = { h: GFB.W * GFB.ch / GFB.cw }, G = new THREE.Group(); G.position.copy(GFB.c); G.rotation.y = GFB.yaw; G0.add(G); const cy = GFB.c.y;
+  const back = new THREE.Mesh(new RoundedBoxGeometry(GFB.W + 0.018, B.h + 0.018, 0.02, 3, 0.005), new THREE.MeshStandardMaterial({ color: 0x2a2f36, roughness: 0.7 })); back.position.z = -0.011; back.castShadow = true; G.add(back);
+  for (const sx of [-1, 1]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.014, cy - B.h / 2, 0.04), M.dark); leg.position.set(sx * (GFB.W / 2 - 0.04), -cy + (cy - B.h / 2) / 2, -0.012); G.add(leg); }
+  B.tex = canvasTex(GFB.cw, GFB.ch, () => {}); B.face = new THREE.Mesh(new THREE.PlaneGeometry(GFB.W, B.h), new THREE.MeshBasicMaterial({ map: B.tex, toneMapped: false })); G.add(B.face);
+  return B;
+}
+function gfDrawRunGraph(g, x0, y0, w, h, big) {
+  const r = gfx.series, fs = big ? 1 : 0.6, X = t => x0 + t / 12 * w, Y = v => y0 + h - v / 3.5 * h;
+  g.fillStyle = '#ffffff'; g.fillRect(x0, y0, w, h); g.strokeStyle = '#d5dcd9'; g.lineWidth = 1; g.fillStyle = '#56635f'; g.font = `600 ${Math.round(15 * fs + 3)}px ${FONT}`;
+  for (let t = 0; t <= 12; t += 2) { g.beginPath(); g.moveTo(X(t), y0); g.lineTo(X(t), y0 + h); g.stroke(); g.textAlign = 'center'; g.fillText(`${t}`, X(t), y0 + h + 18 * fs + 4); }
+  for (let v = 0; v <= 3.5; v += 0.5) { g.beginPath(); g.moveTo(x0, Y(v)); g.lineTo(x0 + w, Y(v)); g.stroke(); g.textAlign = 'right'; g.fillText(`${v}`, x0 - 6, Y(v) + 5); } g.textAlign = 'left';
+  if (big) { g.fillStyle = '#16231f'; g.font = `700 17px ${FONT}`; g.fillText('수면 높이(m)', x0 - 50, y0 - 12); g.textAlign = 'right'; g.fillText('밸브를 연 뒤 시간(초)', x0 + w, y0 + h + 44); g.textAlign = 'left'; }
+  if (!r) { g.fillStyle = '#a0a8a4'; g.font = `700 ${Math.round(18 * fs + 2)}px ${FONT}`; g.fillText('밸브를 열면 수면 높이 변화가 그려져요', x0 + 20, y0 + h / 2); return; }
+  [['sA', '#2b54c9'], ['sB', '#e0802a']].forEach(([k, col]) => { const S = r[k]; if (!S.length) return; g.strokeStyle = col; g.lineWidth = big ? 4 : 2.4; g.beginPath(); S.forEach(([t, v], i) => { const px = X(Math.min(12, t)), py = Y(v); i ? g.lineTo(px, py) : g.moveTo(px, py); }); g.stroke(); });
+  g.fillStyle = '#2b54c9'; g.fillRect(x0 + w - (big ? 170 : 96), y0 + 12, big ? 24 : 12, 5); g.fillStyle = '#e0802a'; g.fillRect(x0 + w - (big ? 84 : 48), y0 + 12, big ? 24 : 12, 5); g.fillStyle = '#16231f'; g.font = `700 ${Math.round(15 * fs + 3)}px ${FONT}`; g.fillText('A', x0 + w - (big ? 140 : 80), y0 + 19); g.fillText('B', x0 + w - (big ? 54 : 32), y0 + 19);
+}
+function gfDrawMap(g, x0, y0, w, h, big) {
+  const O = gfx.O, X = x => x0 + x / GFO.Lx * w, Y = y => y0 + h - y / GFO.Ly * h;
+  g.drawImage(O.cv, x0, y0, w, h); g.strokeStyle = '#16231f'; g.lineWidth = 2; g.strokeRect(x0, y0, w, h);
+  const H = gfx.recs2[gfx.hemi] || {};
+  GF_PTS.forEach(P => { const r = H[P.n]; g.fillStyle = '#16231f'; g.beginPath(); g.arc(X(P.x), Y(P.y), big ? 7 : 4, 0, 7); g.fill(); g.font = `900 ${big ? 24 : 13}px ${FONT}`; g.fillText(P.n, X(P.x) + (big ? 10 : 5), Y(P.y) - (big ? 10 : 5));
+    if (r) { const L = (big ? 26 : 14) + (big ? 60 : 30) * Math.min(1, r.sp / 0.55), a = Math.atan2(-r.v, r.u); g.strokeStyle = '#0f7a4a'; g.fillStyle = '#0f7a4a'; g.lineWidth = big ? 5 : 3; const ex = X(P.x) + Math.cos(a) * L, ey = Y(P.y) + Math.sin(a) * L; g.beginPath(); g.moveTo(X(P.x), Y(P.y)); g.lineTo(ex, ey); g.stroke(); g.beginPath(); g.moveTo(ex + Math.cos(a) * 10, ey + Math.sin(a) * 10); g.lineTo(ex + Math.cos(a + 2.5) * 12, ey + Math.sin(a + 2.5) * 12); g.lineTo(ex + Math.cos(a - 2.5) * 12, ey + Math.sin(a - 2.5) * 12); g.fill(); } });
+  const s = gfx.sim; if (s) { g.fillStyle = '#ffcc22'; g.strokeStyle = '#16231f'; g.lineWidth = 2; g.beginPath(); g.arc(X(s.x), Y(s.y), big ? 8 : 4, 0, 7); g.fill(); g.stroke(); }
+  if (big) { g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(x0 + 8, y0 + 8, 230, 30); g.fillStyle = '#16231f'; g.font = `700 16px ${FONT}`; g.fillText(`해수면 높이 (등고선 10 cm) · ${gfx.hemi === 'S' ? '남반구' : '북반구'}`, x0 + 14, y0 + 29); }
+}
+function gfDrawSpiral(g, x0, y0, w, h) {
+  const s = gfx.sim; g.fillStyle = '#ffffff'; g.fillRect(x0, y0, w, h); g.strokeStyle = '#c9d2cf'; g.strokeRect(x0, y0, w, h);
+  g.fillStyle = '#16231f'; g.font = `800 19px ${FONT}`; g.fillText('처음 6일 동안 부표의 움직임 (확대)', x0 + 12, y0 + 26);
+  if (!s || s.path.length < 2) { g.fillStyle = '#a0a8a4'; g.font = `700 17px ${FONT}`; g.fillText('부표를 띄우면 그려져요', x0 + 12, y0 + 60); return; }
+  let m = 1e-3; for (const [a, b] of s.path) m = Math.max(m, Math.abs(a), Math.abs(b)); const sc = (Math.min(w, h - 50) / 2 - 16) / m, cx = x0 + w / 2, cy = y0 + 30 + (h - 30) / 2;
+  const E = gfEta(s.x0, s.y0), gl = Math.hypot(E.ex, E.ey) || 1, gx = -E.ex / gl, gy = -E.ey / gl; g.strokeStyle = 'rgba(43,84,201,.25)'; g.lineWidth = 1; for (let k = -6; k <= 6; k++) { const ox = cx + gy * k * 26, oy = cy + gx * k * 26; g.beginPath(); g.moveTo(ox - gx * 400, oy + gy * 400); g.lineTo(ox + gx * 400, oy - gy * 400); g.stroke(); }
+  g.save(); g.beginPath(); g.rect(x0, y0 + 34, w, h - 34); g.clip(); g.strokeStyle = '#16231f'; g.lineWidth = 3; g.beginPath(); s.path.forEach(([a, b], i) => { const px = cx + a * sc, py = cy - b * sc; i ? g.lineTo(px, py) : g.moveTo(px, py); }); g.stroke(); g.restore();
+  g.fillStyle = '#ffcc22'; g.beginPath(); g.arc(cx, cy, 6, 0, 7); g.fill(); g.fillStyle = '#56635f'; g.font = `600 15px ${FONT}`; g.fillText(`출발점 · 눈금 폭 약 ${(m * 2).toFixed(m < 1 ? 2 : 0)} km`, x0 + 12, y0 + h - 10);
+  const ar = (ax, ay, col, lab, L) => { const ex = cx + w * 0.32 + ax * L, ey = cy - h * 0.25 - ay * L, bx = cx + w * 0.32, by = cy - h * 0.25; g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 4; g.beginPath(); g.moveTo(bx, by); g.lineTo(ex, ey); g.stroke(); const a = Math.atan2(ey - by, ex - bx); g.beginPath(); g.moveTo(ex + Math.cos(a) * 9, ey + Math.sin(a) * 9); g.lineTo(ex + Math.cos(a + 2.5) * 10, ey + Math.sin(a + 2.5) * 10); g.lineTo(ex + Math.cos(a - 2.5) * 10, ey + Math.sin(a - 2.5) * 10); g.fill(); g.font = `800 15px ${FONT}`; g.fillText(lab, ex + 6, ey + (ay > 0 ? -6 : 16)); };
+  void gx; const F = gfForces(s), pm = Math.hypot(F.pgx, F.pgy), cm = Math.hypot(F.cox, F.coy), sp = Math.hypot(s.u, s.v);
+  if (pm > 0) { ar(F.pgx / pm, F.pgy / pm, '#2b54c9', '수압 경도력', 48); if (cm > 0) ar(F.cox / cm, F.coy / cm, '#d0342c', '전향력', 48 * Math.min(1.5, cm / pm)); if (sp > 1e-4) ar(s.u / sp, s.v / sp, '#1f9f5f', '흐름', 40); }
+}
+function gfDrawBoard(force) {
+  const B = gfx.B, s = gfx.sim, sig = `${gfx.lvl}|${gfx.vsig}|${gfx.open ? Math.round(gfx.tt * 10) : -1}|${s ? Math.floor(s.t / 7200) : -1}|${gfx.hemi}`;
+  if (!force && sig === B.sig) return; B.sig = sig;
+  const g = B.tex.userData.g, W = GFB.cw, H = GFB.ch; g.fillStyle = '#fbfaf5'; g.fillRect(0, 0, W, H);
+  if (gfx.lvl === 0) {
+    const [a, b] = gfx.tk, PA = gfP(a), PB = gfP(b), dP = PA - PB;
+    g.fillStyle = '#16231f'; g.font = `800 30px ${FONT}`; g.fillText('수조 측정값', 30, 54);
+    g.fillStyle = '#eef3fa'; rr(g, 24, 76, 470, 330, 16); g.fill();
+    const row = (y, k, v, col) => { g.fillStyle = '#56635f'; g.font = `700 21px ${FONT}`; g.fillText(k, 44, y); g.fillStyle = col; g.font = `900 30px ${FONT}`; g.fillText(v, 250, y + 2); };
+    row(120, 'A 수면 높이', `${gfH(a).toFixed(2)} m`, '#2b54c9'); row(164, 'B 수면 높이', `${gfH(b).toFixed(2)} m`, '#e0802a');
+    row(218, 'A 바닥 수압', `${(PA / 100).toFixed(0)} hPa`, '#2b54c9'); row(262, 'B 바닥 수압', `${(PB / 100).toFixed(0)} hPa`, '#e0802a');
+    row(318, '수압 차 ΔP', `${Math.abs(dP / 100).toFixed(0)} hPa`, '#c0362a');
+    g.fillStyle = '#16231f'; g.font = `700 19px ${FONT}`; g.fillText(gfx.open ? `밸브 열림 · 흐름 ${Math.abs(gfx.q) < 0.002 ? '멈춤 (수압 평형)' : `${gfx.q > 0 ? 'A → B' : 'B → A'} · ${Math.abs(gfx.q * 1000).toFixed(0)} L/s`}` : '밸브 닫힘', 44, 382);
+    g.fillStyle = '#16231f'; g.font = `800 22px ${FONT}`; g.fillText('수압 = 밀도 × 중력 가속도 × 깊이', 30, 450);
+    g.fillStyle = '#56635f'; g.font = `700 19px ${FONT}`; g.fillText('ΔP = ρ g Δh   (물 1000 kg/m³, 소금물 1200 kg/m³, g = 10 m/s²)', 30, 482); g.fillText('1 hPa = 100 Pa · 수조 바닥 면적 1 m²로 가정', 30, 510);
+    g.fillStyle = '#16231f'; g.font = `800 22px ${FONT}`; g.fillText('실험 기록', 30, 560);
+    g.font = `700 16px ${FONT}`; g.fillStyle = '#56635f'; ['', 'A', 'B', 'ΔP', '처음 유량', '방향'].forEach((t, i) => g.fillText(t, [36, 70, 210, 330, 410, 520][i], 590));
+    gfx.runs.slice(-6).forEach((r, i) => { const y = 620 + i * 32; g.fillStyle = i % 2 ? '#f1f3f1' : '#fbfaf5'; g.fillRect(28, y - 22, 560, 30); g.fillStyle = '#16231f'; g.font = `700 16px ${FONT}`;
+      g.fillText(`${r.no}`, 36, y); g.fillText(`${r.lA} ${r.hA.toFixed(2)} m`, 70, y); g.fillText(`${r.lB} ${r.hB.toFixed(2)} m`, 210, y); g.fillText(`${Math.abs(r.dP / 100).toFixed(0)} hPa`, 330, y); g.fillText(`${Math.abs(r.q0 * 1000).toFixed(0)} L/s`, 410, y); g.fillText(Math.abs(r.dP) < 50 ? '없음' : r.dP > 0 ? 'A → B' : 'B → A', 520, y); });
+    g.fillStyle = '#16231f'; g.font = `800 26px ${FONT}`; g.fillText('밸브를 연 뒤 수면 높이 변화', 660, 54);
+    gfDrawRunGraph(g, 700, 90, 650, 560, true);
+    const ks = new Set(gfx.runs.map(gfRunKind)); g.fillStyle = '#56635f'; g.font = `700 20px ${FONT}`;
+    const hint = !ks.has('h1') ? '두 수조 모두 물로, 높이 차를 1 m로 맞추고 밸브를 열어요' : !ks.has('h2') ? '밸브를 잠그고 다시 채운 뒤 높이 차를 2 m로 만들어 열어 봐요 (처음 유량 비교)' : !ks.has('rho') ? '한쪽을 소금물로 바꾸고 두 수조 높이를 같게 맞춘 뒤 밸브를 열어요' : '결론 빈칸을 채워요';
+    fitFont(g, hint, 700, 21, W - 60); g.fillText(hint, 30, H - 24);
+  } else {
+    g.fillStyle = '#16231f'; g.font = `800 30px ${FONT}`; g.fillText('부표에 작용하는 힘', 30, 54);
+    g.fillStyle = '#eef6f1'; rr(g, 24, 74, 470, 360, 16); g.fill();
+    if (s) { const F = gfForces(s), slope = Math.hypot(F.E.ex, F.E.ey), pm = Math.hypot(F.pgx, F.pgy), sp = Math.hypot(s.u, s.v), cm = Math.abs(F.f) * sp, vg = GF_G * slope / 1000 / Math.abs(F.f), lat = gfLat(s.y);
+      const row = (y, k, v, col = '#16231f') => { g.fillStyle = '#56635f'; g.font = `700 19px ${FONT}`; g.fillText(k, 40, y); g.fillStyle = col; g.font = `800 23px ${FONT}`; g.fillText(v, 210, y + 1); };
+      row(112, '위치', `${Math.abs(lat).toFixed(1)}°${lat < 0 ? 'S' : 'N'}${s.pt ? ` (${s.pt} 지점)` : ''}`); row(152, '해수면 경사', `${(slope * 100).toFixed(1)} m / 100 km`);
+      row(192, '수압 경도력', `${(pm * 1e5).toFixed(2)} × 10⁻⁵ m/s²`, '#2b54c9'); row(232, '전향력', `${(cm * 1e5).toFixed(2)} × 10⁻⁵ m/s²`, '#d0342c');
+      row(272, '흐름 속도', `${sp.toFixed(2)} m/s · ${sp > 1e-3 ? `${gfDir(s.u, s.v)}쪽` : '-'}`, '#1f9f5f'); row(312, '지형류 이론값', `${vg.toFixed(2)} m/s`);
+      g.fillStyle = '#16231f'; g.font = `700 18px ${FONT}`; g.fillText(`경과 ${(s.t / 86400).toFixed(1)}일 · ${s.t < 6 * 86400 ? '평형을 찾아가는 중' : '지형류 평형 (힘의 합 ≈ 0)'}`, 40, 360);
+      g.fillStyle = '#56635f'; g.font = `700 16px ${FONT}`; g.fillText('v = (1 / 2Ω sin φ) × g × (Δz / Δx)', 40, 400);
+    } else { g.fillStyle = '#a0a8a4'; g.font = `700 21px ${FONT}`; g.fillText('노란 부표를 해수면에 놓거나', 44, 150); g.fillText('[A]~[D] 버튼으로 띄워요', 44, 184); }
+    gfDrawSpiral(g, 24, 452, 470, 380);
+    g.fillStyle = '#16231f'; g.font = `800 26px ${FONT}`; g.fillText('해수면 높이와 지형류', 530, 54);
+    gfDrawMap(g, 530, 76, 840, 370, true);
+    g.font = `700 17px ${FONT}`; g.fillStyle = '#56635f'; ['지점', '위도', '해수면 경사', '속도', '방향'].forEach((t, i) => g.fillText(t, [540, 620, 740, 930, 1060][i], 490));
+    const Hn = gfx.recs2[gfx.hemi] || {}; GF_PTS.forEach((P, i) => { const r = Hn[P.n], y = 526 + i * 38; g.fillStyle = i % 2 ? '#f1f3f1' : '#fbfaf5'; g.fillRect(530, y - 26, 840, 36); g.fillStyle = r ? '#16231f' : '#a0a8a4'; g.font = `800 19px ${FONT}`; g.fillText(P.n, 546, y);
+      g.font = `700 18px ${FONT}`; if (!r) { g.fillText('부표를 띄워 6일 뒤 기록', 620, y); return; } g.fillText(`${Math.abs(r.lat).toFixed(0)}°${gfx.hemi}`, 620, y); g.fillText(`${(r.slope * 100).toFixed(1)} m/100 km`, 740, y); g.fillStyle = '#1f9f5f'; g.fillText(`${r.sp.toFixed(2)} m/s`, 930, y); g.fillStyle = '#16231f'; g.fillText(`${r.dir}쪽`, 1060, y); });
+    g.fillStyle = '#56635f'; g.font = `700 20px ${FONT}`;
+    const N = gfx.recs2.N || {}, done4 = GF_PTS.every(P => N[P.n]);
+    const hint = !done4 ? '북반구에서 A~D 네 지점에 부표를 띄워 지형류를 기록해요' : !Object.keys(gfx.recs2.S || {}).length ? '[남반구로]를 눌러 같은 해수면에서 흐름 방향을 비교해요' : '결론 빈칸을 채워요';
+    fitFont(g, hint, 700, 21, 840); g.fillText(hint, 530, H - 24);
+  }
+  B.tex.needsUpdate = true;
+}
+/* ================= card / graph ================= */
+function gfSteps() {
+  const ks = new Set(gfx.runs.map(gfRunKind));
+  if (gfx.lvl === 0) return [
+    ['두 수조를 물로 채우고 높이 차 1 m 만들기', Math.abs(gfH(gfx.tk[0]) - gfH(gfx.tk[1]) - 1) < 0.01 || ks.has('h1'), ''],
+    ['밸브를 열어 흐르는 방향 보기 (높이 차 1 m)', ks.has('h1'), ''],
+    ['높이 차 2 m로 다시 열어 흐름 비교', ks.has('h2'), ''],
+    ['같은 높이 · 소금물과 물로 밸브 열기', ks.has('rho'), ''],
+    ['결론 빈칸 채우기', conclState(gfx).correct, '']];
+  const N = gfx.recs2.N || {}, n = GF_PTS.filter(P => N[P.n]).length;
+  return [
+    ['부표를 띄워 힘의 평형 과정 보기', n >= 1, ''],
+    ['A~D 네 지점의 지형류 기록', n >= 4, `${n}/4`],
+    ['A와 C, B와 D의 속도 비교', n >= 4, ''],
+    ['남반구에서 흐름 방향 비교', Object.keys(gfx.recs2.S || {}).length >= 1, ''],
+    ['결론 빈칸 채우기', conclState(gfx).correct, '']];
+}
+function gfDrawCard() {
+  const g = gfx.cardTex.userData.g, W = 640, H = 640, st = gfSteps(), cur = st.findIndex(s => !s[1]), dy = 74;
+  g.fillStyle = '#fbfaf5'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#1a5a8a'; g.fillRect(0, 0, W, 66); g.fillStyle = '#fff'; const ttl = `탐구 과정 · ${gfx.lvl ? '지형류 (55~61쪽)' : '수평 방향으로 물이 흐르는 원리 (54쪽)'}`; fitFont(g, ttl, 800, 32, W - 40); g.fillText(ttl, 22, 44);
+  st.forEach(([t, done, v], i) => { const y = 122 + i * dy, isCur = i === cur;
+    if (isCur) { g.fillStyle = '#dceaf4'; rr(g, 8, y - 46, W - 16, dy - 6, 12); g.fill(); }
+    g.fillStyle = done ? '#1a5a8a' : isCur ? '#0e3a5a' : '#7b8682'; const tx = `${done ? '✓' : `${i + 1}.`} ${t}`; fitFont(g, tx, isCur ? 800 : 600, 27, W - (v ? 120 : 44)); g.fillText(tx, 22, y);
+    if (v) { fitFont(g, v, 700, 22, 90); g.textAlign = 'right'; g.fillStyle = '#56635f'; g.fillText(v, W - 22, y); g.textAlign = 'left'; } });
+  g.fillStyle = '#56635f'; g.font = `700 21px ${FONT}`;
+  if (gfx.lvl === 0) { g.fillText('ΔP = ρ g Δh · 물 1 m 높이 차 → 100 hPa', 22, H - 52); g.fillText('수압이 높은 쪽 → 낮은 쪽으로 흐름', 22, H - 20); }
+  else { g.fillText('수압 경도력 = g × Δz/Δx · 전향력 = 2vΩ sin φ', 22, H - 52); g.fillText('평형: v = g(Δz/Δx) ÷ (2Ω sin φ)', 22, H - 20); }
+  gfx.cardTex.needsUpdate = true;
+}
+function gfGraphDraw(g, x, y, w, h) {
+  if (gfx.lvl === 0) return gfDrawRunGraph(g, x + 30, y + 6, w - 40, h - 34, false);
+  const N = gfx.recs2.N || {}, S = gfx.recs2.S || {}, bw = (w - 60) / 4, Y = v => y + h - 26 - v / 0.6 * (h - 50);
+  g.strokeStyle = '#d5dcd9'; g.fillStyle = '#56635f'; g.font = `600 11px ${FONT}`; for (let v = 0; v <= 0.6; v += 0.2) { g.beginPath(); g.moveTo(x + 40, Y(v)); g.lineTo(x + w - 6, Y(v)); g.stroke(); g.fillText(v.toFixed(1), x + 8, Y(v) + 4); }
+  GF_PTS.forEach((P, i) => { const bx = x + 48 + i * bw; [[N, '#1f9f5f', 0], [S, '#7a5ac8', 1]].forEach(([R, col, k]) => { const r = R[P.n]; if (!r) return; g.fillStyle = col; g.fillRect(bx + k * (bw / 2 - 4), Y(Math.min(0.6, r.sp)), bw / 2 - 8, Y(0) - Y(Math.min(0.6, r.sp))); }); g.fillStyle = '#16231f'; g.font = `800 13px ${FONT}`; g.fillText(P.n, bx + bw / 2 - 10, y + h - 8); });
+  g.fillStyle = '#1f9f5f'; g.fillRect(x + w - 120, y + 6, 10, 8); g.fillStyle = '#7a5ac8'; g.fillRect(x + w - 60, y + 6, 10, 8); g.fillStyle = '#16231f'; g.font = `700 11px ${FONT}`; g.fillText('북반구', x + w - 106, y + 14); g.fillText('남반구', x + w - 46, y + 14);
+}
+/* ================= interface ================= */
+function buildGflow() {
+  gfx.cardTex = canvasTex(640, 640, () => {});
+  gfx.G0 = new THREE.Group(); gfx.G1 = new THREE.Group(); GFG.add(gfx.G0, gfx.G1);
+  gfx.tk = [{ s: 0, w: 2.5 }, { s: 0, w: 1.5 }]; gfx.runs = []; gfx.recs2 = {}; gfx.hemi = 'N'; gfx.q = 0; gfx.tt = 0;
+  gfx.T = gfBuildTanks(gfx.G0); gfx.O = gfBuildOcean(gfx.G1); gfx.B = gfBuildBoard(GFG);
+  const z1 = 0.205, z2 = 0.255;
+  gfBtn(gfx.G0, 'A 물 ▲', V3(-0.36, 0.012, z1), 0x2b6ab9, () => gfLevel(0, 0.25), 0.06);
+  gfBtn(gfx.G0, 'A 물 ▼', V3(-0.29, 0.012, z1), 0x2b6ab9, () => gfLevel(0, -0.25), 0.06);
+  gfBtn(gfx.G0, 'B 물 ▲', V3(-0.21, 0.012, z1), 0xc0702a, () => gfLevel(1, 0.25), 0.06);
+  gfBtn(gfx.G0, 'B 물 ▼', V3(-0.14, 0.012, z1), 0xc0702a, () => gfLevel(1, -0.25), 0.06);
+  gfx.vBtn = gfBtn(gfx.G0, '밸브 열기', V3(-0.055, 0.012, z1), 0xc0362a, gfValve, 0.08);
+  gfBtn(gfx.G0, 'A 물↔소금물', V3(-0.34, 0.012, z2), 0x6a4a8a, () => gfLiquid(0), 0.09);
+  gfBtn(gfx.G0, 'B 물↔소금물', V3(-0.24, 0.012, z2), 0x6a4a8a, () => gfLiquid(1), 0.09);
+  gfBtn(gfx.G0, '다시 채우기', V3(-0.145, 0.012, z2), 0x4a5a6a, gfRefill, 0.08);
+  GF_PTS.forEach((P, i) => gfBtn(gfx.G1, `${P.n}에 띄우기`, V3(-0.36 + i * 0.075, 0.012, z1), 0xb08a1a, () => gfReleaseAt(P.n), 0.068));
+  gfx.hBtn = gfBtn(gfx.G1, '남반구로', V3(-0.05, 0.012, z1), 0x5a3a8a, gfHemi, 0.075);
+}
+gfx.setLevel = function (lv) {
+  gfx.lvl = lv; gfx.G0.visible = lv === 0; gfx.G1.visible = lv === 1;
+  gfx.recs = []; gfx.cAns = {}; gfx.tk = [{ s: 0, w: 2.5 }, { s: 0, w: 1.5 }]; gfx.open = false; gfx.q = 0; gfx.tt = 0; gfx.runs = []; gfx.run = null; gfx.series = null;
+  gfx.recs2 = {}; gfx.hemi = 'N'; gfx.sim = null; gfx.O.buoy.position.copy(gfx.O.home); gfx.O.trailCount = 0; gfx.O.trail.geometry.setDrawRange(0, 0);
+  csSetLabel(gfx.T.vLab, '밸브 (닫힘)', '눌러서 열기'); gfx.vBtn.userData.setText('밸브 열기'); gfx.hBtn.userData.setText('남반구로'); gfSetHemiLabels();
+  gfPoseTanks(); gfPoseBuoy(); gfDrawCard(); gfDrawBoard(true);
+  setTimeout(() => { if (EXP === gfx) log(lv ? '노란 부표를 잡아 해수면 언덕 위에 놓거나 [A에 띄우기]~[D에 띄우기]를 눌러요' : '두 수조의 높이 차는 1 m예요. 바닥 수압계를 읽고 밸브(빨간 손잡이)를 눌러 열어요', true); }, 300);
+};
+gfx.update = function (dt) {
+  if (gfx.lvl === 0) {
+    const T = gfx.T;
+    if (gfx.open) { const sub = 4, h = Math.min(dt, 0.05) / sub; for (let k = 0; k < sub; k++) { const q = GF_K * gfDP(); gfx.q = q; const amt = Math.abs(q) * h; if (q > 0) gfTransfer(gfx.tk[0], gfx.tk[1], amt); else gfTransfer(gfx.tk[1], gfx.tk[0], amt); }
+      gfx.tt += Math.min(dt, 0.05); const r = gfx.run; if (r && r.t <= 12) { r.t = gfx.tt; if (!r.sA.length || r.t - r.sA[r.sA.length - 1][0] > 0.1) { r.sA.push([r.t, gfH(gfx.tk[0])]); r.sB.push([r.t, gfH(gfx.tk[1])]); } }
+      if (r && !r.done && (Math.abs(gfx.q) < 0.002 || gfx.tt > 10)) { r.done = true; const k = gfRunKind(r); log(k === 'rho' ? '수면 높이가 같았는데도 밀도가 큰 소금물 쪽 바닥 수압이 커서 소금물이 바닥으로 흘러 들어갔어요. 바닥 수압이 같아지면 멈춰요 — 이제 수면 높이는 달라요' : Math.abs(r.dP) < 50 ? '바닥 수압이 같아서 흐름이 없어요' : '두 수조 바닥의 수압이 같아져 흐름이 멈췄어요', true); gfChanged(); }
+      gfPoseTanks(); T.wheel.rotation.y = Math.min(T.wheel.rotation.y + dt * 6, Math.PI / 2); }
+    else { gfx.q = 0; T.wheel.rotation.y = Math.max(T.wheel.rotation.y - dt * 6, 0); }
+    const spd = clamp(gfx.q * 0.5, -0.4, 0.4); T.dots.forEach(d => { d.userData.u = ((d.userData.u + spd * dt) % 1 + 1) % 1; d.position.x = T.px - T.pl / 2 + d.userData.u * T.pl; d.visible = gfx.open && Math.abs(gfx.q) > 0.002; });
+    gfx.vBtn.userData.setText(gfx.open ? '밸브 잠그기' : '밸브 열기');
+  } else { if (gfx.sim && !gfx.O.bo.held && deskObj !== gfx.O.bo) gfStep(Math.min(dt, 0.05)); gfPoseBuoy(); }
+  gfDrawBoard(false);
+};
+gfx.needShadow = () => false;
+gfx.onLeave = () => { if (gfx.open) { gfx.open = false; } };
+gfx.conditionText = () => gfx.lvl ? (gfx.hemi === 'S' ? '남반구' : '북반구') : `A ${gfH(gfx.tk[0]).toFixed(2)} m · B ${gfH(gfx.tk[1]).toFixed(2)} m`;
+gfx.readingText = () => { if (gfx.lvl) { const s = gfx.sim; return s ? `${Math.hypot(s.u, s.v).toFixed(2)} m/s ${gfDir(s.u, s.v)}쪽` : '부표 대기'; } return `ΔP ${Math.abs(gfDP() / 100).toFixed(0)} hPa`; };
+gfx.tableData = () => {
+  if (gfx.lvl === 0) return { cols: [{ t: '번호', w: 60 }, { t: '수조 A', w: 150 }, { t: '수조 B', w: 150 }, { t: '수압 차', w: 110 }, { t: '처음 유량', w: 110 }, { t: '흐름', w: 100 }],
+    rows: gfx.runs.map(r => [`${r.no}`, `${r.lA} ${r.hA.toFixed(2)} m`, `${r.lB} ${r.hB.toFixed(2)} m`, `${Math.abs(r.dP / 100).toFixed(0)} hPa`, `${Math.abs(r.q0 * 1000).toFixed(0)} L/s`, Math.abs(r.dP) < 50 ? '없음' : r.dP > 0 ? 'A → B' : 'B → A']), empty: '밸브를 열 때마다 기록돼요' };
+  const rows = []; for (const h of ['N', 'S']) GF_PTS.forEach(P => { const r = (gfx.recs2[h] || {})[P.n]; if (r) rows.push([`${P.n} (${h === 'N' ? '북반구' : '남반구'})`, `${Math.abs(r.lat).toFixed(0)}°`, `${(r.slope * 100).toFixed(1)} m/100 km`, `${r.sp.toFixed(2)} m/s`, `${r.dir}쪽`]); });
+  return { cols: [{ t: '지점', w: 150 }, { t: '위도', w: 80 }, { t: '해수면 경사', w: 160 }, { t: '지형류 속도', w: 130 }, { t: '방향', w: 90 }], rows, empty: '부표를 A~D에 띄우면 기록돼요' };
+};
+gfx.graphData = () => ({ title: gfx.lvl === 0 ? '밸브를 연 뒤 수면 높이' : '지점별 지형류 속도 (m/s)', draw: gfGraphDraw, xMin: 0, xMax: 1, yMin: 0, yMax: 1, pts: [], series: [] });
+gfx.conclusions = () => gfx.lvl === 0 ? [
+  ['물의 수면 높이 차가 1 m이면 바닥의 수압 차는 약 ', { k: 'a', opts: ['100 hPa', '10 hPa', '1000 hPa'], ans: '100 hPa' }, '이다.'],
+  ['밸브를 열면 물은 수압이 ', { k: 'b', opts: ['높은', '낮은'], ans: '높은' }, ' 쪽에서 낮은 쪽으로 흐르고, 수면 높이 차가 클수록 수평 수압 경도력이 ', { k: 'c', opts: ['커서', '작아서'], ans: '커서' }, ' 더 빠르게 흐른다.'],
+  ['높이가 같아도 밀도가 ', { k: 'd', opts: ['큰', '작은'], ans: '큰' }, ' 액체 쪽 바닥의 수압이 더 크므로, 그쪽에서 반대쪽으로 흐른다.']
+] : [
+  ['지형류는 수압 경도력과 전향력이 ', { k: 'a', opts: ['평형', '같은 방향'], ans: '평형' }, '을 이루어 해수면 등고선(등수압선)과 ', { k: 'b', opts: ['나란하게', '수직으로'], ans: '나란하게' }, ' 흐른다.'],
+  ['북반구에서는 해수면이 높은 곳을 오른쪽에 두고 흐르므로, 해수면이 볼록한 아열대 해양에서 지형류는 ', { k: 'c', opts: ['시계 방향', '시계 반대 방향'], ans: '시계 방향' }, '으로 돈다.'],
+  ['해수면 경사가 급한 C 지점의 지형류가 A 지점보다 ', { k: 'd', opts: ['빠르다', '느리다'], ans: '빠르다' }, '. 경사가 비슷하면 위도가 낮은 D가 B보다 ', { k: 'e', opts: ['빠르다', '느리다'], ans: '빠르다' }, '.'],
+  ['남반구에서는 전향력이 운동 방향의 ', { k: 'f', opts: ['왼쪽', '오른쪽'], ans: '왼쪽' }, '으로 작용하여 아열대 순환이 시계 반대 방향으로 돈다.']
+];
+gfx.missions = function () {
+  const cs = conclState(gfx);
+  if (gfx.lvl === 0) { const ks = new Set(gfx.runs.map(gfRunKind)); return [['높이 차 1 m · 수압 차와 흐름 방향 확인', ks.has('h1')], ['높이 차 2 m와 흐름 세기 비교', ks.has('h1') && ks.has('h2')], ['밀도가 다른 액체를 같은 높이로 넣고 흐름 확인', ks.has('rho')], ['결론 빈칸을 모두 맞게 채우기', cs.correct]].map(([t, d]) => ({ t, done: !!d })); }
+  const N = gfx.recs2.N || {}; return [['A~D 네 지점의 지형류 기록하기', GF_PTS.every(P => N[P.n])], ['남반구에서 지형류 방향 확인하기', Object.keys(gfx.recs2.S || {}).length >= 1], ['결론 빈칸을 모두 맞게 채우기', cs.correct]].map(([t, d]) => ({ t, done: !!d }));
+};
+gfx.actions = () => { if (!gfx.recs) return []; return gfx.lvl === 0 ? [{ id: 'g-v', label: gfx.open ? '밸브 잠그기' : '밸브 열기', primary: !gfx.open, click: gfValve }] : [{ id: 'g-c', label: 'C에 띄우기', click: () => gfReleaseAt('C') }]; };
+gfx.bar = () => {
+  if (!gfx.recs) return [];
+  if (gfx.lvl === 0) return [{ id: 'aU', label: 'A 물 ▲' }, { id: 'aD', label: 'A 물 ▼' }, { id: 'bU', label: 'B 물 ▲' }, { id: 'bD', label: 'B 물 ▼' }, { id: 'v', label: gfx.open ? '밸브 잠그기' : '밸브 열기', primary: !gfx.open }, { id: 'lA', label: 'A 물↔소금물' }, { id: 'lB', label: 'B 물↔소금물' }, { id: 'rf', label: '다시 채우기' }];
+  return [...GF_PTS.map(P => ({ id: 'p' + P.n, label: `${P.n}에 띄우기` })), { id: 'hm', label: gfx.hemi === 'S' ? '북반구로' : '남반구로' }];
+};
+gfx.barAction = id => {
+  if (id === 'aU') return gfLevel(0, 0.25); if (id === 'aD') return gfLevel(0, -0.25); if (id === 'bU') return gfLevel(1, 0.25); if (id === 'bD') return gfLevel(1, -0.25);
+  if (id === 'v') return gfValve(); if (id === 'lA') return gfLiquid(0); if (id === 'lB') return gfLiquid(1); if (id === 'rf') return gfRefill();
+  if (id[0] === 'p' && id.length === 2) return gfReleaseAt(id[1]); if (id === 'hm') return gfHemi();
+};
+gfx.hold = () => {};
+gfx.help = [
+  '<b>기본</b>: [A 물 ▲▼] [B 물 ▲▼]로 수면 높이를 0.25 m씩 바꿔요. 수조 앞 수압계가 바닥 수압(hPa)을 보여 줘요. 물 1 m 깊이마다 100 hPa씩 커져요.',
+  '빨간 밸브 손잡이(또는 [밸브 열기])를 누르면 아래 관으로 물이 흘러요. 분석판에 수면 높이 변화와 처음 유량이 기록돼요. 높이를 바꾸려면 밸브를 잠가요.',
+  '[A 물↔소금물]로 한쪽을 소금물(밀도 1200 kg/m³)로 바꾸고 높이를 같게 맞춘 뒤 열어 봐요.',
+  '<b>심화</b>: 노란 부표를 잡아 해수면 언덕 위에 놓거나 [A에 띄우기]~[D에 띄우기]를 눌러요. 파랑 = 수압 경도력, 빨강 = 전향력, 초록 = 흐름. 처음 6일은 확대 그림으로, 그 뒤는 등고선을 따라 흐르는 모습을 봐요.',
+  '[남반구로]를 누르면 같은 해수면 모양에서 남반구 흐름을 비교해요. 되돌리기: Ctrl+Z'
+];
+gfx.snapshot = () => ({ recs: gfx.recs.slice(), cAns: { ...gfx.cAns }, tk: gfx.tk.map(t => ({ ...t })), runs: gfx.runs.map(r => ({ ...r, sA: r.sA.slice(), sB: r.sB.slice() })), recs2: JSON.parse(JSON.stringify(gfx.recs2)), hemi: gfx.hemi });
+gfx.restore = s => { Object.assign(gfx, { recs: s.recs.slice(), cAns: { ...s.cAns }, tk: s.tk.map(t => ({ ...t })), runs: s.runs, recs2: s.recs2, hemi: s.hemi }); gfx.open = false; gfx.q = 0; gfx.run = null; gfx.series = gfx.runs[gfx.runs.length - 1] || null; gfx.sim = null; gfx.O.buoy.position.copy(gfx.O.home); gfx.O.trailCount = 0; gfx.O.trail.geometry.setDrawRange(0, 0);
+  csSetLabel(gfx.T.vLab, '밸브 (닫힘)', '눌러서 열기'); gfx.hBtn.userData.setText(gfx.hemi === 'S' ? '북반구로' : '남반구로'); gfSetHemiLabels(); gfPoseTanks(); gfx.vsig = performance.now(); gfDrawCard(); markScreens(); renderBar(); drawerDirty = true; };
+gfx.onTidy = () => {};
+gfx.howto = {
+  hand: [{ i: 'poke', t: '밸브·버튼', d: '빨간 밸브 손잡이와 앞의 버튼을 손가락으로 눌러요' }, { i: 'pinch', t: '부표 띄우기 (심화)', d: '노란 부표를 집어 해수면 위에 놓아요' }],
+  ctrl: [{ i: 'ray', t: '누르기·잡기', d: '광선으로 가리키고 트리거, 부표는 잡은 채 옮겨요' }],
+  mouse: [{ i: 'click', t: '밸브·버튼', d: '밸브 손잡이나 앞의 버튼을 클릭' }, { i: 'drag', t: '부표 띄우기 (심화)', d: '노란 부표를 끌어 해수면 위에 놓아요' }]
+};
 
 /* ===================================================================
    지구 내부 구조 추정하기 (지구시스템과학 42~43쪽)
@@ -2374,8 +2807,483 @@ pox.howto = {
   mouse: [{ i: 'click', t: '박편·편광판', d: '박편이나 빨간 손잡이를 클릭' }, { i: 'drag', t: '나사·재물대', d: '누른 채 끌어서 돌려요' }, { i: 'click', t: '버튼', d: '앞의 버튼이나 화면 아래 버튼' }]
 };
 
-const EXPS = { pol: pox, moho: mhx, intr: irx };
-const LVMAP = { pol: PO_LV, moho: MH_LV, intr: IR_LV };
+/* ===================================================================
+   해파 (지구시스템과학 62~63쪽)
+   기본(62쪽 탐구 '해파 발생 및 전파 실험하기'): 사각 수조에 손선풍기로 바람을 불어 해파를 만들고, 바람 세기에 따른
+         수면 높이 변화(파고)와 스타이로폼 조각의 움직임을 관찰한다. 바람을 멈춘 뒤에도 파도가 퍼져 나간다(너울).
+   심화(63쪽): 파도 수로 단면에서 수심과 파장을 바꿔 심해파·천이파·천해파의 물 입자 운동과 속도를 비교하고,
+         경사진 해안으로 다가가는 파도(속도 감소·파장 감소·쇄파)와 곶·만에서의 굴절을 관찰한다.
+   =================================================================== */
+const WV_LV = [
+  { desc: '교과서 62쪽 탐구: 물을 담은 수조에 손선풍기로 바람을 불어 해파를 만들어요. 바람 세기를 바꾸며 수면 높이 변화와 스타이로폼 조각의 움직임을 관찰하고, 해파가 생기고 퍼져 나가는 원리를 설명해요.' },
+  { desc: '교과서 63쪽: 파도 수로에서 수심과 파장을 바꿔 심해파·천이파·천해파의 물 입자 운동과 속도를 비교해요. 해안으로 다가가는 파도와 곶·만에서 굴절하는 파도도 관찰해요.' }
+];
+const WVG = new THREE.Group(); labRoot.add(WVG); WVG.visible = false;
+const wvx = { key: 'wave', name: '해파의 발생과 전파', g: WVG, grabs: [], pickables: [], cAns: {}, mPrev: [], warnT: -1e9 };
+const wvWarn = msg => { const now = performance.now(); if (now - wvx.warnT < 1500) return; wvx.warnT = now; tone(300, 220, 0.18, 0.05, 'square'); log(msg, true); };
+function wvChanged() { checkMissions(); wvDrawCard(); markScreens(); renderBar(); drawerDirty = true; wvx.vsig = performance.now(); }
+function wvBtn(G, label, pos, col, onClick, w = 0.06) {
+  const bm = new THREE.Mesh(new RoundedBoxGeometry(w, 0.012, 0.026, 2, 0.004), new THREE.MeshStandardMaterial({ color: col, roughness: 0.45 }));
+  bm.position.copy(pos); G.add(bm);
+  const tex = canvasTex(320, 96, () => {}), lab = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.95, 0.022), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
+  lab.rotation.x = -Math.PI / 2; lab.position.y = 0.0062; lab.userData.noRest = true; bm.add(lab);
+  bm.userData.setText = t => { if (bm.userData.t === t) return; bm.userData.t = t; const g = tex.userData.g; g.clearRect(0, 0, 320, 96); g.fillStyle = '#fff'; g.textAlign = 'center'; fitFont(g, t, 900, 46, 300); g.fillText(t, 160, 64); g.textAlign = 'left'; tex.needsUpdate = true; };
+  bm.userData.setText(label); bm.userData.sel = on => { bm.material.color.set(col); if (on) bm.material.color.lerp(new THREE.Color(0xc0861a), 0.75); };
+  const o = { kind: 'btn', root: bm, onClick: () => { bm.position.y = pos.y - 0.003; setTimeout(() => { bm.position.y = pos.y; }, 150); onClick(); } }; own(o, [bm], wvx.pickables); return bm;
+}
+/* ================= 기본: 바람 수조 ================= */
+const WVT = { x0: -0.4, x1: 0.08, z0: -0.23, z1: -0.09, yb: 0.03, depth: 0.055, wallH: 0.1, NX: 128, NZ: 34, c: 0.22, lam: 0.045 };
+WVT.L = WVT.x1 - WVT.x0; WVT.W = WVT.z1 - WVT.z0; WVT.dx = WVT.L / WVT.NX; WVT.dz = WVT.W / WVT.NZ; WVT.yw = WVT.yb + WVT.depth; WVT.H = WVT.c * WVT.c / 9.8;
+WVT.cx = (WVT.x0 + WVT.x1) / 2; WVT.cz = (WVT.z0 + WVT.z1) / 2;
+const WV_VIS = 2.5; // water surface drawn 2.5x taller so the waves are easy to see
+const WV_WIND = [{ n: '꺼짐', a: 0 }, { n: '약', a: 0.00011 }, { n: '중', a: 0.00022 }, { n: '강', a: 0.00038 }];
+function wvBuildTank(G) {
+  const T = {}, { NX, NZ } = WVT; void 0;
+  const stand = new THREE.Mesh(new RoundedBoxGeometry(WVT.L + 0.05, WVT.yb, WVT.W + 0.05, 3, 0.006), new THREE.MeshStandardMaterial({ color: 0x3a3f46, roughness: 0.6 })); stand.position.set(WVT.cx, WVT.yb / 2, WVT.cz); stand.castShadow = true; G.add(stand);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(WVT.L, WVT.W), new THREE.MeshStandardMaterial({ color: 0xe8eef2, roughness: 0.7 })); floor.rotation.x = -Math.PI / 2; floor.position.set(WVT.cx, WVT.yb + 0.0006, WVT.cz); G.add(floor);
+  const grid = canvasTex(512, 128, g => { g.fillStyle = '#e8eef2'; g.fillRect(0, 0, 512, 128); g.strokeStyle = '#b8c8d4'; g.lineWidth = 2; for (let x = 0; x <= 512; x += 32) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 128); g.stroke(); } for (let y = 0; y <= 128; y += 32) { g.beginPath(); g.moveTo(0, y); g.lineTo(512, y); g.stroke(); } }); floor.material.map = grid;
+  const glass = new THREE.MeshStandardMaterial({ color: 0xe0f4ff, transparent: true, opacity: 0.14, roughness: 0.04, depthWrite: false, side: THREE.DoubleSide });
+  const box = new THREE.Mesh(new THREE.BoxGeometry(WVT.L + 0.006, WVT.wallH, WVT.W + 0.006, 1, 1, 1), glass); box.position.set(WVT.cx, WVT.yb + WVT.wallH / 2, WVT.cz); box.renderOrder = 4; G.add(box);
+  const ed = new THREE.LineSegments(new THREE.EdgesGeometry(box.geometry), new THREE.LineBasicMaterial({ color: 0x9ab8c8 })); ed.position.copy(box.position); G.add(ed);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(WVT.L - 0.002, WVT.depth - 0.002, WVT.W - 0.002), new THREE.MeshStandardMaterial({ color: 0x5aa6dc, transparent: true, opacity: 0.32, roughness: 0.2, depthWrite: false })); body.position.set(WVT.cx, WVT.yb + WVT.depth / 2, WVT.cz); body.renderOrder = 2; G.add(body);
+  const geo = new THREE.PlaneGeometry(WVT.L - 0.002, WVT.W - 0.002, NX - 1, NZ - 1); geo.rotateX(-Math.PI / 2);
+  T.surf = new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({ color: 0x3f96d6, transparent: true, opacity: 0.78, roughness: 0.06, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.05, depthWrite: false, side: THREE.DoubleSide })); T.surf.position.set(WVT.cx, WVT.yw, WVT.cz); T.surf.renderOrder = 3; G.add(T.surf);
+  // ruler probe (wave gauge)
+  T.px = WVT.x0 + WVT.L * 0.66; T.pz = WVT.cz;
+  const rul = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.09, 0.012), new THREE.MeshStandardMaterial({ color: 0xf4f4ee, roughness: 0.5 })); rul.position.set(T.px, WVT.yb + 0.045, WVT.z1 - 0.008); G.add(rul);
+  const rt = canvasTex(64, 512, g => { g.fillStyle = '#f4f4ee'; g.fillRect(0, 0, 64, 512); g.strokeStyle = '#16231f'; for (let k = 0; k <= 90; k++) { const y = 512 - k * 512 / 90; g.lineWidth = k % 10 ? 1.5 : 3; g.beginPath(); g.moveTo(0, y); g.lineTo(k % 10 ? 18 : 34, y); g.stroke(); } });
+  const rf = new THREE.Mesh(new THREE.PlaneGeometry(0.012, 0.09), new THREE.MeshBasicMaterial({ map: rt })); rf.position.set(T.px, WVT.yb + 0.045, WVT.z1 - 0.0019); G.add(rf);
+  T.fl = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.004, 14), new THREE.MeshStandardMaterial({ color: 0xff7a2a, roughness: 0.4 })); T.fl.position.set(T.px, WVT.yw, WVT.z1 - 0.018); G.add(T.fl);
+  T.pLab = csLabel('수면 높이 측정', '자', 0.06); T.pLab.position.set(T.px, WVT.yb + 0.115, WVT.z1); G.add(T.pLab);
+  // simulation arrays
+  T.eta = new Float32Array(NX * NZ); T.u = new Float32Array((NX + 1) * NZ); T.v = new Float32Array(NX * (NZ + 1)); T.damp = new Float32Array(NX * NZ);
+  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const ex = Math.min(i, NX - 1 - i) / NX, ez = Math.min(j, NZ - 1 - j) / NZ; T.damp[j * NX + i] = 0.35 + (ex < 0.06 ? (0.06 - ex) * 70 : 0) + (ez < 0.06 ? (0.06 - ez) * 12 : 0); }
+  return T;
+}
+function wvBuildFan(G) {
+  const F = {}, root = new THREE.Group(); G.add(root); F.root = root;
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.008, 28), new THREE.MeshStandardMaterial({ color: 0xf2f4f6, roughness: 0.4 })); base.position.y = 0.004; root.add(base);
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.06, 12), new THREE.MeshStandardMaterial({ color: 0xdfe3e6, roughness: 0.3 })); pole.position.y = 0.038; root.add(pole);
+  F.head = new THREE.Group(); F.head.position.y = 0.075; root.add(F.head);
+  const cage = new THREE.Mesh(new THREE.TorusGeometry(0.026, 0.0022, 8, 36), new THREE.MeshStandardMaterial({ color: 0x8fd0e8, roughness: 0.3 })); cage.rotation.y = Math.PI / 2; F.head.add(cage);
+  const motor = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.013, 0.022, 18), new THREE.MeshStandardMaterial({ color: 0x8fd0e8, roughness: 0.3 })); motor.rotation.z = Math.PI / 2; motor.position.x = -0.014; F.head.add(motor);
+  F.blades = new THREE.Group(); F.blades.position.x = 0.002; F.head.add(F.blades);
+  for (let k = 0; k < 4; k++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.002, 0.021, 0.009), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, transparent: true, opacity: 0.9 })); b.position.y = 0.011; const h = new THREE.Group(); h.rotation.x = k * Math.PI / 2; b.rotation.y = 0.4; h.add(b); F.blades.add(h); }
+  const hub = new THREE.Mesh(new THREE.SphereGeometry(0.005, 12, 8), new THREE.MeshStandardMaterial({ color: 0x5aa0c0 })); F.blades.add(hub);
+  F.lab = csLabel('손선풍기', '바람: 꺼짐', 0.06); F.lab.position.y = 0.125; root.add(F.lab);
+  F.home = V3(WVT.x0 - 0.05, 0, WVT.cz);
+  const o = { kind: 'wvfan', root, held: null, desk: false, deskMode: 'drag', anim: null, tip: V3(), seg: [V3(0, 0.004, 0), V3(0, 0.1, 0)], anchor: V3(0, 0.06, 0), homeP: F.home.clone(), homeQ: new THREE.Quaternion(), pickMsg: '손선풍기를 잡았어요. 수조 가장자리에 두면 수조 쪽으로 바람을 불어요' };
+  own(o, [base, pole, cage, motor], wvx.pickables); wvx.grabs.push(o); allGrabs.push(o);
+  o.onHeld = p => wvPlaceFan(p.x, p.z); o.deskMoveFn = () => { const h = rayToPlane(0); if (h) wvPlaceFan(h.x, h.z); };
+  o.settle = () => { o.anim = null; wvChanged(); }; F.o = o;
+  return F;
+}
+function wvPlaceFan(x, z) {
+  const F = wvx.F; x = clamp(x, -0.5, 0.36); z = clamp(z, -0.34, 0.2);
+  const inside = x > WVT.x0 - 0.03 && x < WVT.x1 + 0.03 && z > WVT.z0 - 0.03 && z < WVT.z1 + 0.03; if (inside) { const dl = [x - (WVT.x0 - 0.035), (WVT.x1 + 0.035) - x, z - (WVT.z0 - 0.035), (WVT.z1 + 0.035) - z], k = dl.indexOf(Math.min(...dl)); if (k === 0) x = WVT.x0 - 0.035; else if (k === 1) x = WVT.x1 + 0.035; else if (k === 2) z = WVT.z0 - 0.035; else z = WVT.z1 + 0.035; }
+  F.root.position.set(x, 0, z); const tx = clamp(x, WVT.x0 + 0.04, WVT.x1 - 0.04), tz = clamp(z, WVT.z0 + 0.03, WVT.z1 - 0.03); let dx = tx - x, dz = tz - z; if (Math.hypot(dx, dz) < 0.01) { dx = 1; dz = 0; } const yaw = Math.atan2(-dz, dx); F.root.rotation.y = yaw; F.dir = [Math.cos(yaw), -Math.sin(yaw)];
+}
+function wvStepSim(dt) {
+  const T = wvx.T, { NX, NZ, dx, dz, H } = WVT, g = 9.8, F = wvx.F, lv = wvx.wind, A = WV_WIND[lv].a * (0.75 + 0.25 * wvx.gust);
+  const sub = Math.max(1, Math.ceil(dt / 0.008)), h = dt / sub, k = 2 * Math.PI / WVT.lam, om = WVT.c * k;
+  const fx = F.root.position.x, fz = F.root.position.z, [ddx, ddz] = F.dir;
+  for (let s = 0; s < sub; s++) {
+    wvx.simT += h;
+    for (let j = 0; j < NZ; j++) for (let i = 1; i < NX; i++) { const q = j * (NX + 1) + i; T.u[q] -= g * (T.eta[j * NX + i] - T.eta[j * NX + i - 1]) / dx * h; }
+    for (let j = 1; j < NZ; j++) for (let i = 0; i < NX; i++) { const q = j * NX + i; T.v[q] -= g * (T.eta[q] - T.eta[q - NX]) / dz * h; }
+    for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const q = j * NX + i, div = (T.u[j * (NX + 1) + i + 1] - T.u[j * (NX + 1) + i]) / dx + (T.v[q + NX] - T.v[q]) / dz; let e = T.eta[q] - H * div * h;
+      if (A > 0) { const x = WVT.x0 + (i + 0.5) * dx, z = WVT.z0 + (j + 0.5) * dz, rx = x - fx, rz = z - fz, al = rx * ddx + rz * ddz, lat = Math.abs(-rx * ddz + rz * ddx); if (al > 0 && al < 0.34) { const wid = 0.03 + 0.22 * al; if (lat < wid) { const w = (1 - lat / wid) * Math.exp(-al / 0.16) * (al < 0.03 ? al / 0.03 : 1); e += A * w * Math.sin(k * al - om * wvx.simT + 0.6 * Math.sin(lat * 60 + wvx.simT * 0.7)) * h * 60; } } }
+      T.eta[q] = e * (1 - T.damp[q] * h); }
+    for (let q = 0; q < T.u.length; q++) T.u[q] *= 1 - 0.35 * h; for (let q = 0; q < T.v.length; q++) T.v[q] *= 1 - 0.35 * h;
+  }
+}
+function wvEtaAt(x, z) { const T = wvx.T, { NX, NZ, dx, dz } = WVT, fi = clamp((x - WVT.x0) / dx - 0.5, 0, NX - 1.001), fj = clamp((z - WVT.z0) / dz - 0.5, 0, NZ - 1.001), i = Math.floor(fi), j = Math.floor(fj), a = fi - i, b = fj - j, E = T.eta; return (E[j * NX + i] * (1 - a) + E[j * NX + i + 1] * a) * (1 - b) + (E[(j + 1) * NX + i] * (1 - a) + E[(j + 1) * NX + i + 1] * a) * b; }
+function wvVelAt(x, z) { const T = wvx.T, { NX, NZ, dx, dz } = WVT, i = clamp(Math.round((x - WVT.x0) / dx), 0, NX), j = clamp(Math.floor((z - WVT.z0) / dz), 0, NZ - 1), i2 = clamp(Math.floor((x - WVT.x0) / dx), 0, NX - 1), j2 = clamp(Math.round((z - WVT.z0) / dz), 0, NZ); return [T.u[j * (NX + 1) + i], T.v[j2 * NX + i2]]; }
+function wvPoseSurf() { const T = wvx.T, pa = T.surf.geometry.attributes.position, { NX, NZ } = WVT; for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) pa.setY(j * NX + i, clamp(T.eta[j * NX + i] * WV_VIS, -0.02, 0.02)); pa.needsUpdate = true; T.surf.geometry.computeVertexNormals(); }
+function wvBuildPieces(G) {
+  const P = [], mat = new THREE.MeshStandardMaterial({ color: 0xfbfbf6, roughness: 0.85 });
+  for (let k = 0; k < 3; k++) { const root = new THREE.Group(), m = new THREE.Mesh(new RoundedBoxGeometry(0.014, 0.006, 0.011, 2, 0.0015), mat); root.add(m); G.add(root);
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.0018, 8, 6), new THREE.MeshBasicMaterial({ color: [0xe0402a, 0x2b8a3a, 0x2b54c9][k] })); dot.position.y = 0.0036; root.add(dot);
+    const home = V3(WVT.x1 - 0.03 - k * 0.025, 0.003, WVT.z1 + 0.04);
+    const o = { kind: 'wvpiece', i: k, root, held: null, desk: false, deskMode: 'drag', anim: null, tip: V3(), seg: [V3(-0.006, 0, 0), V3(0.006, 0, 0)], anchor: V3(), homeP: home.clone(), homeQ: new THREE.Quaternion(), pickMsg: '스타이로폼 조각을 잡았어요. 수조 물 위에 띄워 움직임을 관찰해요', float: false, p0: null, trail: [] };
+    own(o, [m], wvx.pickables); wvx.grabs.push(o); allGrabs.push(o);
+    o.onHeld = p => { o.float = false; root.position.copy(p); }; o.deskMoveFn = () => { const h = rayToPlane(WVT.yw + 0.01); if (h) { o.float = false; root.position.set(h.x, WVT.yw + 0.01, h.z); } };
+    o.settle = () => { o.anim = null; const p = root.position; if (p.x > WVT.x0 + 0.01 && p.x < WVT.x1 - 0.01 && p.z > WVT.z0 + 0.01 && p.z < WVT.z1 - 0.01 && p.y < WVT.yw + 0.08) { o.float = true; o.fx = p.x; o.fz = p.z; o.xi = 0; o.zi = 0; o.maxE = 0; o.p0 = [p.x, p.z]; o.t0 = wvx.simT; o.trail = []; o.maxR = 0; plink(); log('조각을 물 위에 띄웠어요. 파도가 지나갈 때 어떻게 움직이는지 봐요', true); } else { o.float = false; restFree(o); } wvChanged(); };
+    root.position.copy(home); P.push(o); }
+  return P;
+}
+function wvSetWind(lv) {
+  if (wvx.lvl !== 0) return; if (lv === wvx.wind) return; recordUndo('바람 세기'); const prev = wvx.wind; wvx.wind = lv; wvx.windT = 0; tick(0.5);
+  csSetLabel(wvx.F.lab, '손선풍기', `바람: ${WV_WIND[lv].n}`);
+  if (lv === 0 && prev > 0) { wvx.offT = 0; log('바람을 껐어요. 파도가 어떻게 되는지 수면 높이 측정 자를 봐요', true); }
+  else log(`바람 세기 '${WV_WIND[lv].n}' — 수면 높이 측정 자와 분석판 그래프를 봐요`, true);
+  wvChanged();
+}
+function wvGauge() { // wave height and period from the last ~3 s of the probe record
+  const R = wvx.rec, n = R.length; if (n < 30) return { H: 0, T: 0 };
+  const tEnd = R[n - 1][0], S = R.filter(r => r[0] > tEnd - 3); let mx = -1, mn = 1; for (const [, e] of S) { mx = Math.max(mx, e); mn = Math.min(mn, e); }
+  const ups = []; for (let i = 1; i < S.length; i++) if (S[i - 1][1] < 0 && S[i][1] >= 0) ups.push(S[i][0]); const T = ups.length >= 3 ? (ups[ups.length - 1] - ups[0]) / (ups.length - 1) : 0;
+  return { H: mx - mn, T };
+}
+/* ================= 심화: 파도 수로 + 곶과 만 ================= */
+const WVF = { x0: -0.41, x1: 0.11, y0: 0.035, y1: 0.215, z: -0.2, cw: 1400, ch: 485 };
+WVF.W = WVF.x1 - WVF.x0; WVF.Hm = WVF.y1 - WVF.y0;
+const WV_LS = [20, 40, 60, 100, 150, 200], WV_HS = [2, 5, 10, 20, 50, 100, 150];
+function wvK(T, h) { const om = 2 * Math.PI / T; let k = om * om / 9.8; for (let i = 0; i < 40; i++) { const th = Math.tanh(k * h), f = 9.8 * k * th - om * om, df = 9.8 * th + 9.8 * k * h * (1 - th * th); k -= f / df; if (k < 1e-6) k = 1e-6; } return k; }
+const wvKL = (L, h) => 2 * Math.PI / L; // for a given wavelength at its own depth
+const wvC = (L, h) => Math.sqrt(9.8 / wvKL(L) * Math.tanh(wvKL(L) * h));
+const wvType = (L, h) => h >= L / 2 ? '심해파' : h <= L / 20 ? '천해파' : '천이파';
+function wvBuildFlume(G) {
+  const Fl = {};
+  const back = new THREE.Mesh(new RoundedBoxGeometry(WVF.W + 0.03, WVF.Hm + 0.03, 0.06, 3, 0.006), new THREE.MeshStandardMaterial({ color: 0x2a2f36, roughness: 0.6 })); back.position.set((WVF.x0 + WVF.x1) / 2, WVF.y0 + WVF.Hm / 2, WVF.z - 0.032); back.castShadow = true; G.add(back);
+  for (const sx of [-1, 1]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.02, WVF.y0, 0.06), M.dark); leg.position.set((WVF.x0 + WVF.x1) / 2 + sx * (WVF.W / 2 - 0.04), WVF.y0 / 2, WVF.z - 0.03); G.add(leg); }
+  Fl.tex = canvasTex(WVF.cw, WVF.ch, () => {}); Fl.face = new THREE.Mesh(new THREE.PlaneGeometry(WVF.W, WVF.Hm), new THREE.MeshBasicMaterial({ map: Fl.tex, toneMapped: false })); Fl.face.position.set((WVF.x0 + WVF.x1) / 2, WVF.y0 + WVF.Hm / 2, WVF.z + 0.0005); G.add(Fl.face);
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(WVF.W, WVF.Hm), new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.08, roughness: 0.02, clearcoat: 1, depthWrite: false })); glass.position.set((WVF.x0 + WVF.x1) / 2, WVF.y0 + WVF.Hm / 2, WVF.z + 0.012); G.add(glass);
+  return Fl;
+}
+// coast (곶과 만) — top-down plate
+const WVC = { Lx: 2000, Ly: 1200, NX: 200, NY: 120, T0: 8, hMax: 40, pos: V3(-0.15, 0.13, -0.12), tilt: 0.35, W: 0.48 };
+WVC.D = WVC.W * WVC.Ly / WVC.Lx;
+const wvShore = x => 260 + 260 * Math.exp(-(((x - 600) / 170) ** 2)) - 230 * Math.exp(-(((x - 1450) / 200) ** 2)); // distance of shoreline from the back edge (m)
+const wvDepth = (x, y) => { const d = y - wvShore(x); return d <= 0 ? -1 : Math.min(WVC.hMax, 1 + d * 0.07); };
+function wvCoastField(dirDeg) {
+  const { NX, NY, Lx, Ly } = WVC, dx = Lx / NX, dy = Ly / NY, N = NX * NY, Tm = new Float32Array(N).fill(1e9), C = new Float32Array(N), done = new Uint8Array(N);
+  const cOf = h => { if (h <= 0) return 0; const k = wvK(WVC.T0, h); return 2 * Math.PI / WVC.T0 / k; };
+  for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) C[j * NX + i] = cOf(wvDepth((i + 0.5) * dx, (j + 0.5) * dy));
+  const a = dirDeg * Math.PI / 180, ux = Math.sin(a), uy = -Math.cos(a); // propagation direction (toward the back edge = smaller y)
+  // binary heap
+  const H = [], push = (t, q) => { H.push([t, q]); let i = H.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (H[p][0] <= H[i][0]) break; [H[p], H[i]] = [H[i], H[p]]; i = p; } }, pop = () => { const top = H[0], last = H.pop(); if (H.length) { H[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < H.length && H[l][0] < H[m][0]) m = l; if (r < H.length && H[r][0] < H[m][0]) m = r; if (m === i) break; [H[m], H[i]] = [H[i], H[m]]; i = m; } } return top; };
+  const c0 = C[(NY - 1) * NX + 0] || 1;
+  for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) { if (j !== NY - 1 && !(ux > 0 && i === 0) && !(ux < 0 && i === NX - 1)) continue; const q = j * NX + i; if (!C[q]) continue; const x = (i + 0.5) * dx, y = (j + 0.5) * dy, t = ((x * ux) + ((y - Ly) * uy)) / c0; Tm[q] = t; push(t, q); }
+  const nb = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1], [2, 1], [2, -1], [-2, 1], [-2, -1], [1, 2], [1, -2], [-1, 2], [-1, -2]];
+  while (H.length) { const [t, q] = pop(); if (done[q]) continue; done[q] = 1; const i = q % NX, j = (q / NX) | 0;
+    for (const [di, dj] of nb) { const i2 = i + di, j2 = j + dj; if (i2 < 0 || i2 >= NX || j2 < 0 || j2 >= NY) continue; const q2 = j2 * NX + i2; if (done[q2] || !C[q2]) continue; const d = Math.hypot(di * dx, dj * dy), t2 = t + d * 2 / (C[q] + C[q2]); if (t2 < Tm[q2]) { Tm[q2] = t2; push(t2, q2); } } }
+  // rays: follow grad T from the offshore edge
+  const rays = [], grad = (x, y) => { const i = clamp(Math.floor(x / dx), 1, NX - 2), j = clamp(Math.floor(y / dy), 1, NY - 2), q = j * NX + i; const gx = (Tm[q + 1] - Tm[q - 1]) / (2 * dx), gy = (Tm[q + NX] - Tm[q - NX]) / (2 * dy); return [gx, gy]; };
+  let headN = 0, bayN = 0;
+  for (let r = 0; r < 36; r++) { let x = (r + 0.5) / 36 * Lx - ux * 300, y = Ly - 4; const P = [[x, y]]; let end = null;
+    for (let s = 0; s < 600; s++) { if (x < 2 || x > Lx - 2) break; const [gx, gy] = grad(x, y), gl = Math.hypot(gx, gy); if (!(gl > 0) || gl > 1) break; if (Tm[clamp(Math.floor(y / dy), 0, NY - 1) * NX + clamp(Math.floor(x / dx), 0, NX - 1)] > 1e8) { end = [x, y]; break; } x += gx / gl * 8; y += gy / gl * 8; P.push([x, y]); if (wvDepth(x, y) < 0) { end = [x, y]; break; } }
+    if (!end && wvDepth(x, y) < 10) end = [x, y];
+    if (end) { if (Math.abs(end[0] - 600) < 160) headN++; if (Math.abs(end[0] - 1450) < 160) bayN++; } if (P.length > 2) rays.push(P); }
+  return { Tm, rays, headN, bayN, dir: dirDeg };
+}
+function wvBuildCoast(G0) {
+  const Co = {}, G = new THREE.Group(); G.position.copy(WVC.pos); G.rotation.x = WVC.tilt; G0.add(G); Co.grp = G;
+  const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.045, WVC.pos.y - 0.032, 24), new THREE.MeshStandardMaterial({ color: 0x3a3f46, roughness: 0.5, metalness: 0.3 })); ped.position.set(WVC.pos.x, (WVC.pos.y - 0.032) / 2, WVC.pos.z); G0.add(ped);
+  const base = new THREE.Mesh(new RoundedBoxGeometry(WVC.W + 0.03, 0.014, WVC.D + 0.03, 3, 0.005), new THREE.MeshStandardMaterial({ color: 0x2e333a, roughness: 0.6 })); base.position.y = -0.0175; G.add(base);
+  Co.cv = document.createElement('canvas'); Co.cv.width = WVC.NX * 2; Co.cv.height = WVC.NY * 2; Co.g = Co.cv.getContext('2d'); Co.img = Co.g.createImageData(WVC.NX, WVC.NY);
+  Co.small = document.createElement('canvas'); Co.small.width = WVC.NX; Co.small.height = WVC.NY;
+  Co.tex = new THREE.CanvasTexture(Co.cv); Co.tex.colorSpace = THREE.SRGBColorSpace;
+  const geo = new THREE.PlaneGeometry(WVC.W, WVC.D, 160, 96); geo.rotateX(-Math.PI / 2); const pa = geo.attributes.position;
+  for (let i = 0; i < pa.count; i++) { const x = (pa.getX(i) / WVC.W + 0.5) * WVC.Lx, y = (pa.getZ(i) / WVC.D + 0.5) * WVC.Ly, h = wvDepth(x, y); pa.setY(i, h < 0 ? Math.min(0.016, -(y - wvShore(x)) * 0.00012 + 0.003) : -h * 0.00018); }
+  geo.computeVertexNormals(); Co.surf = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: Co.tex, roughness: 0.6 })); G.add(Co.surf);
+  const lb = (t, x, y, w) => { const m = csLabel(t, null, w); m.position.set((x / WVC.Lx - 0.5) * WVC.W, 0.03, (y / WVC.Ly - 0.5) * WVC.D); m.rotation.x = -WVC.tilt; G.add(m); return m; };
+  lb('곶', 600, 380, 0.03); lb('만', 1450, 90, 0.03); lb('먼바다 → 파도가 다가와요', 1000, 1150, 0.12);
+  return Co;
+}
+function wvDrawCoast() {
+  const Co = wvx.Co, F = wvx.cf; if (!F) return; const { NX, NY } = WVC, D = Co.img.data, t = wvx.ct, T0 = WVC.T0, dx = WVC.Lx / NX, dy = WVC.Ly / NY;
+  for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) { const q = j * NX + i, p = q * 4, h = wvDepth((i + 0.5) * dx, (j + 0.5) * dy); let r, g, b;
+    if (h < 0) { const e = Math.min(1, -(((j + 0.5) * dy) - wvShore((i + 0.5) * dx)) / 200); r = 196 - 60 * e; g = 178 - 20 * e; b = 120 - 30 * e; }
+    else { const f = h / WVC.hMax; r = 120 - 90 * f; g = 200 - 90 * f; b = 220 - 40 * f; const tt = F.Tm[q]; if (tt < 1e8 && tt <= t) { const ph = ((t - tt) / T0) % 1; if (ph < 0.14) { const w = 1 - ph / 0.14; r += (255 - r) * w; g += (255 - g) * w; b += (255 - b) * w; } } }
+    D[p] = r; D[p + 1] = g; D[p + 2] = b; D[p + 3] = 255; }
+  Co.small.getContext('2d').putImageData(Co.img, 0, 0); const g = Co.g; g.imageSmoothingEnabled = true; g.drawImage(Co.small, 0, 0, Co.cv.width, Co.cv.height);
+  const sx = Co.cv.width / WVC.Lx, sy = Co.cv.height / WVC.Ly; g.strokeStyle = 'rgba(255,200,40,.9)'; g.lineWidth = 2; for (const P of F.rays) { g.beginPath(); P.forEach(([x, y], k) => k ? g.lineTo(x * sx, y * sy) : g.moveTo(x * sx, y * sy)); g.stroke(); }
+  Co.tex.needsUpdate = true;
+}
+function wvDrawFlume() {
+  const Fl = wvx.Fl, g = Fl.tex.userData.g, W = WVF.cw, H = WVF.ch, ppm = W / WVF.W, L = wvx.L, h = wvx.h, t = wvx.ft, slope = wvx.slope;
+  g.fillStyle = '#eef6fb'; g.fillRect(0, 0, W, H);
+  const top = 70; let X, s;
+  if (!slope) { X = h / L < 0.15 ? 1.25 * L : 2 * L; s = Math.min(WVF.W / X, 0.13 / h); } else { X = 3.2 * L; s = WVF.W / X; }
+  const wpx = X * s * ppm, ox = (W - wpx) / 2, PX = x => ox + x * s * ppm, PY = z => top - z * s * ppm; // z up (m)
+  const a = L / 28, T = slope ? Math.sqrt(2 * Math.PI * L / 9.8 / Math.tanh(2 * Math.PI / L * 0.6 * L)) : L / wvC(L, h), om = 2 * Math.PI / T;
+  let hx, kx, ax, th; // per-column arrays for the slope case
+  if (slope) { const N = 360, h0 = 0.6 * L, xs = 0.86 * X; hx = new Float32Array(N + 1); kx = new Float32Array(N + 1); ax = new Float32Array(N + 1); th = new Float32Array(N + 1); let phase = 0, br = false; const k0 = wvK(T, h0), cg = (k, hh) => { const c = om / k, n = 0.5 * (1 + 2 * k * hh / Math.sinh(2 * k * hh)); return c * n; }, cg0 = cg(k0, h0);
+    for (let i = 0; i <= N; i++) { const x = i / N * X, hh = Math.max(0, h0 * (1 - x / xs)); hx[i] = hh; if (hh < 0.02 * L) { kx[i] = kx[i - 1] || k0; ax[i] = 0; th[i] = phase; continue; } const k = wvK(T, hh); kx[i] = k; if (i) phase += (k + kx[i - 1]) / 2 * (X / N); th[i] = phase; let am = a * 0.6 * Math.sqrt(cg0 / cg(k, hh)); if (br || 2 * am > 0.78 * hh) { br = true; am = Math.min(am, 0.39 * hh); } ax[i] = am; }
+    wvx.brX = (() => { for (let i = 0; i <= N; i++) if (2 * ax[i] >= 0.78 * hx[i] * 0.999 && hx[i] > 0) return i / N * X; return null; })(); }
+  const colAt = x => { const i = clamp(Math.round(x / X * 360), 0, 360); return i; };
+  const etaAt = x => { if (!slope) return a * Math.cos(2 * Math.PI / L * x - om * t); const i = colAt(x); return ax[i] * Math.cos(th[i] - om * t); };
+  // sky + water
+  const sur = []; for (let p = 0; p <= 280; p++) { const x = p / 280 * X; sur.push([PX(x), PY(etaAt(x))]); }
+  const botY = x => slope ? PY(-hx[colAt(x)]) : PY(-h);
+  g.fillStyle = '#4f9fe0'; g.beginPath(); g.moveTo(sur[0][0], sur[0][1]); for (const [px, py] of sur) g.lineTo(px, py); for (let p = 280; p >= 0; p--) { const x = p / 280 * X; g.lineTo(PX(x), botY(x)); } g.closePath(); g.fill();
+  const grd = g.createLinearGradient(0, top, 0, H); grd.addColorStop(0, 'rgba(255,255,255,0)'); grd.addColorStop(1, 'rgba(10,30,80,.35)'); g.fillStyle = grd; g.fill();
+  g.strokeStyle = '#1a5a9a'; g.lineWidth = 3; g.beginPath(); sur.forEach(([px, py], k) => k ? g.lineTo(px, py) : g.moveTo(px, py)); g.stroke();
+  // sea floor
+  g.fillStyle = '#c8a86a'; g.beginPath(); g.moveTo(PX(0), botY(0)); for (let p = 0; p <= 280; p++) { const x = p / 280 * X; g.lineTo(PX(x), botY(x)); } g.lineTo(PX(X), botY(X) + 34); for (let p = 280; p >= 0; p--) { const x = p / 280 * X; g.lineTo(PX(x), botY(x) + 34); } g.closePath(); g.fill();
+  if (!slope && botY(0) + 60 < H) { g.fillStyle = '#56635f'; g.font = `700 19px ${FONT}`; g.fillText(`가로·세로를 같은 비율로 그린 단면 — 수심 ${h} m는 파장 ${L} m의 ${(h / L).toFixed(3)}배예요. 분석판에 물 입자 운동을 확대해 보여 줘요.`, 20, Math.min(H - 16, botY(0) + 70)); }
+  if (slope && wvx.brX != null) { for (let p = 0; p < 40; p++) { const x = wvx.brX + (p / 40) * (0.86 * X - wvx.brX); const y = PY(etaAt(x)); g.fillStyle = 'rgba(255,255,255,.85)'; g.beginPath(); g.arc(PX(x) + Math.sin(p * 3 + t * 5) * 4, y - 2 + Math.cos(p * 5 + t * 4) * 3, 5 + (p % 3), 0, 7); g.fill(); } }
+  // particles + orbits
+  const cols = slope ? [0.15, 0.4, 0.6, 0.75] : [0.1, 0.3, 0.5, 0.7, 0.9], deps = [0, 0.2, 0.45, 0.7, 0.92];
+  for (const cf of cols) { const x0 = cf * X, i = colAt(x0), hh = slope ? hx[i] : h, k = slope ? kx[i] : 2 * Math.PI / L, am = slope ? ax[i] : a, ph = slope ? th[i] : k * x0; if (hh <= 0.02 * L) continue;
+    for (const df of deps) { const z = -df * hh, sh = Math.sinh(k * hh), A = am * Math.cosh(k * (z + hh)) / sh, B = am * Math.sinh(k * (z + hh)) / sh, rA = A * s * ppm, rB = B * s * ppm, cx = PX(x0), cy = PY(z);
+      g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 1.6; g.beginPath(); g.ellipse(cx, cy, Math.max(0.6, rA), Math.max(0.6, rB), 0, 0, 7); g.stroke();
+      const q = ph - om * t, px = cx - rA * Math.sin(q), py = cy - rB * Math.cos(q); g.fillStyle = df === 0 ? '#ffd166' : '#ffffff'; g.beginPath(); g.arc(px, py, df === 0 ? 6 : 4.5, 0, 7); g.fill(); } }
+  // speed markers
+  if (!slope) { const m1 = (X - L) / 2, m2 = m1 + L; [m1, m2].forEach((m, k) => { g.strokeStyle = '#c0362a'; g.setLineDash([10, 8]); g.lineWidth = 2; g.beginPath(); g.moveTo(PX(m), top - 40); g.lineTo(PX(m), botY(m)); g.stroke(); g.setLineDash([]); g.fillStyle = '#c0362a'; g.font = `800 20px ${FONT}`; g.fillText(k ? '도착선' : '출발선', PX(m) + 6, top - 30); });
+    const M = wvx.meas; if (M && M.on) { const xc = clamp((X - L) / 2 + wvC(L, h) * (t - M.t0), 0, X); g.fillStyle = 'rgba(192,54,42,.9)'; g.beginPath(); g.moveTo(PX(xc), PY(etaAt(xc)) - 10); g.lineTo(PX(xc) - 9, PY(etaAt(xc)) - 26); g.lineTo(PX(xc) + 9, PY(etaAt(xc)) - 26); g.fill(); } }
+  // labels
+  g.fillStyle = '#16231f'; g.font = `800 24px ${FONT}`;
+  const ttl = slope ? `해안으로 다가가는 파도 · 먼바다 파장 ${L} m · 주기 ${T.toFixed(1)}초` : `파장 ${L} m · 수심 ${h} m · 수심/파장 = ${(h / L).toFixed(3)} → ${wvType(L, h)}`; g.fillText(ttl, 20, 30);
+  g.font = `600 17px ${FONT}`; g.fillStyle = '#56635f'; g.fillText(`가로 세로 같은 비율 · 파고는 보기 쉽게 키움 · 실제 시간의 ${wvx.tfac.toFixed(1)}배 빠르기`, W - 520, 30);
+  if (slope && wvx.brX != null) { g.fillStyle = '#c0362a'; g.font = `800 22px ${FONT}`; g.fillText('연안 쇄파', PX(wvx.brX) - 20, top + 60); }
+  Fl.tex.needsUpdate = true;
+}
+/* ================= board ================= */
+const WVB = { cw: 1400, ch: 860, W: 0.38, c: V3(0.31, 0.2, -0.16), yaw: -0.42, tilt: 0 };
+function wvBuildBoard(G0) {
+  const B = { h: WVB.W * WVB.ch / WVB.cw }, G = new THREE.Group(); G.position.copy(WVB.c); G.rotation.set(WVB.tilt, WVB.yaw, 0); G0.add(G); const cy = WVB.c.y;
+  const back = new THREE.Mesh(new RoundedBoxGeometry(WVB.W + 0.018, B.h + 0.018, 0.02, 3, 0.005), new THREE.MeshStandardMaterial({ color: 0x2a2f36, roughness: 0.7 })); back.position.z = -0.011; back.castShadow = true; G.add(back);
+  for (const sx of [-1, 1]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.014, cy - B.h / 2, 0.04), M.dark); leg.position.set(sx * (WVB.W / 2 - 0.04), -cy + (cy - B.h / 2) / 2, -0.012); G.add(leg); }
+  B.tex = canvasTex(WVB.cw, WVB.ch, () => {}); B.face = new THREE.Mesh(new THREE.PlaneGeometry(WVB.W, B.h), new THREE.MeshBasicMaterial({ map: B.tex, toneMapped: false })); G.add(B.face);
+  return B;
+}
+function wvDrawProbe(g, x0, y0, w, h, big) {
+  const R = wvx.rec, fs = big ? 1 : 0.6; g.fillStyle = '#ffffff'; g.fillRect(x0, y0, w, h); g.strokeStyle = '#d5dcd9'; g.lineWidth = 1; const Y = e => y0 + h / 2 - e / 0.012 * (h / 2);
+  for (let mm = -10; mm <= 10; mm += 5) { g.beginPath(); g.moveTo(x0, Y(mm / 1000)); g.lineTo(x0 + w, Y(mm / 1000)); g.stroke(); g.fillStyle = '#56635f'; g.font = `600 ${Math.round(14 * fs + 3)}px ${FONT}`; g.textAlign = 'right'; g.fillText(`${mm}`, x0 - 6, Y(mm / 1000) + 5); g.textAlign = 'left'; }
+  if (big) { g.fillStyle = '#16231f'; g.font = `700 17px ${FONT}`; g.fillText('수면 높이(mm)', x0 - 40, y0 - 10); g.textAlign = 'right'; g.fillText('최근 8초', x0 + w, y0 + h + 24); g.textAlign = 'left'; }
+  if (R.length < 2) return; const tEnd = R[R.length - 1][0], X = t => x0 + w - (tEnd - t) / 8 * w;
+  g.strokeStyle = '#1a6ab0'; g.lineWidth = big ? 3 : 2; g.beginPath(); let st = false; for (const [t, e] of R) { if (tEnd - t > 8) continue; const px = X(t), py = Y(clamp(e, -0.012, 0.012)); st ? g.lineTo(px, py) : g.moveTo(px, py); st = true; } g.stroke();
+}
+function wvDrawOrbitDiagram(g, x0, y0, w, h) {
+  const L = wvx.L, hh = wvx.h, k = 2 * Math.PI / L, a = L / 28; g.fillStyle = '#ffffff'; g.fillRect(x0, y0, w, h); g.strokeStyle = '#c9d2cf'; g.strokeRect(x0, y0, w, h);
+  g.fillStyle = '#16231f'; g.font = `800 19px ${FONT}`; g.fillText('깊이에 따른 물 입자의 운동 (모양 그대로 확대)', x0 + 12, y0 + 26);
+  const deps = [0, 0.2, 0.45, 0.7, 0.92], sh = Math.sinh(k * hh), A0 = a * Math.cosh(k * hh) / sh, sc = (w / 2 - 40) / Math.max(A0, a) / 1.05, cx = x0 + w / 2;
+  deps.forEach((df, i) => { const z = -df * hh, A = a * Math.cosh(k * (z + hh)) / sh, B = a * Math.sinh(k * (z + hh)) / sh, cy = y0 + 70 + i * (h - 100) / 4; g.strokeStyle = '#1a6ab0'; g.lineWidth = 3; g.beginPath(); g.ellipse(cx, cy, Math.max(1, A * sc), Math.max(1, B * sc * 1), 0, 0, 7); g.stroke(); g.fillStyle = '#56635f'; g.font = `700 15px ${FONT}`; g.fillText(df === 0 ? '해수면' : `깊이 ${(df * hh).toFixed(hh < 10 ? 1 : 0)} m`, x0 + 12, cy + 5); g.fillText(B / A < 0.2 ? '거의 수평 왕복' : B / A > 0.9 ? '원' : '타원', x0 + w - 110, cy + 5); });
+}
+function wvDrawBoard(force) {
+  const B = wvx.B, sig = `${wvx.lvl}|${wvx.vsig}|${Math.floor((wvx.simT || 0) * 6)}|${wvx.mode}|${wvx.L}|${wvx.h}|${wvx.slope}|${wvx.meas && wvx.meas.on}`;
+  if (!force && sig === B.sig) return; B.sig = sig;
+  const g = B.tex.userData.g, W = WVB.cw, H = WVB.ch; g.fillStyle = '#fbfaf5'; g.fillRect(0, 0, W, H);
+  if (wvx.lvl === 0) {
+    const G = wvGauge(), pc = wvx.P.filter(p => p.float);
+    g.fillStyle = '#16231f'; g.font = `800 30px ${FONT}`; g.fillText('관찰 기록', 30, 54);
+    g.fillStyle = '#eef3fa'; rr(g, 24, 76, 470, 300, 16); g.fill();
+    const row = (y, k, v, col = '#16231f') => { g.fillStyle = '#56635f'; g.font = `700 21px ${FONT}`; g.fillText(k, 44, y); g.fillStyle = col; g.font = `900 28px ${FONT}`; g.fillText(v, 250, y + 2); };
+    row(122, '바람 세기', WV_WIND[wvx.wind].n, '#c0362a'); row(170, '파고 (수면 높이 변화)', `${(G.H * 1000).toFixed(1)} mm`, '#1a6ab0'); row(218, '주기', G.T ? `${G.T.toFixed(2)}초` : '-');
+    const pm = pc.map(p => { const d = Math.hypot(p.root.position.x - p.p0[0], p.root.position.z - p.p0[1]) * 1000; return d; });
+    row(266, '조각 이동 거리', pc.length ? `${Math.max(...pm).toFixed(0)} mm` : '물에 띄운 조각 없음', '#2b8a3a');
+    g.fillStyle = '#56635f'; g.font = `600 17px ${FONT}`; g.fillText('조각 이동 거리: 띄운 곳에서 지금까지 벗어난 거리', 44, 310); g.fillText('수조 길이 48 cm · 물 깊이 5.5 cm · 수면 움직임 2.5배 확대', 44, 340);
+    g.fillStyle = '#16231f'; g.font = `800 22px ${FONT}`; g.fillText('바람 세기별 기록', 30, 420);
+    g.font = `700 17px ${FONT}`; g.fillStyle = '#56635f'; ['바람', '파고', '주기'].forEach((t, i) => g.fillText(t, [40, 170, 320][i], 452));
+    [1, 2, 3].forEach((lv, i) => { const r = wvx.wrec[lv], y = 488 + i * 38; g.fillStyle = i % 2 ? '#f1f3f1' : '#fbfaf5'; g.fillRect(28, y - 26, 440, 36); g.fillStyle = r ? '#16231f' : '#a0a8a4'; g.font = `700 19px ${FONT}`; g.fillText(WV_WIND[lv].n, 40, y); g.fillText(r ? `${(r.H * 1000).toFixed(1)} mm` : '-', 170, y); g.fillText(r && r.T ? `${r.T.toFixed(2)}초` : '-', 320, y); });
+    g.fillStyle = wvx.swell ? '#1f8f5f' : '#a0a8a4'; g.font = `700 19px ${FONT}`; g.fillText(wvx.swell ? `✓ 바람을 끈 뒤에도 파도가 ${wvx.swell.toFixed(1)}초 넘게 이어졌어요` : '○ 바람을 끈 뒤 파도는?', 30, 640);
+    g.fillStyle = wvx.pieceOk ? '#1f8f5f' : '#a0a8a4'; g.fillText(wvx.pieceOk ? `✓ 조각: 오르내림 ${(wvx.pieceOk.amp * 1000).toFixed(1)} mm · 10초 동안 이동 ${(wvx.pieceOk.drift * 1000).toFixed(0)} mm` : '○ 조각을 띄우고 바람을 10초 동안 불어 봐요', 30, 676);
+    g.fillStyle = '#16231f'; g.font = `800 26px ${FONT}`; g.fillText('수면 높이 측정 자의 기록', 560, 54);
+    wvDrawProbe(g, 600, 90, 760, 360, true);
+    // piece trails
+    g.fillStyle = '#16231f'; g.font = `800 22px ${FONT}`; g.fillText('조각의 움직임 (위에서 본 모습, 10배 확대)', 560, 512);
+    g.fillStyle = '#ffffff'; g.fillRect(560, 528, 800, 260); g.strokeStyle = '#c9d2cf'; g.strokeRect(560, 528, 800, 260);
+    wvx.P.forEach((p, k) => { if (!p.float || p.trail.length < 2) return; const cx = 660 + k * 260, cy = 658, col = ['#e0402a', '#2b8a3a', '#2b54c9'][k]; g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); p.trail.forEach(([x, z], i) => { const px = cx + (x - p.p0[0]) * 10 * 600, py = cy + (z - p.p0[1]) * 10 * 600; i ? g.lineTo(px, py) : g.moveTo(px, py); }); g.stroke(); g.fillStyle = col; g.beginPath(); g.arc(cx, cy, 5, 0, 7); g.fill(); g.font = `700 15px ${FONT}`; g.fillText('띄운 곳', cx - 24, cy + 26); });
+    g.fillStyle = '#56635f'; g.font = `700 20px ${FONT}`;
+    const hint = !wvx.wrec[1] ? '손선풍기를 수조 끝에 두고 [바람 약]을 눌러 4초 이상 불어요' : !wvx.wrec[3] ? '[바람 강]으로 바꿔 파고를 비교해요' : !wvx.pieceOk ? '스타이로폼 조각을 물 위에 띄우고 바람을 불어 움직임을 봐요' : !wvx.swell ? '[바람 끄기]를 누르고 파도가 어떻게 되는지 봐요' : '결론 빈칸을 채워요';
+    fitFont(g, hint, 700, 21, W - 60); g.fillText(hint, 30, H - 24);
+  } else if (wvx.mode === 'coast') {
+    const F = wvx.cf; g.fillStyle = '#16231f'; g.font = `800 30px ${FONT}`; g.fillText('곶과 만에서 파도의 굴절', 30, 54);
+    g.font = `600 21px ${FONT}`; g.fillStyle = '#16231f';
+    ['흰 선: 파도의 마루 (파면) · 노란 선: 파도가 나아가는 방향 (파향선)', '수심이 얕을수록 파도가 느려져서, 먼저 얕은 곳에 닿은 쪽이 늦어지며', '파면이 해안선과 나란해지도록 휘어져요.'].forEach((t, i) => g.fillText(t, 30, 100 + i * 34));
+    g.fillStyle = '#eef3fa'; rr(g, 24, 220, 640, 200, 16); g.fill(); g.fillStyle = '#16231f'; g.font = `800 24px ${FONT}`; g.fillText(`파도가 오는 방향: ${F && F.dir ? '비스듬히 (30°)' : '정면'}`, 44, 262);
+    if (F) { g.font = `800 26px ${FONT}`; g.fillStyle = '#c0562a'; g.fillText(`곶 끝 320 m에 모인 파향선: ${F.headN}개`, 44, 320); g.fillStyle = '#2b54c9'; g.fillText(`만 안쪽 320 m에 닿은 파향선: ${F.bayN}개`, 44, 370); }
+    g.fillStyle = '#56635f'; g.font = `600 19px ${FONT}`; g.fillText('파향선이 모이는 곳에 파랑 에너지가 집중돼요.', 30, 470);
+    g.fillStyle = '#16231f'; g.font = `800 22px ${FONT}`; g.fillText('수심에 따른 파도 속도 (주기 8초)', 720, 54);
+    const x0 = 760, y0 = 80, w = 580, h = 300, Xh = hh => x0 + hh / 40 * w, Yc = c => y0 + h - c / 13 * h; g.fillStyle = '#fff'; g.fillRect(x0, y0, w, h); g.strokeStyle = '#d5dcd9';
+    for (let hh = 0; hh <= 40; hh += 10) { g.beginPath(); g.moveTo(Xh(hh), y0); g.lineTo(Xh(hh), y0 + h); g.stroke(); g.fillStyle = '#56635f'; g.font = `600 15px ${FONT}`; g.textAlign = 'center'; g.fillText(`${hh} m`, Xh(hh), y0 + h + 20); g.textAlign = 'left'; }
+    for (let c = 0; c <= 12; c += 3) { g.beginPath(); g.moveTo(x0, Yc(c)); g.lineTo(x0 + w, Yc(c)); g.stroke(); g.fillStyle = '#56635f'; g.textAlign = 'right'; g.fillText(`${c}`, x0 - 6, Yc(c) + 5); g.textAlign = 'left'; }
+    g.strokeStyle = '#1a6ab0'; g.lineWidth = 3; g.beginPath(); for (let hh = 0.5; hh <= 40; hh += 0.5) { const c = 2 * Math.PI / WVC.T0 / wvK(WVC.T0, hh); hh === 0.5 ? g.moveTo(Xh(hh), Yc(c)) : g.lineTo(Xh(hh), Yc(c)); } g.stroke(); g.fillStyle = '#16231f'; g.font = `700 15px ${FONT}`; g.fillText('속도(m/s)', x0 - 40, y0 - 10);
+    g.fillStyle = '#56635f'; g.font = `700 20px ${FONT}`; const hint = !wvx.coastSeen.d0 || !wvx.coastSeen.d30 ? '[정면] [비스듬히]를 눌러 파도가 오는 방향을 바꿔 봐요' : '결론 빈칸을 채워요'; g.fillText(hint, 30, H - 24);
+  } else {
+    const L = wvx.L, h = wvx.h; g.fillStyle = '#16231f'; g.font = `800 30px ${FONT}`; g.fillText(wvx.slope ? '해안으로 다가가는 파도' : '수심과 파장에 따른 해파', 30, 54);
+    g.fillStyle = '#eef3fa'; rr(g, 24, 76, 520, 330, 16); g.fill();
+    const row = (y, k, v, col = '#16231f') => { g.fillStyle = '#56635f'; g.font = `700 20px ${FONT}`; g.fillText(k, 44, y); g.fillStyle = col; g.font = `800 25px ${FONT}`; g.fillText(v, 230, y + 1); };
+    if (!wvx.slope) { const c = wvC(L, h), cd = Math.sqrt(9.8 * L / (2 * Math.PI)), cs = Math.sqrt(9.8 * h); row(118, '파장 · 수심', `${L} m · ${h} m`); row(158, '수심 ÷ 파장', `${(h / L).toFixed(3)} → ${wvType(L, h)}`, '#c0362a'); row(198, '주기', `${(L / c).toFixed(1)}초`);
+      const M = wvx.meas; row(246, '측정한 속도', M && M.res ? `${M.res.toFixed(2)} m/s` : M && M.on ? '측정 중…' : '[속도 재기]', '#1f8f5f'); row(294, '심해파 식 √(gL/2π)', `${cd.toFixed(2)} m/s`, '#2b54c9'); row(334, '천해파 식 √(gh)', `${cs.toFixed(2)} m/s`, '#9a6a1a');
+      g.fillStyle = '#56635f'; g.font = `600 16px ${FONT}`; g.fillText('심해파: 수심 > 파장/2 · 천해파: 수심 < 파장/20', 44, 384);
+      wvDrawOrbitDiagram(g, 570, 76, 800, 400);
+      g.fillStyle = '#16231f'; g.font = `800 22px ${FONT}`; g.fillText('측정 기록', 30, 460);
+      g.font = `700 16px ${FONT}`; g.fillStyle = '#56635f'; ['파장', '수심', '수심/파장', '종류', '측정 속도', '√(gL/2π)', '√(gh)'].forEach((t, i) => g.fillText(t, [36, 140, 250, 380, 500, 660, 800][i], 492));
+      wvx.mrec.slice(-8).forEach((r, i) => { const y = 526 + i * 34; g.fillStyle = i % 2 ? '#f1f3f1' : '#fbfaf5'; g.fillRect(28, y - 24, 900, 32); g.fillStyle = '#16231f'; g.font = `700 17px ${FONT}`; [`${r.L} m`, `${r.h} m`, r.r.toFixed(3), r.type, `${r.c.toFixed(2)} m/s`, `${r.cd.toFixed(2)}`, `${r.cs.toFixed(2)}`].forEach((t, k) => g.fillText(t, [36, 140, 250, 380, 500, 660, 800][k], y)); });
+    } else { const T = Math.sqrt(2 * Math.PI * L / 9.8 / Math.tanh(2 * Math.PI / L * 0.6 * L)); row(118, '먼바다 파장', `${L} m`); row(158, '주기', `${T.toFixed(1)}초 (변하지 않음)`);
+      g.fillStyle = '#16231f'; g.font = `600 19px ${FONT}`; ['수심이 얕아지면 → 속도가 느려지고', '→ 파장이 짧아지고 파고는 높아져요.', '파고가 수심의 약 0.8배가 되면', '마루가 부서지는 연안 쇄파가 돼요.'].forEach((t, i) => g.fillText(t, 44, 214 + i * 32));
+      // profile chart
+      const x0 = 600, y0 = 90, w = 760, h2 = 360, N = 60, h0 = 0.6 * L, X = 3.2 * L, xs = 0.86 * X; g.fillStyle = '#fff'; g.fillRect(x0, y0, w, h2); g.strokeStyle = '#c9d2cf'; g.strokeRect(x0, y0, w, h2);
+      const k0 = wvK(T, h0), om = 2 * Math.PI / T, cg = (k, hh) => om / k * 0.5 * (1 + 2 * k * hh / Math.sinh(2 * k * hh)); const pts = []; for (let i = 0; i <= N; i++) { const x = i / N * xs * 0.97, hh = h0 * (1 - x / xs), k = wvK(T, hh); pts.push({ x, c: om / k, L: 2 * Math.PI / k, H: Math.sqrt(cg(k0, h0) / cg(k, hh)) }); }
+      const PXx = x => x0 + x / xs * w; [['c', '#2b54c9', '속도'], ['L', '#1f8f5f', '파장'], ['H', '#c0362a', '파고']].forEach(([kk, col, nm], j) => { const mx = Math.max(...pts.map(p => p[kk])); g.strokeStyle = col; g.lineWidth = 3; g.beginPath(); pts.forEach((p, i) => { const py = y0 + h2 - 10 - p[kk] / mx * (h2 - 40); i ? g.lineTo(PXx(p.x), py) : g.moveTo(PXx(p.x), py); }); g.stroke(); g.fillStyle = col; g.font = `800 18px ${FONT}`; g.fillText(nm, x0 + 14 + j * 80, y0 + 26); });
+      g.fillStyle = '#56635f'; g.font = `600 16px ${FONT}`; g.fillText('먼바다', x0, y0 + h2 + 22); g.textAlign = 'right'; g.fillText('해안', x0 + w, y0 + h2 + 22); g.textAlign = 'left'; }
+    g.fillStyle = '#56635f'; g.font = `700 20px ${FONT}`; const have = t => wvx.mrec.some(r => r.type === t);
+    const hint = !have('심해파') ? '수심을 파장의 절반보다 깊게 맞추고 [속도 재기]를 눌러요' : !have('천해파') ? '수심을 파장의 1/20보다 얕게 맞추고 [속도 재기]를 눌러요' : !wvx.shoreSeen ? '[해안으로]를 눌러 경사진 해안으로 다가가는 파도를 봐요' : !wvx.coastSeen.d0 && !wvx.coastSeen.d30 ? '[곶과 만]을 눌러 위에서 본 파도의 굴절을 봐요' : '결론 빈칸을 채워요';
+    fitFont(g, hint, 700, 21, W - 60); g.fillText(hint, 30, H - 24);
+  }
+  B.tex.needsUpdate = true;
+}
+/* ================= 심화 actions ================= */
+function wvSetLH(dl, dh) {
+  if (wvx.lvl !== 1) return; if (wvx.mode !== 'flume') return wvWarn('[파도 수로]에서 바꿔요');
+  if (dl) { const i = clamp(WV_LS.indexOf(wvx.L) + dl, 0, WV_LS.length - 1); wvx.L = WV_LS[i]; }
+  if (dh) { if (wvx.slope) return wvWarn('해안 모드에서는 수심이 위치마다 달라요. [수로로]를 눌러 돌아가요'); const i = clamp(WV_HS.indexOf(wvx.h) + dh, 0, WV_HS.length - 1); wvx.h = WV_HS[i]; }
+  wvx.meas = null; wvSetTfac(); plink(); wvChanged();
+}
+function wvSetTfac() { const T = wvx.slope ? Math.sqrt(2 * Math.PI * wvx.L / 9.8 / Math.tanh(2 * Math.PI * 0.6)) : wvx.L / wvC(wvx.L, wvx.h); wvx.tfac = Math.max(1, T / 2.4); }
+function wvMeasure() {
+  if (wvx.lvl !== 1 || wvx.mode !== 'flume') return; if (wvx.slope) return wvWarn('속도는 수로 모드(평평한 바닥)에서 재요');
+  wvx.meas = { on: true, t0: wvx.ft, need: wvx.L / wvC(wvx.L, wvx.h) }; log(`마루가 출발선을 지났어요. 파장 ${wvx.L} m만큼 떨어진 도착선까지 걸리는 시간을 재요`, true); wvChanged();
+}
+function wvMode(m) {
+  if (wvx.lvl !== 1) return;
+  if (m === 'slope') { wvx.mode = 'flume'; wvx.slope = !wvx.slope; if (wvx.slope) { wvx.shoreT = 0; log('바닥이 해안 쪽으로 점점 얕아져요. 파도의 속도·파장·높이가 어떻게 변하는지 봐요', true); } }
+  else { wvx.mode = m; if (m === 'coast') { if (!wvx.cf) wvx.cf = wvCoastField(0); wvx.ct = 0; } }
+  wvx.meas = null; wvSetTfac(); wvLayout(); plink(); wvChanged();
+}
+function wvCoastDir(d) { if (wvx.lvl !== 1) return; wvx.mode = 'coast'; wvx.cf = wvCoastField(d); wvx.ct = 0; wvx.coastSeen['d' + d] = true; wvLayout(); plink(); log(d ? '파도가 비스듬히 다가와요. 해안 가까이에서 파면이 어떻게 휘는지 봐요' : '파도가 정면에서 다가와요. 곶과 만에서 파면이 어떻게 휘는지 봐요', true); wvChanged(); }
+function wvLayout() { const lv = wvx.lvl; wvx.G0.visible = lv === 0; wvx.G1.visible = lv === 1; wvx.GF.visible = lv === 1 && wvx.mode === 'flume'; wvx.GC.visible = lv === 1 && wvx.mode === 'coast'; if (wvx.slBtn) wvx.slBtn.userData.setText(wvx.slope ? '수로로' : '해안으로'); }
+/* ================= card / graph ================= */
+function wvSteps() {
+  if (wvx.lvl === 0) return [
+    ['손선풍기를 수조 끝에 두고 약한 바람 불기', !!wvx.wrec[1], wvx.wrec[1] ? `${(wvx.wrec[1].H * 1000).toFixed(1)} mm` : ''],
+    ['강한 바람으로 바꿔 파고 비교', !!wvx.wrec[3], wvx.wrec[3] ? `${(wvx.wrec[3].H * 1000).toFixed(1)} mm` : ''],
+    ['스타이로폼 조각을 띄워 움직임 관찰', !!wvx.pieceOk, ''],
+    ['바람을 끈 뒤 파도의 전파 관찰', !!wvx.swell, ''],
+    ['결론 빈칸 채우기', conclState(wvx).correct, '']];
+  const have = t => wvx.mrec.some(r => r.type === t);
+  return [
+    ['심해파 만들어 물 입자 운동·속도 재기', have('심해파'), ''],
+    ['천해파 만들어 물 입자 운동·속도 재기', have('천해파'), ''],
+    ['해안으로 다가가는 파도와 쇄파 보기', !!wvx.shoreSeen, ''],
+    ['곶과 만에서 파도의 굴절 보기', !!(wvx.coastSeen.d0 || wvx.coastSeen.d30), ''],
+    ['결론 빈칸 채우기', conclState(wvx).correct, '']];
+}
+function wvDrawCard() {
+  const g = wvx.cardTex.userData.g, W = 640, H = 640, st = wvSteps(), cur = st.findIndex(s => !s[1]), dy = 74;
+  g.fillStyle = '#fbfaf5'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#1a6a9a'; g.fillRect(0, 0, W, 66); g.fillStyle = '#fff'; const ttl = `탐구 과정 · ${wvx.lvl ? '심해파·천해파와 해파의 굴절 (63쪽)' : '해파 발생 및 전파 실험하기 (62쪽)'}`; fitFont(g, ttl, 800, 32, W - 40); g.fillText(ttl, 22, 44);
+  st.forEach(([t, done, v], i) => { const y = 122 + i * dy, isCur = i === cur;
+    if (isCur) { g.fillStyle = '#dceaf4'; rr(g, 8, y - 46, W - 16, dy - 6, 12); g.fill(); }
+    g.fillStyle = done ? '#1a6a9a' : isCur ? '#0e3a5a' : '#7b8682'; const tx = `${done ? '✓' : `${i + 1}.`} ${t}`; fitFont(g, tx, isCur ? 800 : 600, 27, W - (v ? 130 : 44)); g.fillText(tx, 22, y);
+    if (v) { fitFont(g, v, 700, 22, 100); g.textAlign = 'right'; g.fillStyle = '#56635f'; g.fillText(v, W - 22, y); g.textAlign = 'left'; } });
+  g.fillStyle = '#56635f'; g.font = `700 21px ${FONT}`;
+  if (wvx.lvl === 0) { g.fillText('준비물: 사각 수조, 스타이로폼 조각, 손선풍기', 22, H - 52); g.fillText('파고 = 마루와 골의 높이 차', 22, H - 20); }
+  else { g.fillText('심해파: 수심 > 파장/2 · 천해파: 수심 < 파장/20', 22, H - 52); g.fillText('심해파 속도 √(gL/2π) · 천해파 속도 √(gh)', 22, H - 20); }
+  wvx.cardTex.needsUpdate = true;
+}
+function wvGraphDraw(g, x, y, w, h) {
+  if (wvx.lvl === 0) return wvDrawProbe(g, x + 30, y + 6, w - 40, h - 30, false);
+  const R = wvx.mrec, X = r => x + 40 + Math.log10(r / 0.005) / Math.log10(2 / 0.005) * (w - 60), Y = v => y + h - 24 - v / 18 * (h - 40);
+  g.strokeStyle = '#d5dcd9'; g.fillStyle = '#56635f'; g.font = `600 11px ${FONT}`; for (const r of [0.01, 0.05, 0.5, 1]) { g.beginPath(); g.moveTo(X(r), y + 6); g.lineTo(X(r), y + h - 24); g.stroke(); g.fillText(`${r}`, X(r) - 8, y + h - 10); }
+  g.fillStyle = 'rgba(43,84,201,.08)'; g.fillRect(X(0.5), y + 6, x + w - 20 - X(0.5), h - 30); g.fillStyle = 'rgba(154,106,26,.1)'; g.fillRect(x + 40, y + 6, X(0.05) - x - 40, h - 30);
+  R.forEach(r => { g.fillStyle = r.type === '심해파' ? '#2b54c9' : r.type === '천해파' ? '#9a6a1a' : '#1f8f5f'; g.beginPath(); g.arc(X(clamp(r.r, 0.005, 2)), Y(r.c), 5, 0, 7); g.fill(); });
+  g.fillStyle = '#16231f'; g.font = `700 11px ${FONT}`; g.fillText('수심/파장 →', x + w - 80, y + h - 26); g.fillText('속도 m/s', x + 2, y + 14);
+}
+/* ================= interface ================= */
+function buildWave() {
+  wvx.cardTex = canvasTex(640, 640, () => {});
+  wvx.G0 = new THREE.Group(); wvx.G1 = new THREE.Group(); WVG.add(wvx.G0, wvx.G1); wvx.GF = new THREE.Group(); wvx.GC = new THREE.Group(); wvx.G1.add(wvx.GF, wvx.GC);
+  wvx.T = wvBuildTank(wvx.G0); wvx.F = wvBuildFan(wvx.G0); wvx.P = wvBuildPieces(wvx.G0); wvx.Fl = wvBuildFlume(wvx.GF); wvx.Co = wvBuildCoast(wvx.GC); wvx.B = wvBuildBoard(WVG);
+  const z1 = 0.205, z2 = 0.255;
+  WV_WIND.forEach((w, i) => wvBtn(wvx.G0, i ? `바람 ${w.n}` : '바람 끄기', V3(-0.36 + i * 0.075, 0.012, z1), i ? [0, 0x5a9ac0, 0x2a7ab0, 0x1a5a90][i] : 0x6a6a6a, () => wvSetWind(i), 0.068));
+  wvBtn(wvx.G0, '물 고요하게', V3(-0.05, 0.012, z1), 0x4a5a6a, () => { recordUndo('물 고요하게'); wvx.T.eta.fill(0); wvx.T.u.fill(0); wvx.T.v.fill(0); wvx.rec = []; wvSetWind(0); log('수면을 고요하게 했어요', true); wvChanged(); }, 0.075);
+  wvBtn(wvx.GF, '파장 ▼', V3(-0.36, 0.012, z1), 0x1f8f5f, () => wvSetLH(-1, 0), 0.06); wvBtn(wvx.GF, '파장 ▲', V3(-0.295, 0.012, z1), 0x1f8f5f, () => wvSetLH(1, 0), 0.06);
+  wvBtn(wvx.GF, '수심 ▼', V3(-0.22, 0.012, z1), 0x9a6a1a, () => wvSetLH(0, -1), 0.06); wvBtn(wvx.GF, '수심 ▲', V3(-0.155, 0.012, z1), 0x9a6a1a, () => wvSetLH(0, 1), 0.06);
+  wvBtn(wvx.GF, '속도 재기', V3(-0.075, 0.012, z1), 0xc0362a, wvMeasure, 0.075);
+  wvx.slBtn = wvBtn(wvx.G1, '해안으로', V3(-0.34, 0.012, z2), 0x3a5a7a, () => wvMode('slope'), 0.075);
+  wvBtn(wvx.G1, '파도 수로', V3(-0.26, 0.012, z2), 0x3a5a7a, () => { wvx.slope = false; wvMode('flume'); }, 0.075);
+  wvBtn(wvx.G1, '곶과 만', V3(-0.18, 0.012, z2), 0x7a4a2a, () => wvMode('coast'), 0.075);
+  wvBtn(wvx.GC, '정면', V3(-0.36, 0.012, z1), 0x7a4a2a, () => wvCoastDir(0), 0.06); wvBtn(wvx.GC, '비스듬히', V3(-0.29, 0.012, z1), 0x7a4a2a, () => wvCoastDir(30), 0.07);
+}
+wvx.setLevel = function (lv) {
+  wvx.lvl = lv; wvx.recs = []; wvx.cAns = {};
+  wvx.wind = 0; wvx.gust = 1; wvx.simT = 0; wvx.rec = []; wvx.wrec = {}; wvx.windT = 0; wvx.offT = null; wvx.swell = 0; wvx.pieceOk = null; wvx.T.eta.fill(0); wvx.T.u.fill(0); wvx.T.v.fill(0);
+  wvPlaceFan(WVT.x0 - 0.05, WVT.cz); wvx.P.forEach(p => { p.float = false; p.root.position.copy(p.homeP); p.root.quaternion.identity(); });
+  csSetLabel(wvx.F.lab, '손선풍기', '바람: 꺼짐');
+  wvx.mode = 'flume'; wvx.slope = false; wvx.L = 100; wvx.h = 100; wvx.ft = 0; wvx.meas = null; wvx.mrec = []; wvx.shoreSeen = false; wvx.shoreT = 0; wvx.coastSeen = {}; wvx.cf = null; wvx.ct = 0; wvSetTfac();
+  wvLayout(); wvPoseSurf(); wvDrawCard(); wvDrawBoard(true); if (lv === 1) wvDrawFlume();
+  setTimeout(() => { if (EXP === wvx) log(lv ? '[파장 ▲▼] [수심 ▲▼]으로 바꿔 가며 물 입자의 운동을 보고 [속도 재기]를 눌러요' : '손선풍기가 수조 왼쪽 끝에 있어요. [바람 약]을 눌러 바람을 불어요', true); }, 300);
+};
+wvx.update = function (dt) {
+  dt = Math.min(dt, 0.05);
+  if (wvx.lvl === 0) {
+    wvx.gust += (Math.random() - 0.5) * dt * 4; wvx.gust = clamp(wvx.gust, 0.4, 1.3);
+    wvStepSim(dt); wvPoseSurf();
+    const T = wvx.T, e = wvEtaAt(T.px, T.pz); T.fl.position.y = WVT.yw + e * WV_VIS; wvx.rec.push([wvx.simT, e]); if (wvx.rec.length > 600) wvx.rec.shift();
+    wvx.F.blades.rotation.x += dt * [0, 25, 45, 70][wvx.wind];
+    // pieces
+    wvx.P.forEach(p => { if (!p.float || p.held || deskObj === p) return; const r = p.root.position; const [u, v] = wvVelAt(r.x, r.z); const F = wvx.F, rx = r.x - F.root.position.x, rz = r.z - F.root.position.z, al = rx * F.dir[0] + rz * F.dir[1]; const drift = wvx.wind && al > 0 && al < 0.34 ? 0.0004 * wvx.wind : 0;
+      const [ua, va] = wvVelAt(p.fx, p.fz); p.xi = (p.xi || 0) + (ua - (p.xi || 0) * 1.2) * dt; p.zi = (p.zi || 0) + (va - (p.zi || 0) * 1.2) * dt; void u; void v;
+      p.fx = clamp(p.fx + drift * F.dir[0] * dt, WVT.x0 + 0.01, WVT.x1 - 0.01); p.fz = clamp(p.fz + drift * F.dir[1] * dt, WVT.z0 + 0.009, WVT.z1 - 0.009);
+      r.x = clamp(p.fx + p.xi, WVT.x0 + 0.008, WVT.x1 - 0.008); r.z = clamp(p.fz + p.zi, WVT.z0 + 0.007, WVT.z1 - 0.007); const ee = wvEtaAt(r.x, r.z); r.y = WVT.yw + ee * WV_VIS + 0.0015;
+      const sx = (wvEtaAt(r.x + 0.005, r.z) - wvEtaAt(r.x - 0.005, r.z)) / 0.01, sz = (wvEtaAt(r.x, r.z + 0.005) - wvEtaAt(r.x, r.z - 0.005)) / 0.01; p.root.rotation.set(Math.atan(sz * WV_VIS), 0, -Math.atan(sx * WV_VIS));
+      p.trail.push([r.x, r.z]); if (p.trail.length > 400) p.trail.shift(); p.maxE = Math.max(p.maxE || 0, Math.abs(ee));
+      if (!wvx.pieceOk && wvx.wind > 0 && wvx.simT - p.t0 > 10 && wvGauge().H > 0.0015) { wvx.pieceOk = { amp: p.maxE * 2, drift: Math.hypot(r.x - p.p0[0], r.z - p.p0[1]) }; chime(); log(`조각은 ${(wvx.pieceOk.amp * 1000).toFixed(1)} mm씩 오르내리며 제자리에서 맴돌아요. 10초 동안 ${(wvx.pieceOk.drift * 1000).toFixed(0)} mm밖에 움직이지 않았어요 — 파도는 물이 아니라 에너지를 전달해요`, true); wvChanged(); } });
+    // wind records
+    if (wvx.wind > 0) { wvx.windT += dt; if (wvx.windT > 4) { const G = wvGauge(), prev = wvx.wrec[wvx.wind]; if (!prev || Math.abs(prev.H - G.H) > 0.0003) { const first = !prev; wvx.wrec[wvx.wind] = { H: G.H, T: G.T }; if (first) { chime(); log(`바람 '${WV_WIND[wvx.wind].n}': 파고 ${(G.H * 1000).toFixed(1)} mm${G.T ? `, 주기 ${G.T.toFixed(2)}초` : ''}`, true); wvChanged(); } } } }
+    else if (wvx.offT != null) { wvx.offT += dt; const G = wvGauge(); if (!wvx.swell && wvx.offT > 1.2 && G.H > 0.0008) { wvx.swell = wvx.offT; chime(); log('바람을 껐는데도 파도가 계속 수조 끝까지 퍼져 나가요 — 바람이 없는 곳까지 전파되는 너울처럼요', true); wvChanged(); } if (wvx.offT > 6) wvx.offT = null; }
+  } else {
+    if (wvx.mode === 'flume') { wvx.ft += dt * wvx.tfac; const M = wvx.meas; if (M && M.on && wvx.ft - M.t0 >= M.need) { M.on = false; M.res = wvx.L / M.need; const L = wvx.L, h = wvx.h; recordUndo('속도 재기'); wvx.mrec = wvx.mrec.filter(r => !(r.L === L && r.h === h)); wvx.mrec.push({ L, h, r: h / L, type: wvType(L, h), c: M.res, cd: Math.sqrt(9.8 * L / (2 * Math.PI)), cs: Math.sqrt(9.8 * h) }); chime(); log(`${L} m ÷ ${M.need.toFixed(1)}초 = ${M.res.toFixed(2)} m/s (${wvType(L, h)})`, true); wvChanged(); }
+      if (wvx.slope && !wvx.shoreSeen) { wvx.shoreT += dt; if (wvx.shoreT > 3) { wvx.shoreSeen = true; chime(); wvChanged(); } }
+      wvx.fAcc = (wvx.fAcc || 0) + 1; if (wvx.fAcc % 2 === 0) wvDrawFlume(); }
+    else { wvx.ct += dt * 16; wvx.cAcc = (wvx.cAcc || 0) + 1; if (wvx.cAcc % 2 === 0) wvDrawCoast(); }
+  }
+  wvDrawBoard(false);
+};
+wvx.needShadow = () => false;
+wvx.onLeave = () => { wvx.wind = 0; };
+wvx.conditionText = () => wvx.lvl ? (wvx.mode === 'coast' ? '곶과 만' : wvx.slope ? '해안으로 다가가는 파도' : `파장 ${wvx.L} m · 수심 ${wvx.h} m`) : `바람 ${WV_WIND[wvx.wind].n}`;
+wvx.readingText = () => wvx.lvl ? (wvx.mode === 'flume' && !wvx.slope ? wvType(wvx.L, wvx.h) : '관찰 중') : `파고 ${(wvGauge().H * 1000).toFixed(1)} mm`;
+wvx.tableData = () => {
+  if (wvx.lvl === 0) return { cols: [{ t: '바람 세기', w: 140 }, { t: '파고', w: 140 }, { t: '주기', w: 140 }], rows: [1, 2, 3].filter(l => wvx.wrec[l]).map(l => [WV_WIND[l].n, `${(wvx.wrec[l].H * 1000).toFixed(1)} mm`, wvx.wrec[l].T ? `${wvx.wrec[l].T.toFixed(2)}초` : '-']), empty: '바람을 4초 이상 불면 기록돼요' };
+  return { cols: [{ t: '파장', w: 90 }, { t: '수심', w: 90 }, { t: '수심/파장', w: 110 }, { t: '종류', w: 100 }, { t: '측정 속도', w: 120 }, { t: '√(gL/2π)', w: 110 }, { t: '√(gh)', w: 100 }],
+    rows: wvx.mrec.map(r => [`${r.L} m`, `${r.h} m`, r.r.toFixed(3), r.type, `${r.c.toFixed(2)} m/s`, `${r.cd.toFixed(2)} m/s`, `${r.cs.toFixed(2)} m/s`]), empty: '[속도 재기]를 누르면 기록돼요' };
+};
+wvx.graphData = () => ({ title: wvx.lvl === 0 ? '수면 높이 변화' : '수심/파장에 따른 해파의 속도', draw: wvGraphDraw, xMin: 0, xMax: 1, yMin: 0, yMax: 1, pts: [], series: [] });
+wvx.conclusions = () => wvx.lvl === 0 ? [
+  ['바람이 강할수록 수면 높이 변화(파고)가 ', { k: 'a', opts: ['커진다', '작아진다'], ans: '커진다' }, '.'],
+  ['스타이로폼 조각은 파도를 따라 ', { k: 'b', opts: ['제자리에서 오르내리며', '파도와 함께 멀리'], ans: '제자리에서 오르내리며' }, ' 움직인다.'],
+  ['해파는 물이 이동하는 것이 아니라 ', { k: 'c', opts: ['에너지', '물 입자'], ans: '에너지' }, '가 전달되는 현상이다.'],
+  ['바람이 멈춘 뒤에도 파도는 ', { k: 'd', opts: ['계속 퍼져 나간다', '바로 사라진다'], ans: '계속 퍼져 나간다' }, ' (너울).']
+] : [
+  ['심해파의 물 입자는 ', { k: 'a', opts: ['원', '수평 왕복'], ans: '원' }, ' 운동을 하고, 깊어질수록 원의 크기가 ', { k: 'b', opts: ['작아진다', '커진다'], ans: '작아진다' }, '.'],
+  ['심해파의 속도는 ', { k: 'c', opts: ['파장', '수심'], ans: '파장' }, '에 따라, 천해파의 속도는 ', { k: 'd', opts: ['수심', '파장'], ans: '수심' }, '에 따라 달라진다.'],
+  ['해안에 가까워져 수심이 얕아지면 해파의 속도가 ', { k: 'e', opts: ['느려지고', '빨라지고'], ans: '느려지고' }, ' 파장이 짧아진다.'],
+  ['해파는 굴절하여 해안선과 ', { k: 'f', opts: ['나란하게', '수직으로'], ans: '나란하게' }, ' 밀려오고, 파랑 에너지가 모이는 ', { k: 'g', opts: ['곶', '만'], ans: '곶' }, '에서는 침식이 활발하다.']
+];
+wvx.missions = function () {
+  const cs = conclState(wvx);
+  if (wvx.lvl === 0) return [['약한 바람과 강한 바람의 파고 비교하기', wvx.wrec[1] && wvx.wrec[3]], ['스타이로폼 조각의 움직임 관찰하기', wvx.pieceOk], ['바람을 끈 뒤 파도의 전파 관찰하기', wvx.swell], ['결론 빈칸을 모두 맞게 채우기', cs.correct]].map(([t, d]) => ({ t, done: !!d }));
+  const have = t => wvx.mrec.some(r => r.type === t);
+  return [['심해파와 천해파의 속도 재기', have('심해파') && have('천해파')], ['해안으로 다가가는 파도 관찰하기', wvx.shoreSeen], ['곶과 만에서 파도의 굴절 관찰하기', wvx.coastSeen.d0 || wvx.coastSeen.d30], ['결론 빈칸을 모두 맞게 채우기', cs.correct]].map(([t, d]) => ({ t, done: !!d }));
+};
+wvx.actions = () => { if (!wvx.recs) return []; return wvx.lvl === 0 ? [{ id: 'w-1', label: '바람 약', click: () => wvSetWind(1) }, { id: 'w-3', label: '바람 강', click: () => wvSetWind(3) }, { id: 'w-0', label: '바람 끄기', click: () => wvSetWind(0) }] : [{ id: 'w-m', label: '속도 재기', click: wvMeasure }]; };
+wvx.bar = () => {
+  if (!wvx.recs) return [];
+  if (wvx.lvl === 0) return [...WV_WIND.map((w, i) => ({ id: 'w' + i, label: i ? `바람 ${w.n}` : '바람 끄기', primary: i === 1 && !wvx.wrec[1] })), { id: 'calm', label: '물 고요하게' }];
+  const b = [{ id: 'flume', label: '파도 수로' }, { id: 'slope', label: wvx.slope ? '수로로' : '해안으로' }, { id: 'coast', label: '곶과 만' }];
+  if (wvx.mode === 'flume') b.unshift({ id: 'lD', label: '파장 ▼' }, { id: 'lU', label: '파장 ▲' }, { id: 'hD', label: '수심 ▼' }, { id: 'hU', label: '수심 ▲' }, { id: 'ms', label: '속도 재기', primary: !wvx.slope });
+  else b.unshift({ id: 'c0', label: '정면' }, { id: 'c30', label: '비스듬히' });
+  return b;
+};
+wvx.barAction = id => {
+  if (/^w\d$/.test(id)) return wvSetWind(+id[1]); if (id === 'calm') { wvx.T.eta.fill(0); wvx.T.u.fill(0); wvx.T.v.fill(0); wvx.rec = []; wvSetWind(0); return wvChanged(); }
+  if (id === 'lD') return wvSetLH(-1, 0); if (id === 'lU') return wvSetLH(1, 0); if (id === 'hD') return wvSetLH(0, -1); if (id === 'hU') return wvSetLH(0, 1); if (id === 'ms') return wvMeasure();
+  if (id === 'flume') { wvx.slope = false; return wvMode('flume'); } if (id === 'slope') return wvMode('slope'); if (id === 'coast') return wvMode('coast'); if (id === 'c0') return wvCoastDir(0); if (id === 'c30') return wvCoastDir(30);
+};
+wvx.hold = () => {};
+wvx.help = [
+  '<b>기본</b>: 손선풍기를 잡아 수조 가장자리 아무 곳에나 두면 수조 쪽을 향해요. [바람 약·중·강]을 누르면 바람이 수면을 스치며 해파가 생겨요.',
+  '수조 오른쪽의 수면 높이 측정 자(주황 부표)와 분석판 그래프로 파고와 주기를 읽어요. 바람을 4초 이상 불면 기록돼요.',
+  '흰 스타이로폼 조각을 집어 물 위에 띄우면 파도에 따라 움직여요. 분석판에 위에서 본 움직임이 10배 확대되어 그려져요.',
+  '<b>심화</b>: [파장 ▲▼] [수심 ▲▼]으로 파도 수로를 바꾸고 물 입자의 원·타원 운동을 봐요. [속도 재기]로 출발선에서 도착선(파장만큼)까지 걸린 시간으로 속도를 재요.',
+  '[해안으로]: 바닥이 얕아지는 해안에서 파도가 느려지고 높아지다 부서져요. [곶과 만]: 위에서 본 해안에서 파면이 휘어지는 모습을 봐요. 되돌리기: Ctrl+Z'
+];
+wvx.snapshot = () => ({ recs: wvx.recs.slice(), cAns: { ...wvx.cAns }, wrec: JSON.parse(JSON.stringify(wvx.wrec)), pieceOk: wvx.pieceOk, swell: wvx.swell, wind: wvx.wind, mrec: wvx.mrec.map(r => ({ ...r })), shoreSeen: wvx.shoreSeen, coastSeen: { ...wvx.coastSeen }, L: wvx.L, h: wvx.h });
+wvx.restore = s => { Object.assign(wvx, { recs: s.recs.slice(), cAns: { ...s.cAns }, wrec: s.wrec, pieceOk: s.pieceOk, swell: s.swell, wind: s.wind, mrec: s.mrec, shoreSeen: s.shoreSeen, coastSeen: s.coastSeen, L: s.L, h: s.h }); csSetLabel(wvx.F.lab, '손선풍기', `바람: ${WV_WIND[wvx.wind].n}`); wvx.meas = null; wvSetTfac(); wvx.vsig = performance.now(); wvDrawCard(); markScreens(); renderBar(); drawerDirty = true; };
+wvx.onTidy = () => {};
+wvx.howto = {
+  hand: [{ i: 'pinch', t: '선풍기·조각 옮기기', d: '손선풍기와 스타이로폼 조각을 집어 옮겨요' }, { i: 'poke', t: '버튼', d: '앞의 버튼을 손가락으로 눌러요' }],
+  ctrl: [{ i: 'ray', t: '잡기·누르기', d: '광선으로 가리키고 트리거' }],
+  mouse: [{ i: 'drag', t: '선풍기·조각 옮기기', d: '끌어서 수조 가장자리나 물 위에 놓아요' }, { i: 'click', t: '버튼', d: '앞의 버튼이나 화면 아래 버튼' }]
+};
+
+const EXPS = { pol: pox, moho: mhx, intr: irx, gflow: gfx, wave: wvx };
+const LVMAP = { pol: PO_LV, moho: MH_LV, intr: IR_LV, gflow: GF_LV, wave: WV_LV };
 
 /* ================= start / switch experiment ================= */
 function startExp(exp, level) {
@@ -2789,6 +3697,7 @@ $('#btnCsv').addEventListener('click', () => {
 // start modal
 const startEl = $('#start'), stSel = { exp: 'pol', level: 0 };
 function renderStart() {
+  const nVis = [...startEl.querySelectorAll('.pick')].filter(b => b.style.display !== 'none').length; startEl.querySelector('.mcard').classList.toggle('many', nVis > 4);
   startEl.querySelectorAll('.pick').forEach(b => b.setAttribute('aria-checked', String(b.dataset.exp === stSel.exp)));
   startEl.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-checked', String(lvPick(stSel.exp)[+b.dataset.lv] === lvFix(stSel.exp, stSel.level))));
   $('#lvDesc').textContent = LVMAP[stSel.exp][lvFix(stSel.exp, stSel.level)].desc;
@@ -2798,7 +3707,7 @@ startEl.querySelectorAll('.seg button').forEach(b => b.addEventListener('click',
 $('#btnStart').addEventListener('click', () => { ensureAudio(); startEl.hidden = true; startExp(stSel.exp, stSel.level); if (innerWidth >= 1200 && drawer.hidden) toggleDrawer(true); });
 $('#btnMenu').addEventListener('click', () => { stSel.exp = state.exp; stSel.level = state.level; renderStart(); startEl.hidden = false; });
 // launcher (index.html): subject -> unit -> experiment
-const HUB = { pol: 'sys/y1', moho: 'sys/y1', intr: 'sys/y1' };
+const HUB = { pol: 'sys/y1', moho: 'sys/y1', intr: 'sys/y1', gflow: 'sys/y2', wave: 'sys/y2' };
 const QP = new URLSearchParams(location.search), Q_EXP = HUB[QP.get('exp')] ? QP.get('exp') : null;
 function goHub() { location.href = 'index.html#' + (HUB[state.exp || stSel.exp] || ''); }
 $('#btnHome').addEventListener('click', goHub); $('#stHome').addEventListener('click', goHub);
@@ -2922,11 +3831,13 @@ setTimeout(fitView, 0);
 async function boot() {
   try { await Promise.race([document.fonts.load(`700 40px 'Noto Sans KR'`).then(() => document.fonts.load(`900 40px 'Noto Sans KR'`)), new Promise(r => setTimeout(r, 2500))]); } catch (e) { /* fallback font */ }
   buildRoom(); buildLights(); buildMat(); buildWallBoard();
-  const g1 = makeScreen(1200, 800, 0.4, 0.2667, V3(-0.6, 0.19, -0.02), drawGuideScreen); g1.page = 'guide';
-  makeScreen(1380, 960, 0.46, 0.32, V3(0.62, 0.2, -0.02), drawResultScreen);
+  const g1 = makeScreen(1200, 800, 0.4, 0.2667, V3(-0.65, 0.19, -0.02), drawGuideScreen); g1.page = 'guide';
+  makeScreen(1380, 960, 0.46, 0.32, V3(0.735, 0.2, -0.02), drawResultScreen);
   try { buildPol(); } catch (e) { console.error('buildPol', e); }
   try { buildMoho(); } catch (e) { console.error('buildMoho', e); }
   try { buildIntr(); } catch (e) { console.error('buildIntr', e); }
+  try { buildGflow(); } catch (e) { console.error('buildGflow', e); }
+  try { buildWave(); } catch (e) { console.error('buildWave', e); }
   EXP = pox; pox.g.visible = true;
   if (Q_EXP) { stSel.exp = Q_EXP; stSel.level = Math.max(0, Math.min(2, parseInt(QP.get('lv'), 10) || 0)); startEl.hidden = true; }
   renderStart(); setQuality(true);
@@ -2941,7 +3852,7 @@ async function boot() {
   renderer.setAnimationLoop(loop);
   checkXR();
   const ld = $('#loading'); ld.style.opacity = '0'; setTimeout(() => ld.remove(), 600);
-  window.__lab = { irx, IR_CACHE, irRays, irSetDepth, irMark, irV, mhx, MH_REG, mhSetSplit, mhRead, mhCalc, pox, PO_ROCK, poPanelClick, poIdentify, poTexture, activePickables, raycaster, screens, camera, controls, renderer, scene, loop, wall, tidyUp, looseGrabs, restFree, settle, staticLayout, state, IMM, immEnter, immLeave, IMS, applyBlackout, startExp, undo, redo, setConcl, deskPick, deskDrop };
+  window.__lab = { labRoot, EXPS, wvx, wvCoastField, wvGauge, gfx, GF_PTS, gfRelease, gfStep, gfEta, irx, IR_CACHE, irRays, irSetDepth, irMark, irV, mhx, MH_REG, mhSetSplit, mhRead, mhCalc, pox, PO_ROCK, poPanelClick, poIdentify, poTexture, activePickables, raycaster, screens, camera, controls, renderer, scene, loop, wall, tidyUp, looseGrabs, restFree, settle, staticLayout, state, IMM, immEnter, immLeave, IMS, applyBlackout, startExp, undo, redo, setConcl, deskPick, deskDrop };
 }
 boot();
 }
