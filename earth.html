@@ -471,7 +471,8 @@ function drawGuideScreen(g, s) {
 function drawMenu(g, s) {
   const W = s.cw, half = (W - 80) / 2;
   g.fillStyle = '#6a7773'; g.font = `700 24px ${FONT}`; g.fillText('실험 고르기', 44, 156);
-  [['deep', '심층 순환 (23쪽)'], ['strat', '지층 생성 순서·대비 (83·84쪽)'], ['rock', '암석의 순환 (117쪽)'], ['ecl', '그림자·일식·월식 (144쪽)'], ['retro', '행성의 순행·역행 (152쪽)']].forEach(([k, l], i) => sbtn(s, g, 'm-' + k, 32 + (i % 2) * (half + 16), 172 + Math.floor(i / 2) * 82, half, 70, l, { on: menuSel.exp === k, size: 28, click: () => { menuSel.exp = k; } }));
+  const grpOf = k => (HUB[k] || 'earth/').split('/')[0], myG = grpOf(state.exp || menuSel.exp);
+  [['deep', '심층 순환 (23쪽)'], ['strat', '지층 생성 순서·대비 (83·84쪽)'], ['rock', '암석의 순환 (117쪽)'], ['ecl', '그림자·일식·월식 (144쪽)'], ['retro', '행성의 순행·역행 (152쪽)']].filter(([k]) => grpOf(k) === myG).forEach(([k, l], i, A) => { const nc = A.length > 4 ? 3 : 2, cw = (W - 64 - 16 * (nc - 1)) / nc; sbtn(s, g, 'm-' + k, 32 + (i % nc) * (cw + 16), 172 + Math.floor(i / nc) * 82, cw, 70, l, { on: menuSel.exp === k, size: nc === 3 ? 24 : 28, click: () => { menuSel.exp = k; } }); });
   g.fillStyle = '#6a7773'; g.font = `700 24px ${FONT}`; g.fillText('단계', 44, 368);
   const bw = (W - 64 - 32) / 3;
   const bw2 = (W - 64 - 16) / 2; lvPick(menuSel.exp).forEach((lv, i) => sbtn(s, g, 'm-lv' + i, 32 + i * (bw2 + 16), 384, bw2, 80, LV_NAME[i], { on: lvFix(menuSel.exp, menuSel.level) === lv, size: 32, click: () => { menuSel.level = lv; } }));
@@ -1961,6 +1962,96 @@ deep.howto = {
   ctrl: [{ i: 'trigger', t: '잡기', d: '트리거(또는 그립)를 당겨 잡아요' }, { i: 'pour', t: '붓기', d: '입구 위에서 컨트롤러를 기울여요' }, { i: 'button', t: '색소 한 방울', d: '스포이트를 잡은 채 다른 버튼' }, { i: 'lift', t: '칸막이 들기', d: '손잡이를 잡고 천천히 위로' }],
   mouse: [{ i: 'click', t: '도구 들기', d: '도구를 클릭해 들고, 다시 클릭하면 놓아요' }, { i: 'pour', t: '붓기·젓기·한 방울', d: '화면 아래 버튼을 누르고 있어요' }, { i: 'lift', t: '칸막이 들기', d: '손잡이를 누른 채 천천히 위로 끌어요' }]
 };
+/* shared helpers (labels, seeded random) */
+function snRand(seed) { let s = seed >>> 0; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; }
+function csLabel(text, sub, w = 0.06, bg = '#ffffff', fg = '#13201c') {
+  const cw = 512, ch = sub ? 150 : 104;
+  const t = canvasTex(cw, ch, g => { g.fillStyle = bg; rr(g, 0, 0, cw, ch, 22); g.fill(); g.fillStyle = fg; g.textAlign = 'center'; fitFont(g, text, 900, 56, cw - 30); g.fillText(text, cw / 2, sub ? 68 : 72); if (sub) { g.fillStyle = '#56635f'; fitFont(g, sub, 700, 36, cw - 30); g.fillText(sub, cw / 2, 124); } g.textAlign = 'left'; });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w * ch / cw), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false })); m.renderOrder = 6; m.userData.noRest = true; return m;
+}
+function csSetLabel(m, text, sub, bg = '#ffffff') { const tx = m.material.map, g = tx.userData.g, cw = 512, ch = tx.image.height; g.clearRect(0, 0, cw, ch); g.fillStyle = bg; rr(g, 0, 0, cw, ch, 22); g.fill(); g.fillStyle = '#13201c'; g.textAlign = 'center'; fitFont(g, text, 900, 56, cw - 30); g.fillText(text, cw / 2, ch > 120 ? 68 : 72); if (sub && ch > 120) { g.fillStyle = '#56635f'; fitFont(g, sub, 700, 36, cw - 30); g.fillText(sub, cw / 2, 124); } g.textAlign = 'left'; tx.needsUpdate = true; }
+function csFlat(parent, text, sub, x, z, w) { const m = csLabel(text, sub, w); m.rotation.x = -Math.PI / 2; m.position.set(x, 0.0009, z); m.renderOrder = 1; parent.add(m); return m; }
+
+/* ===================================================================
+   몰입 보기 (VR에서 실감나게): 실험실을 감추고 관찰자를 천체 장면 한가운데에 세운다.
+   한 장면 = { key, title, build(G), enter(), update(dt), exit(), look:'sky'|'model', focus: V3 (모델 장면의 중심) }
+   =================================================================== */
+const IMM = { on: null, g: new THREE.Group(), saved: null };
+scene.add(IMM.g); IMM.g.visible = false;
+const _imP = V3(), _imQ = new THREE.Quaternion();
+function immAnchor() {
+  if (renderer.xr.isPresenting) { const c = renderer.xr.getCamera(); c.getWorldPosition(_imP); c.getWorldQuaternion(_imQ); const f = V3(0, 0, -1).applyQuaternion(_imQ); IMM.g.position.copy(_imP); IMM.g.rotation.set(0, Math.atan2(-f.x, -f.z), 0); }
+  else { IMM.g.position.copy(CAM0); IMM.g.rotation.set(0, 0, 0); }
+  IMM.g.updateMatrixWorld(true);
+}
+function immViewer(out) { // viewer position in IMM.g local coordinates
+  if (renderer.xr.isPresenting) renderer.xr.getCamera().getWorldPosition(out); else camera.getWorldPosition(out);
+  return IMM.g.worldToLocal(out);
+}
+function immEnter(sc) {
+  if (IMM.on === sc) return;
+  if (IMM.on) immLeave(true);
+  if (!sc.G) { sc.G = new THREE.Group(); IMM.g.add(sc.G); sc.build(sc.G); pickFor = null; }
+  for (const c of IMM.g.children) c.visible = c === sc.G;
+  immAnchor();
+  if (!IMM.saved) IMM.saved = { bg: scene.background, cam: camera.position.clone(), tgt: controls.target.clone(), mn: controls.minDistance, mx: controls.maxDistance, mp: controls.maxPolarAngle, np: controls.minPolarAngle, fog: scene.fog, far: camera.far }; camera.far = 400; camera.updateProjectionMatrix();
+  labRoot.visible = false; IMM.g.visible = true; scene.background = new THREE.Color(0x01020a); scene.fog = null;
+  IMM.on = sc; sc.enter && sc.enter(); immDeskCam(sc);
+  pickFor = null; shadowDirty = true; renderBar(); markScreens(); drawerDirty = true;
+  tone(520, 780, 0.25, 0.05); log(`${sc.title} — ${renderer.xr.isPresenting ? '고개를 돌려 둘러보세요. 아래 조작판으로 시간을 흘려요' : '화면을 끌어 둘러보고, 아래 버튼으로 시간을 흘려요'}`, true);
+}
+function immDeskCam(sc) {
+  if (renderer.xr.isPresenting) return;
+  if (sc.look === 'sky') { camera.position.copy(CAM0); controls.target.copy(CAM0).add(V3(0, 0, -0.05)); controls.minDistance = 0.01; controls.maxDistance = 0.06; }
+  else { const f = sc.focus.clone().applyMatrix4(IMM.g.matrixWorld); controls.target.copy(f); camera.position.copy(CAM0); controls.minDistance = 0.4; controls.maxDistance = 7; }
+  controls.minPolarAngle = 0.02; controls.maxPolarAngle = Math.PI - 0.02; controls.update();
+}
+function immLeave(silent) {
+  const sc = IMM.on; if (!sc) return;
+  sc.exit && sc.exit(); IMM.on = null; IMM.g.visible = false; labRoot.visible = true;
+  const s = IMM.saved; IMM.saved = null;
+  if (s) { scene.background = s.bg; scene.fog = s.fog; camera.far = s.far; camera.updateProjectionMatrix(); controls.minDistance = s.mn; controls.maxDistance = s.mx; controls.maxPolarAngle = s.mp; controls.minPolarAngle = s.np; if (!renderer.xr.isPresenting) { camera.position.copy(s.cam); controls.target.copy(s.tgt); controls.update(); } }
+  applyBlackout(blackout);
+  pickFor = null; shadowDirty = true; renderBar(); markScreens(); drawerDirty = true;
+  if (!silent) log('실험실로 돌아왔어요', true);
+}
+renderer.xr.addEventListener('sessionstart', () => { if (IMM.on) setTimeout(() => { immAnchor(); }, 300); });
+/* helpers for scenes */
+function imLabel(text, sub, w, bg = 'rgba(10,16,30,.78)', fg = '#e9f2ef') {
+  const cw = 512, ch = sub ? 150 : 104;
+  const t = canvasTex(cw, ch, g => { g.fillStyle = bg; rr(g, 0, 0, cw, ch, 26); g.fill(); g.fillStyle = fg; g.textAlign = 'center'; fitFont(g, text, 900, 58, cw - 30); g.fillText(text, cw / 2, sub ? 68 : 72); if (sub) { g.fillStyle = '#a9b8c8'; fitFont(g, sub, 700, 38, cw - 30); g.fillText(sub, cw / 2, 124); } g.textAlign = 'left'; });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w * ch / cw), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false })); m.renderOrder = 8; m.userData.noRest = true; m.userData.bg = bg; m.userData.fg = fg; return m;
+}
+function imSetLabel(m, text, sub) { m.userData.t1 = text; const tx = m.material.map, g = tx.userData.g, cw = 512, ch = tx.image.height; g.clearRect(0, 0, cw, ch); g.fillStyle = m.userData.bg; rr(g, 0, 0, cw, ch, 26); g.fill(); g.fillStyle = m.userData.fg; g.textAlign = 'center'; fitFont(g, text, 900, 58, cw - 30); g.fillText(text, cw / 2, ch > 120 ? 68 : 72); if (sub && ch > 120) { g.fillStyle = '#a9b8c8'; fitFont(g, sub, 700, 38, cw - 30); g.fillText(sub, cw / 2, 124); } g.textAlign = 'left'; tx.needsUpdate = true; }
+function imStars(n, R, seed, size = 2, op = 0.9) {
+  const Rn = snRand(seed), pos = [], col = [];
+  for (let i = 0; i < n; i++) { const u = Rn() * 2 - 1, th = Rn() * Math.PI * 2, s = Math.sqrt(1 - u * u); pos.push(R * s * Math.cos(th), R * u, R * s * Math.sin(th)); const t = Rn(), b = 0.5 + 0.5 * Rn(); col.push(b * (0.8 + 0.2 * t), b * (0.85 + 0.1 * t), b); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  const p = new THREE.Points(g, new THREE.PointsMaterial({ size, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: op, depthWrite: false, toneMapped: false })); p.userData.noRest = true; return p;
+}
+function imGlow(color, size) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })); s.scale.setScalar(size); s.userData.noRest = true; return s; }
+/* floating console in front of the viewer's waist: buttons are ordinary 3-D buttons of the experiment (list = EXP.pickables) */
+function imConsole(G, list, rows) {
+  const C = new THREE.Group(); C.position.set(0, -0.5, -0.42); C.rotation.x = 0.55; G.add(C);
+  const w = Math.max(...rows.map(r => r.reduce((s, b) => s + (b[2] || 0.07) + 0.012, 0))) + 0.03, h = rows.length * 0.04 + 0.05;
+  const slab = new THREE.Mesh(new RoundedBoxGeometry(w, 0.012, h, 2, 0.006), new THREE.MeshStandardMaterial({ color: 0x1b2230, roughness: 0.5, transparent: true, opacity: 0.92 })); slab.position.y = -0.008; C.add(slab);
+  const btns = {}, syncs = [];
+  C.userData.sync = () => { for (const [b, f] of syncs) b.userData.setText(f()); };
+  rows.forEach((r, j) => { const tw = r.reduce((s, b) => s + (b[2] || 0.07) + 0.012, -0.012); let x = -tw / 2; const z = -h / 2 + 0.045 + j * 0.04;
+    for (const [id, label, bw = 0.07, col = 0x4a5a6a, fn] of r) { const bm = new THREE.Mesh(new RoundedBoxGeometry(bw, 0.012, 0.028, 2, 0.004), new THREE.MeshStandardMaterial({ color: col, roughness: 0.45 })); bm.position.set(x + bw / 2, 0.004, z); C.add(bm);
+      const tex = canvasTex(320, 96, () => {}), lab = new THREE.Mesh(new THREE.PlaneGeometry(bw * 0.95, 0.024), new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false })); lab.rotation.x = -Math.PI / 2; lab.position.y = 0.0065; lab.userData.noRest = true; bm.add(lab);
+      bm.userData.setText = t => { const g = tex.userData.g; g.clearRect(0, 0, 320, 96); g.fillStyle = '#fff'; g.textAlign = 'center'; fitFont(g, t, 900, 46, 300); g.fillText(t, 160, 64); g.textAlign = 'left'; tex.needsUpdate = true; bm.userData.text = t; }; bm.userData.setText(typeof label === 'function' ? label() : label); if (typeof label === 'function') syncs.push([bm, label]);
+      const y0 = 0.004; const o = { kind: 'btn', root: bm, onClick: () => { bm.position.y = y0 - 0.003; setTimeout(() => { bm.position.y = y0; }, 150); fn(); C.userData.sync(); renderBar(); } }; own(o, [bm], list); bm.userData.owner = o; btns[id] = bm; x += bw + 0.012; } });
+  C.userData.btns = btns;
+  C.info = imLabel(' ', ' ', 0.26, 'rgba(10,16,30,.85)'); C.info.position.set(0, 0.03, -h / 2 - 0.035); C.info.rotation.x = -0.35; C.add(C.info);
+  return C;
+}
+
+/* ================= 순행·역행: 지구에서 하늘 보기 ================= */
+const IM_RT = { R: 30, E: 3 };
+function imRtDir(lam, bet, l0, E = 1, R = IM_RT.R) { const a = (lam - l0) * (Math.PI / 180), b = clamp(bet * E, -80, 80) * (Math.PI / 180); return V3(-Math.sin(a) * Math.cos(b) * R, Math.sin(b) * R, -Math.cos(a) * Math.cos(b) * R); }
+const IMS = {};
+
 /* ===================================================================
    그림자의 특징과 식 현상 (지구과학 144쪽 해 보기 · 145~149쪽 일식과 월식)
    기본: 전기 스탠드(백열전구) 앞에 공을 두고 실내 불을 끈 뒤 스크린에 생긴 그림자를 본다. 그림자의 진한 곳과 흐린 곳에
@@ -4619,6 +4710,8 @@ function rtBuildConsole(G) {
   RT_SEL.forEach((k, i) => { C.b[k] = rtBtn(G, RT_P[k].n, V3(-0.24 + i * 0.06, 0.014, z + 0.028), RT_P[k].col, () => rtSelect(k), 0.052); });
   C.date = rtLabel('2027. 1. 1.', ' ', 0.1, '#13201c'); C.date.rotation.x = -1.0; C.date.position.set(0.17, 0.03, z + 0.02); G.add(C.date);
   // dial
+  rtBtn(G, '지구에서 하늘 보기', V3(-0.19, 0.014, z + 0.068), 0x2b54c9, () => immEnter(imRtSky), 0.11);
+  rtBtn(G, '우주에서 내려다보기', V3(-0.065, 0.014, z + 0.068), 0x5a3fa0, () => immEnter(imRtSpace), 0.12);
   C.dial = new THREE.Group(); C.dial.position.set(0.3, 0, 0.16); G.add(C.dial);
   const db = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.048, 0.012, 40), M.dark); db.position.y = 0.006; db.castShadow = true; C.dial.add(db);
   C.knob = new THREE.Group(); C.knob.position.y = 0.012; C.dial.add(C.knob);
@@ -4880,7 +4973,7 @@ rtx.update = function (dt, now) {
   rtDrawView(false);
 };
 rtx.needShadow = () => false;
-rtx.onLeave = () => { rtx.play = false; rtx.playTo = null; if (ecx.light) ecx.light.intensity = 0; };
+rtx.onLeave = () => { rtx.play = false; rtx.playTo = null; if (ecx.light) ecx.light.intensity = 0; immLeave(true); };
 rtx.conditionText = () => `${rtDate(rtx.t)} · ${state.level === 1 && rtx.sub === 'B' ? '주전원 모형' : RT_P[rtx.sel].n}`;
 rtx.readingText = () => { if (state.level === 1 && rtx.sub === 'B') return `평균 차이 ${rtx.ptErr.toFixed(1)}°`; const g = rtGeo(rtx.sel, rtx.t); return `${rtState(rtx.sel, rtx.t)} · 이각 ${rtElStr(g)}`; };
 rtx.tableData = () => {
@@ -4956,17 +5049,20 @@ rtx.actions = () => {
   ];
 };
 rtx.bar = () => {
+  if (IMM.on) return [{ id: 'imOut', label: '실험실로 돌아가기', primary: true }, { id: 'imPlay', label: imRtState.play ? '멈춤' : '재생' }, { id: 'imSpd', label: `1초에 ${IM_SPEEDS[imRtState.speed]}일` }, { id: 'imM', label: '−30일' }, { id: 'imP', label: '+30일' }, { id: 'imPl', label: '행성 바꾸기' }, { id: 'imSw', label: IMM.on === imRtSky ? '우주에서 보기' : '지구에서 보기' }];
   if (!rtx.recs) return [];
   const b = [];
   if (state.level === 1 && rtx.sub === 'B') { b.push({ id: 'k-', label: '반지름 비 −' }, { id: 'k+', label: '반지름 비 +' }, { id: 'p-', label: '주기 −' }, { id: 'p+', label: '주기 +' }, { id: 'play', label: rtx.play ? '❚❚ 멈춤' : '▶ 움직이기', pressed: rtx.play }, { id: 'subA', label: '① 역행 비교' }); }
   else {
     b.push({ id: '-10', label: '−10일' }, { id: '-1', label: '−1일' }, { id: '+1', label: '+1일' }, { id: '+10', label: '+10일' }, { id: 'play', label: rtx.play ? '❚❚ 멈춤' : '▶ 재생', pressed: rtx.play });
-    if (state.level === 0) b.push({ id: 'rec', label: '기록하기', primary: true }, { id: 'selN', label: `행성: ${RT_P[rtx.sel].n}` }); else b.push({ id: 'meas', label: '역행 구간 재기', primary: true }, { id: 'subB', label: '② 주전원' });
+    if (state.level === 0) b.push({ id: 'rec', label: '기록하기', primary: true }, { id: 'selN', label: `행성: ${RT_P[rtx.sel].n}` }, { id: 'imSky', label: '지구에서 하늘 보기' }, { id: 'imSpace', label: '우주에서 보기' }); else b.push({ id: 'meas', label: '역행 구간 재기', primary: true }, { id: 'subB', label: '② 주전원' });
   }
   b.push({ id: 'reset', label: '다시 하기' });
   return b;
 };
 rtx.barAction = id => {
+  if (id === 'imSky') return immEnter(imRtSky); if (id === 'imSpace') return immEnter(imRtSpace);
+  if (IMM.on) { const C = IMM.on.C && IMM.on.C.userData.btns; if (id === 'imOut') return immLeave(); if (id === 'imSw') return immEnter(IMM.on === imRtSky ? imRtSpace : imRtSky); const map = { imPlay: 'play', imSpd: 'spd', imPl: 'pl', imM: 'm30', imP: 'p30' }; const o = C && C[map[id]] && C[map[id]].userData.owner; if (o) { o.onClick(); renderBar(); } return; }
   const step = { '-10': -10, '-1': -1, '+1': 1, '+10': 10 }[id];
   if (step) { rtx.play = false; rtx.playTo = null; rtSetT(Math.round(rtx.t) + step); tick(1.2); renderBar(); return; }
   if (id === 'play') { rtx.play = !rtx.play; rtx.playTo = null; rtx.C.b.play.userData.setText(rtx.play ? '❚❚ 멈춤' : '▶ 재생'); renderBar(); markScreens(); return; }
@@ -4983,6 +5079,7 @@ rtx.help = [
   '<b>날짜 바꾸기</b>: 앞의 버튼(−10일·−1일·+1일·+10일·재생), 오른쪽 날짜 다이얼 돌리기, 또는 지구를 잡고 공전 궤도를 따라 끌기.',
   '오른쪽 뒤 화면은 <b>지구에서 본 하늘</b>이에요. 같은 시각에 하루 한 점씩 찍혀요(파랑 순행 · 빨강 역행 · 노랑 유). 동쪽이 왼쪽이에요.',
   '노란 선은 지구에서 행성을 보는 방향, 주황 호는 이각(태양과 행성 사이의 각)이에요.',
+  '<b>몰입 보기</b>: [지구에서 하늘 보기]를 누르면 내가 지구에 서서 하늘을 둘러봐요. 황도(점선)가 눈높이에 있고, 행성이 별자리 사이를 지나가며 고리 모양으로 거꾸로 가는 모습을 직접 봐요. [우주에서 내려다보기]는 태양계를 위에서 보며, 지구→행성 시선이 별자리 띠의 어디에 닿는지 보여 줘요. 고개를 돌리거나(VR) 화면을 끌어(PC) 둘러보세요.',
   '<b>심화</b>: ① [역행 구간 재기]로 외행성의 역행 각·기간을 재요. ② 주전원 반지름 비·회전 주기를 바꿔 모형(주황 선)을 실제 화성(흰 점)에 맞춰요.',
   '궤도를 원으로 단순화해 날짜는 실제와 며칠~몇 주 다를 수 있어요. 되돌리기: Ctrl+Z'
 ];
@@ -4994,6 +5091,363 @@ rtx.howto = {
   ctrl: [{ i: 'trigger', t: '다이얼·지구 잡기', d: '트리거로 잡고 돌리거나 끌어요' }, { i: 'ray', t: '버튼 누르기', d: '광선으로 가리키고 트리거' }],
   mouse: [{ i: 'drag', t: '다이얼 돌리기', d: '다이얼을 누른 채 둥글게 끌어요' }, { i: 'drag', t: '지구 끌기', d: '지구를 누른 채 궤도를 따라 끌어요' }, { i: 'click', t: '버튼', d: '앞의 버튼이나 화면 아래 버튼' }]
 };
+
+const imRtState = { play: true, speed: 1, horizon: true, hist: false };
+const IM_SPEEDS = [1, 4, 12, 30];
+function imRtStep(dt) { if (imRtState.play) rtSetT(rtx.t + dt * IM_SPEEDS[imRtState.speed]); }
+function imRtConsoleRows(sw) {
+  return [
+    [['play', '멈춤', 0.06, 0x0e7a66, () => { imRtState.play = !imRtState.play; immRtSyncBtns(); tick(0.8); }], ['spd', '1초에 4일', 0.08, 0x4a5a6a, () => { imRtState.speed = (imRtState.speed + 1) % IM_SPEEDS.length; immRtSyncBtns(); tick(0.6); }], ['m30', '−30일', 0.055, 0x4a5a6a, () => rtSetT(rtx.t - 30)], ['p30', '+30일', 0.055, 0x4a5a6a, () => rtSetT(rtx.t + 30)]],
+    [['pl', '행성 바꾸기', 0.08, 0x4a3f7a, () => { const i = RT_SEL.indexOf(rtx.sel); rtx.sel = RT_SEL[(i + 1) % RT_SEL.length]; rtx.trail = []; rtPush(Math.floor(rtx.t)); IM_RT_SCN.forEach(s => s.reset && s.reset()); log(`${RT_P[rtx.sel].n}을(를) 따라가요`, true); }], ...sw, ['out', '실험실로', 0.07, 0xc0562a, () => immLeave()]]
+  ];
+}
+function immRtSyncBtns() { for (const s of IM_RT_SCN) { const b = s.C && s.C.userData.btns; if (!b) continue; b.play.userData.setText(imRtState.play ? '멈춤' : '재생'); b.spd.userData.setText(`1초에 ${IM_SPEEDS[imRtState.speed]}일`); if (b.hz) b.hz.userData.setText(imRtState.horizon ? '땅 숨기기' : '땅 보이기'); if (b.hist) b.hist.userData.setText(imRtState.hist ? '시선 지우기' : '시선 기록'); } }
+function imTrailLine() { const l = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.95, toneMapped: false })); l.frustumCulled = false; l.userData.noRest = true; return l; }
+const IM_STC = { '순행': [0.45, 0.65, 1], '역행': [1, 0.35, 0.3], '유': [1, 0.82, 0.3] };
+const imRtSky = {
+  key: 'rtSky', title: '지구에서 하늘 보기 (행성의 순행·역행)', look: 'sky',
+  build(G) {
+    const S = this; S.sky = new THREE.Group(); G.add(S.sky);
+    S.sky.add(imStars(2600, IM_RT.R * 1.05, 7, 1.6, 0.75));
+    S.cons = new THREE.Group(); S.sky.add(S.cons);
+    S.ecl = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineDashedMaterial({ color: 0xffd166, dashSize: 0.6, gapSize: 0.5, transparent: true, opacity: 0.55 })); S.ecl.frustumCulled = false; S.sky.add(S.ecl);
+    S.sun = new THREE.Group(); S.sun.add(imGlow(0xfff0c0, 7), new THREE.Mesh(new THREE.SphereGeometry(0.55, 24, 16), new THREE.MeshBasicMaterial({ color: 0xfff6dc, toneMapped: false }))); S.sky.add(S.sun);
+    S.sunLab = imLabel('태양', '이 근처의 행성은 관측하기 어려워요', 3.2); S.sky.add(S.sunLab);
+    S.pl = new THREE.Group(); S.plCore = new THREE.Mesh(new THREE.SphereGeometry(0.22, 20, 14), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false })); S.plGlow = imGlow(0xffffff, 2.2); S.pl.add(S.plGlow, S.plCore); S.sky.add(S.pl);
+    S.plLab = imLabel('화성', '순행', 2.6); S.sky.add(S.plLab);
+    S.trail = imTrailLine(); S.sky.add(S.trail);
+    S.dots = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ size: 6, sizeAttenuation: false, vertexColors: true, toneMapped: false })); S.dots.frustumCulled = false; S.sky.add(S.dots);
+    S.ew = [imLabel('동쪽', '행성이 순행하는 방향', 3), imLabel('서쪽', null, 2.4)]; S.ew.forEach(l => S.sky.add(l));
+    // ground: standing on the Earth at night
+    const gt = canvasTex(512, 512, g => { const gr = g.createRadialGradient(256, 256, 0, 256, 256, 256); gr.addColorStop(0, '#0c1410'); gr.addColorStop(0.85, '#101a14'); gr.addColorStop(1, '#1d2a3a'); g.fillStyle = gr; g.fillRect(0, 0, 512, 512); });
+    S.ground = new THREE.Mesh(new THREE.CircleGeometry(IM_RT.R * 0.95, 64), new THREE.MeshBasicMaterial({ map: gt, toneMapped: false })); S.ground.rotation.x = -Math.PI / 2; S.ground.position.y = -4.2; S.sky.add(S.ground);
+    const hz = new THREE.Mesh(new THREE.CylinderGeometry(IM_RT.R * 0.95, IM_RT.R * 0.95, 1.4, 64, 1, true), new THREE.MeshBasicMaterial({ color: 0x2a3a5a, transparent: true, opacity: 0.35, side: THREE.BackSide, depthWrite: false, blending: THREE.AdditiveBlending })); hz.position.y = -3.6; S.ground.userData.hz = hz; S.sky.add(hz);
+    S.note = imLabel('위아래(황위)는 3배로 과장했어요', null, 3.4, 'rgba(10,16,30,.55)'); S.sky.add(S.note);
+    S.C = imConsole(G, rtx.pickables, imRtConsoleRows([['hz', '땅 숨기기', 0.075, 0x2b4a3a, () => { imRtState.horizon = !imRtState.horizon; immRtSyncBtns(); }], ['sw', '우주에서 보기', 0.09, 0x2b54c9, () => immEnter(imRtSpace)]]));
+  },
+  reset() { this.l0 = null; },
+  enter() { this.l0 = null; rtx.play = false; rtx.playTo = null; immRtSyncBtns(); this.layout(); },
+  layout() {
+    const S = this; if (S.l0 == null) S.l0 = rtGeo(rtx.sel, rtx.t).lam;
+    for (const c of [...S.cons.children]) { S.cons.remove(c); c.geometry && c.geometry.dispose(); }
+    for (const c of RT_STARS.cons) { const pts = c.st.map(([l, b]) => imRtDir(l, b, S.l0, 1, IM_RT.R * 0.99)); const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x8fa8e0, transparent: true, opacity: 0.55 })); S.cons.add(ln);
+      for (const p of pts) { const s = imGlow(0xdfe8ff, 0.9); s.position.copy(p); S.cons.add(s); }
+      const lb = imLabel(c.n, null, 2.6, 'rgba(10,16,30,.35)', '#9fb6ff'); lb.position.copy(imRtDir(c.c, 13, S.l0, 1, IM_RT.R * 0.97)); lb.lookAt(0, 0, 0); S.cons.add(lb); }
+    const ep = []; for (let l = 0; l <= 360; l += 2) ep.push(imRtDir(l, 0, S.l0, 1, IM_RT.R * 0.995)); S.ecl.geometry.setFromPoints(ep); S.ecl.computeLineDistances();
+    const g = rtGeo(rtx.sel, rtx.t); S.ew[0].position.copy(imRtDir(S.l0 + 90, 14, S.l0)); S.ew[1].position.copy(imRtDir(S.l0 - 90, 14, S.l0)); S.ew.forEach(l => l.lookAt(0, 0, 0)); void g;
+    S.note.position.copy(imRtDir(S.l0, -6, S.l0, 1, IM_RT.R * 0.9)); S.note.lookAt(0, 0, 0);
+  },
+  update(dt) {
+    const S = this; imRtStep(dt); if (S.l0 == null) S.layout();
+    const v = immViewer(V3()); S.sky.position.copy(v); // the sky stays at infinity
+    const g = rtGeo(rtx.sel, rtx.t), st = rtState(rtx.sel, rtx.t), p = RT_P[rtx.sel];
+    S.pl.position.copy(imRtDir(g.lam, g.bet, S.l0, IM_RT.E)); S.plCore.material.color.set(p.col); S.plGlow.material.color.set(p.col);
+    S.plLab.position.copy(imRtDir(g.lam, g.bet + 4.2 / IM_RT.E, S.l0, IM_RT.E, IM_RT.R * 0.96)); S.plLab.lookAt(0, 0, 0);
+    const sig = `${p.n}|${st}`; if (sig !== S.plSig) { S.plSig = sig; imSetLabel(S.plLab, p.n, st === '역행' ? '역행 중 (동 → 서)' : st === '유' ? '멈춘 듯 보여요 (유)' : '순행 중 (서 → 동)'); }
+    S.sun.position.copy(imRtDir(g.sun, 0, S.l0)); S.sunLab.position.copy(imRtDir(g.sun, 7, S.l0, 1, IM_RT.R * 0.96)); S.sunLab.lookAt(0, 0, 0);
+    // trail with state colours and a dot every 10 days
+    const tr = rtx.trail, n = tr.length;
+    if (n !== S.trN || tr[n - 1] !== S.trLast) { S.trN = n; S.trLast = tr[n - 1]; const pos = [], col = [], dp = [], dc = [];
+      for (const s of tr) { const q = imRtDir(s.l, s.b, S.l0, IM_RT.E, IM_RT.R * 0.985), c = IM_STC[s.s]; pos.push(q.x, q.y, q.z); col.push(...c); if (s.t % 10 === 0) { dp.push(q.x, q.y, q.z); dc.push(...c); } }
+      S.trail.geometry.dispose(); S.trail.geometry = new THREE.BufferGeometry(); S.trail.geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); S.trail.geometry.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      S.dots.geometry.dispose(); S.dots.geometry = new THREE.BufferGeometry(); S.dots.geometry.setAttribute('position', new THREE.Float32BufferAttribute(dp, 3)); S.dots.geometry.setAttribute('color', new THREE.Float32BufferAttribute(dc, 3)); }
+    S.ground.visible = S.ground.userData.hz.visible = imRtState.horizon;
+    const isig = `${rtDate(rtx.t)}|${st}|${Math.round(g.el)}`; if (isig !== S.iSig) { S.iSig = isig; imSetLabel(S.C.info, `${rtDate(rtx.t)} · ${p.n} ${st}`, `태양과의 이각 ${rtElStr(g)} · 파랑 순행 / 빨강 역행`); }
+  },
+  exit() {}
+};
+/* ================= 순행·역행: 우주에서 내려다보기 ================= */
+const imRtSpace = {
+  key: 'rtSpace', title: '우주에서 내려다보기 (지구와 행성의 시선)', look: 'model', focus: V3(0, -0.85, -1.7),
+  build(G) {
+    const S = this; S.root = new THREE.Group(); S.root.position.copy(S.focus); G.add(S.root);
+    G.add(imStars(2000, 40, 11, 1.5, 0.6));
+    S.sunM = new THREE.Group(); S.sunM.add(imGlow(0xfff0c0, 0.5), new THREE.Mesh(new THREE.SphereGeometry(0.07, 28, 18), new THREE.MeshBasicMaterial({ color: 0xfff2c8, toneMapped: false }))); S.root.add(S.sunM);
+    S.orbE = new THREE.LineLoop(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x6fa8ff, transparent: true, opacity: 0.6 })); S.orbP = new THREE.LineLoop(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xffb37a, transparent: true, opacity: 0.6 })); S.root.add(S.orbE, S.orbP);
+    S.earth = new THREE.Mesh(new THREE.SphereGeometry(0.035, 24, 16), new THREE.MeshBasicMaterial({ color: 0x4f8dff, toneMapped: false })); S.root.add(S.earth);
+    S.planet = new THREE.Mesh(new THREE.SphereGeometry(0.04, 24, 16), new THREE.MeshBasicMaterial({ color: 0xff7a4a, toneMapped: false })); S.root.add(S.planet);
+    S.eLab = imLabel('지구', null, 0.16); S.pLab = imLabel('화성', null, 0.16); S.root.add(S.eLab, S.pLab);
+    S.Rz = 3.4; // zodiac band around the Sun
+    const zt = canvasTex(4096, 512, g => { g.fillStyle = 'rgba(8,12,28,.55)'; g.fillRect(0, 0, 4096, 512); const R = snRand(5); for (let i = 0; i < 1400; i++) { g.fillStyle = `rgba(220,230,255,${0.3 + R() * 0.6})`; g.fillRect(R() * 4096, R() * 512, 2.2, 2.2); }
+      g.strokeStyle = 'rgba(255,209,102,.6)'; g.setLineDash([24, 18]); g.lineWidth = 4; g.beginPath(); g.moveTo(0, 256); g.lineTo(4096, 256); g.stroke(); g.setLineDash([]);
+      for (const c of RT_STARS.cons) { const X = l => (360 - ((l % 360) + 360) % 360) / 360 * 4096, Y = b => 256 - b * 10; g.strokeStyle = 'rgba(150,175,235,.7)'; g.lineWidth = 3; g.beginPath(); c.st.forEach(([l, b], i) => { i ? g.lineTo(X(l), Y(b)) : g.moveTo(X(l), Y(b)); }); g.stroke(); for (const [l, b] of c.st) { g.fillStyle = '#e8eeff'; g.beginPath(); g.arc(X(l), Y(b), 6, 0, 7); g.fill(); } g.fillStyle = '#9fb6ff'; g.font = `800 44px ${FONT}`; g.textAlign = 'center'; g.fillText(c.n, X(c.c), 470); g.textAlign = 'left'; } });
+    zt.wrapS = THREE.RepeatWrapping;
+    S.band = new THREE.Mesh(new THREE.CylinderGeometry(S.Rz, S.Rz, 1.0, 128, 1, true), new THREE.MeshBasicMaterial({ map: zt, side: THREE.DoubleSide, transparent: true, depthWrite: false, toneMapped: false })); S.band.scale.x = -1; S.root.add(S.band);
+    S.sight = new THREE.Line(new THREE.BufferGeometry().setFromPoints([V3(), V3(1, 0, 0)]), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 })); S.sight.frustumCulled = false; S.root.add(S.sight);
+    S.mark = new THREE.Group(); S.mark.add(imGlow(0xffffff, 0.35), new THREE.Mesh(new THREE.SphereGeometry(0.035, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }))); S.root.add(S.mark);
+    S.trail = imTrailLine(); S.root.add(S.trail);
+    S.hist = new THREE.Group(); S.root.add(S.hist);
+    S.note = imLabel('우주에서 본 지구와 행성', '흰 선 = 지구에서 행성을 바라보는 방향 · 띠 = 먼 별자리', 0.9); S.note.position.set(0, 0.95, -S.Rz * 0.2); S.root.add(S.note);
+    S.C = imConsole(G, rtx.pickables, imRtConsoleRows([['hist', '시선 기록', 0.075, 0x2b4a3a, () => { imRtState.hist = !imRtState.hist; if (!imRtState.hist) S.clearHist(); else S.histT = -1e9; immRtSyncBtns(); }], ['sw', '지구에서 보기', 0.09, 0x2b54c9, () => immEnter(imRtSky)]]));
+  },
+  clearHist() { for (const c of [...this.hist.children]) { this.hist.remove(c); c.geometry && c.geometry.dispose(); } this.histN = 0; },
+  reset() { this.clearHist(); this.rot = null; },
+  enter() { rtx.play = false; rtx.playTo = null; this.rot = null; this.clearHist(); this.histT = -1e9; immRtSyncBtns(); },
+  pos(k, t) { const h = rtHelio(k, t), a = h.L * RT_RAD - this.rot, r = Math.hypot(h.x, h.y) * this.sc; return V3(r * Math.cos(a), h.z * this.sc * 3, -r * Math.sin(a)); },
+  update(dt) {
+    const S = this, k = rtx.sel, P = RT_P[k]; imRtStep(dt);
+    const maxA = Math.max(P.a, 1.0); S.sc = (P.a > 1 ? 1.55 : 1.4) / Math.max(P.a, 1);
+    if (S.rot == null) { const g = rtGeo(k, rtx.t); S.rot = (g.lam - 90) * RT_RAD; S.band.rotation.y = Math.PI / 2 - S.rot; S.histT = -1e9; } // planet's sky direction straight ahead
+    if (S.orbSig !== k) { S.orbSig = k; const ring = a => Array.from({ length: 160 }, (_, i) => { const t = i / 160 * Math.PI * 2; return V3(a * S.sc * Math.cos(t), 0, -a * S.sc * Math.sin(t)); }); S.orbE.geometry.setFromPoints(ring(1)); S.orbP.geometry.setFromPoints(ring(P.a)); S.planet.material.color.set(P.col); imSetLabel(S.pLab, P.n); S.clearHist(); }
+    const E = S.pos('earth', rtx.t), Pp = S.pos(k, rtx.t); S.earth.position.copy(E); S.planet.position.copy(Pp); S.eLab.position.copy(E).add(V3(0, 0.08, 0)); S.pLab.position.copy(Pp).add(V3(0, 0.09, 0));
+    const v = immViewer(V3()); S.root.worldToLocal(IMM.g.localToWorld(v)); S.eLab.lookAt(v); S.pLab.lookAt(v); S.note.lookAt(v.x, S.note.position.y, v.z);
+    const hit = S.project(E, Pp); S.sight.geometry.setFromPoints([E, hit]); S.mark.position.copy(hit);
+    // trail on the band, coloured by state
+    const tr = rtx.trail, n = tr.length;
+    if (n !== S.trN || tr[n - 1] !== S.trLast) { S.trN = n; S.trLast = tr[n - 1]; const pos = [], col = []; for (const s of tr) { const q = S.project(S.pos('earth', s.t), S.pos(k, s.t)); pos.push(q.x, q.y, q.z); col.push(...IM_STC[s.s]); } S.trail.geometry.dispose(); S.trail.geometry = new THREE.BufferGeometry(); S.trail.geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); S.trail.geometry.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); }
+    if (imRtState.hist && rtx.t - S.histT >= 20) { S.histT = rtx.t; S.histN = (S.histN || 0) + 1; const c = new THREE.Color().setHSL((S.histN * 0.09) % 1, 0.8, 0.65); const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints([E.clone(), hit.clone()]), new THREE.LineBasicMaterial({ color: c, transparent: true, opacity: 0.8 })); ln.frustumCulled = false; S.hist.add(ln); for (const q of [E, Pp, hit]) { const d = new THREE.Mesh(new THREE.SphereGeometry(q === hit ? 0.03 : 0.014, 10, 8), new THREE.MeshBasicMaterial({ color: c, toneMapped: false })); d.position.copy(q); S.hist.add(d); } const lb = imLabel(`${S.histN}`, null, 0.12, 'rgba(0,0,0,0)', `#${c.getHexString()}`); lb.position.copy(hit).add(V3(0, 0.1, 0)); lb.lookAt(0, hit.y, 0); S.hist.add(lb); if (S.hist.children.length > 5 * 14) S.hist.remove(...S.hist.children.slice(0, 5)); }
+    const g = rtGeo(k, rtx.t), st = rtState(k, rtx.t), isig = `${rtDate(rtx.t)}|${st}`; if (isig !== S.iSig) { S.iSig = isig; imSetLabel(S.C.info, `${rtDate(rtx.t)} · ${P.n} ${st}`, st === '역행' ? '지구가 행성을 앞지르는 중 → 시선이 거꾸로 돌아요' : '시선의 끝이 별자리 띠를 따라 움직여요'); }
+    void maxA; void g;
+  },
+  project(E, Pp) { // extend Earth → planet to the zodiac band (radius Rz around the Sun); vertical is exaggerated
+    const d = Pp.clone().sub(E), dx = d.x, dz = d.z, a = dx * dx + dz * dz, b = 2 * (E.x * dx + E.z * dz), c = E.x * E.x + E.z * E.z - this.Rz * this.Rz, t = (-b + Math.sqrt(Math.max(0, b * b - 4 * a * c))) / (2 * a);
+    const q = E.clone().addScaledVector(d, t); q.y = clamp(q.y * 1.2, -0.45, 0.45); return q;
+  },
+  exit() {}
+};
+const IM_RT_SCN = [imRtSky, imRtSpace];
+
+IMS.rtSky = imRtSky; IMS.rtSpace = imRtSpace;
+
+/* ===================================================================
+   몰입 보기 2: 식 현상 · 별자리 입체 · 연주 시차 · 우리은하
+   =================================================================== */
+const IM_D = Math.PI / 180;
+const imSmooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+function imBarItems() {
+  const b = IMM.on && IMM.on.C && IMM.on.C.userData.btns; if (!b) return [];
+  const it = Object.entries(b).map(([id, m]) => ({ id: 'im_' + id, label: m.userData.text || id, primary: id === 'out' }));
+  return [...it.filter(i => i.primary), ...it.filter(i => !i.primary)];
+}
+function imBarAction(id) {
+  if (!IMM.on || !String(id).startsWith('im_')) return false;
+  const m = IMM.on.C && IMM.on.C.userData.btns[id.slice(3)]; if (m) m.userData.owner.onClick(); renderBar(); return true;
+}
+/* wrap an experiment: bar/bar actions/leave + a small "몰입 보기" door on the bench */
+function imHook(X, entries) {
+  const b0 = X.bar, a0 = X.barAction, l0 = X.onLeave;
+  X.bar = () => IMM.on ? imBarItems() : [...(b0 ? b0() : []), ...entries.map(([id, label]) => ({ id, label }))];
+  X.barAction = id => { if (imBarAction(id)) return; const e = entries.find(e => e[0] === id); if (e) { immEnter(e[2]); return; } return a0 && a0(id); };
+  X.onLeave = () => { immLeave(true); return l0 && l0(); };
+}
+function imDoor(X, G, pos, entries, rotY = 0, title = 'VR 몰입 보기') {
+  const B = new THREE.Group(); B.position.copy(pos); B.rotation.y = rotY; G.add(B);
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.009, 0.1, 12), M.steel); post.position.y = 0.05; B.add(post);
+  const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.03, 0.006, 24), M.dark); foot.position.y = 0.003; B.add(foot);
+  const D = new THREE.Group(); D.position.set(0, 0.1, 0); D.rotation.x = 0.75; B.add(D);
+  const ws = entries.map(e => e[3] || 0.1), tw = ws.reduce((a, b) => a + b + 0.01, -0.01);
+  const slab = new THREE.Mesh(new RoundedBoxGeometry(tw + 0.024, 0.008, 0.058, 2, 0.004), new THREE.MeshStandardMaterial({ color: 0x1d2433, roughness: 0.5 })); slab.position.set(0, 0.004, -0.006); D.add(slab);
+  const tl = csLabel(title, null, 0.085, '#1d2433', '#9fd8ff'); tl.rotation.x = -Math.PI / 2; tl.position.set(-tw / 2 + 0.042, 0.0085, -0.026); D.add(tl);
+  let x = -tw / 2; const cols = [0x2b54c9, 0x5a3fa0, 0x9a4a2a, 0x2d7a5a];
+  entries.forEach(([id, label, sc, w = 0.1], i) => {
+    const bm = new THREE.Mesh(new RoundedBoxGeometry(w, 0.012, 0.026, 2, 0.004), new THREE.MeshStandardMaterial({ color: cols[i % cols.length], roughness: 0.45 }));
+    bm.position.set(x + w / 2, 0.012, 0.006); D.add(bm);
+    const tex = canvasTex(320, 96, g => { g.fillStyle = '#fff'; g.textAlign = 'center'; fitFont(g, label, 900, 46, 300); g.fillText(label, 160, 64); g.textAlign = 'left'; });
+    const lab = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.95, 0.022), new THREE.MeshBasicMaterial({ map: tex, transparent: true })); lab.rotation.x = -Math.PI / 2; lab.position.y = 0.0062; lab.userData.noRest = true; bm.add(lab);
+    const o = { kind: 'btn', root: bm, onClick: () => { bm.position.y = 0.009; setTimeout(() => { bm.position.y = 0.012; }, 150); immEnter(sc); } }; own(o, [bm], X.pickables);
+    x += w + 0.01;
+  });
+  return B;
+}
+/* label that keeps a constant angular size: call imFace(label, viewer, deg) every frame */
+function imFace(m, v, k = 0.08) { const d = m.getWorldPosition(V3()).distanceTo(IMM.g.localToWorld(v.clone())); m.scale.setScalar(Math.max(0.01, d * k)); m.lookAt(IMM.g.localToWorld(v.clone())); }
+function imSkyDome(R, uniforms, frag) {
+  const m = new THREE.ShaderMaterial({ uniforms, side: THREE.BackSide, depthWrite: false, toneMapped: false,
+    vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }', fragmentShader: frag });
+  const s = new THREE.Mesh(new THREE.SphereGeometry(R, 48, 24), m); s.renderOrder = -5; s.userData.noRest = true; return s;
+}
+function imCircleCover(r1, r2, d) { // fraction of circle r1 covered by circle r2 at centre distance d
+  if (d >= r1 + r2) return 0; if (d <= Math.abs(r2 - r1)) return r2 >= r1 ? 1 : (r2 * r2) / (r1 * r1);
+  const a = Math.acos(clamp((d * d + r1 * r1 - r2 * r2) / (2 * d * r1), -1, 1)), b = Math.acos(clamp((d * d + r2 * r2 - r1 * r1) / (2 * d * r2), -1, 1));
+  const A = r1 * r1 * a + r2 * r2 * b - 0.5 * Math.sqrt(Math.max(0, (-d + r1 + r2) * (d + r1 - r2) * (d - r1 + r2) * (d + r1 + r2)));
+  return clamp(A / (Math.PI * r1 * r1), 0, 1);
+}
+/* horizon silhouette (hills and trees) on a cylinder around the viewer */
+function imHorizon(R, h, seed, col = '#05070a') {
+  const t = canvasTex(4096, 256, g => { const Rn = snRand(seed); g.fillStyle = col; g.beginPath(); g.moveTo(0, 256); let y = 200;
+    for (let x = 0; x <= 4096; x += 16) { y = clamp(y + (Rn() - 0.5) * 14, 150, 230); g.lineTo(x, y); } g.lineTo(4096, 256); g.closePath(); g.fill();
+    for (let i = 0; i < 70; i++) { const x = Rn() * 4096, hh = 30 + Rn() * 70, w = 10 + Rn() * 22; g.beginPath(); g.moveTo(x - w, 225); g.lineTo(x, 225 - hh); g.lineTo(x + w, 225); g.fill(); }
+    for (let i = 0; i < 6; i++) { const x = Rn() * 4096; g.fillRect(x, 150 + Rn() * 30, 34 + Rn() * 50, 90); } });
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(R, R, h, 96, 1, true), new THREE.MeshBasicMaterial({ map: t, transparent: true, side: THREE.BackSide, depthWrite: false, toneMapped: false }));
+  m.position.y = h / 2 - 2.2; m.renderOrder = -3; m.userData.noRest = true; return m;
+}
+function imGround(R, y, c0, c1) {
+  const t = canvasTex(512, 512, g => { const gr = g.createRadialGradient(256, 256, 0, 256, 256, 256); gr.addColorStop(0, c0); gr.addColorStop(1, c1); g.fillStyle = gr; g.fillRect(0, 0, 512, 512); });
+  const m = new THREE.Mesh(new THREE.CircleGeometry(R, 64), new THREE.MeshBasicMaterial({ map: t, toneMapped: false })); m.rotation.x = -Math.PI / 2; m.position.y = y; m.renderOrder = -4; m.userData.noRest = true; return m;
+}
+const imFmtMin = m => { const a = Math.round(Math.abs(m)); if (a < 1) return '최대 식'; const h = Math.floor(a / 60), mm = a % 60, s = h ? `${h}시간 ${mm}분` : `${mm}분`; return m < 0 ? `최대 식 ${s} 전` : `최대 식 ${s} 후`; };
+
+
+/* ======================= 식 현상 ======================= */
+const IM_EC = { play: true, spd: 0, ts: -70, tl: -150, tm: -170, total: true, shadow: true, EX: 2.5 };
+const IM_EC_SPD = [[1, 2, 5], [3, 6, 15], [3, 6, 15]];
+function imEcT(sc) { return sc === IMS.ecSun ? 'ts' : sc === IMS.ecMoon ? 'tl' : 'tm'; }
+function imEcRange(sc) { return sc === IMS.ecSun ? 80 : sc === IMS.ecMoon ? 150 : 180; }
+function imEcRows(sc, extra) {
+  const k = () => imEcT(IMM.on || sc), si = () => (IMM.on || sc) === IMS.ecSun ? 0 : 1;
+  const others = [['ecSun', '지구에서 일식', 0.085, 0xb07a1a], ['ecMoon', '달에서 월식', 0.085, 0x9a3a2a], ['ecSky', '지구에서 월식', 0.085, 0x6a3a8a]].filter(o => IMS[o[0]] !== sc).map(([id, l, w, c]) => [id, l, w, c, () => immEnter(IMS[id])]);
+  return [
+    [['play', () => IM_EC.play ? '멈춤' : '재생', 0.06, 0x0e7a66, () => { IM_EC.play = !IM_EC.play; tick(0.8); }],
+     ['spd', () => `1초에 ${IM_EC_SPD[si()][IM_EC.spd]}분`, 0.085, 0x4a5a6a, () => { IM_EC.spd = (IM_EC.spd + 1) % 3; tick(0.6); }],
+     ['m', '−10분', 0.055, 0x4a5a6a, () => { IM_EC[k()] = clamp(IM_EC[k()] - 10, -imEcRange(IMM.on), imEcRange(IMM.on)); }],
+     ['p', '+10분', 0.055, 0x4a5a6a, () => { IM_EC[k()] = clamp(IM_EC[k()] + 10, -imEcRange(IMM.on), imEcRange(IMM.on)); }],
+     ['st', '처음부터', 0.07, 0x4a5a6a, () => { IM_EC[k()] = -imEcRange(IMM.on); IM_EC.play = true; }], ...extra],
+    [...others, ['out', '실험실로', 0.07, 0xc0562a, () => immLeave()]]
+  ];
+}
+function imEcStep(sc, dt) {
+  const k = imEcT(sc), R = imEcRange(sc); if (!IM_EC.play) return;
+  let v = IM_EC_SPD[sc === IMS.ecSun ? 0 : 1][IM_EC.spd]; if (sc.slow) v *= sc.slow();
+  IM_EC[k] += dt * v; if (IM_EC[k] >= R) { IM_EC[k] = R; IM_EC.play = false; sc.C.userData.sync(); renderBar(); }
+}
+function imCoronaTex() {
+  return canvasTex(512, 512, g => { const Rn = snRand(31); g.translate(256, 256); g.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 90; i++) { const a = Rn() * Math.PI * 2, L = 90 + Rn() * 150 * (0.6 + 0.4 * Math.abs(Math.cos(a))), w = 6 + Rn() * 16; const gr = g.createLinearGradient(0, 0, Math.cos(a) * L, Math.sin(a) * L); gr.addColorStop(0.15, 'rgba(230,236,255,.22)'); gr.addColorStop(1, 'rgba(230,236,255,0)'); g.strokeStyle = gr; g.lineWidth = w; g.beginPath(); g.moveTo(Math.cos(a) * 40, Math.sin(a) * 40); g.lineTo(Math.cos(a) * L, Math.sin(a) * L); g.stroke(); }
+    const r = g.createRadialGradient(0, 0, 40, 0, 0, 150); r.addColorStop(0, 'rgba(255,255,255,.9)'); r.addColorStop(0.3, 'rgba(220,230,255,.35)'); r.addColorStop(1, 'rgba(200,215,255,0)'); g.fillStyle = r; g.beginPath(); g.arc(0, 0, 150, 0, 7); g.fill();
+    g.fillStyle = 'rgba(255,80,110,.85)'; for (let i = 0; i < 5; i++) { const a = Rn() * 7; g.beginPath(); g.ellipse(Math.cos(a) * 45, Math.sin(a) * 45, 4 + Rn() * 4, 2 + Rn() * 2, a, 0, 7); g.fill(); } });
+}
+const IM_SKYFRAG = `uniform float uDay; uniform float uTot; uniform vec3 uSun; varying vec3 vD;
+void main(){ float y = vD.y; float h = clamp(1.0 - abs(y) * 3.0, 0.0, 1.0);
+ vec3 day = mix(vec3(0.62,0.80,0.95), vec3(0.16,0.42,0.85), clamp(y * 1.6, 0.0, 1.0));
+ vec3 night = mix(vec3(0.05,0.07,0.13), vec3(0.01,0.015,0.04), clamp(y * 2.0, 0.0, 1.0));
+ vec3 c = mix(night, day, uDay);
+ c += uTot * pow(h, 2.5) * vec3(0.95,0.48,0.20) * (y > -0.05 ? 1.0 : 0.3);
+ float sd = max(dot(normalize(vD), uSun), 0.0); c += uDay * pow(sd, 40.0) * vec3(0.5,0.45,0.35);
+ gl_FragColor = vec4(c, 1.0); }`;
+/* ---------- 지구에서 본 일식 ---------- */
+IMS.ecSun = {
+  key: 'ecSun', title: '지구에서 본 일식', look: 'sky',
+  build(G) {
+    const S = this, R = 60; S.R = R; S.sky = new THREE.Group(); G.add(S.sky);
+    S.U = { uDay: { value: 1 }, uTot: { value: 0 }, uSun: { value: V3() } };
+    S.sky.add(imSkyDome(R * 1.4, S.U, IM_SKYFRAG));
+    S.stars = imStars(1800, R * 1.3, 17, 1.6, 0); S.sky.add(S.stars);
+    S.alt = 20 * IM_D; S.dir = V3(0, Math.sin(S.alt), -Math.cos(S.alt)); S.U.uSun.value.copy(S.dir);
+    S.e1 = V3(1, 0, 0); S.e2 = V3().crossVectors(S.dir, S.e1).negate().normalize();
+    S.rs = R * Math.tan(0.2665 * IM_EC.EX * IM_D);
+    S.sun = new THREE.Mesh(new THREE.CircleGeometry(S.rs, 64), new THREE.MeshBasicMaterial({ color: 0xfffbea, toneMapped: false })); S.sun.position.copy(S.dir).multiplyScalar(R); S.sun.lookAt(0, 0, 0); S.sun.renderOrder = 1; S.sky.add(S.sun);
+    S.glow = imGlow(0xfff0c8, S.rs * 9); S.glow.position.copy(S.sun.position); S.glow.renderOrder = 0; S.sky.add(S.glow);
+    S.corona = new THREE.Sprite(new THREE.SpriteMaterial({ map: imCoronaTex(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, opacity: 0 })); S.corona.scale.setScalar(S.rs * 7.5); S.corona.position.copy(S.dir).multiplyScalar(R * 0.995); S.corona.renderOrder = 2; S.sky.add(S.corona);
+    S.moon = new THREE.Mesh(new THREE.CircleGeometry(1, 64), new THREE.MeshBasicMaterial({ color: 0x000000, toneMapped: false })); S.moon.renderOrder = 3; S.sky.add(S.moon);
+    S.ring = imGlow(0xffffff, S.rs * 2.2); S.ring.renderOrder = 4; S.sky.add(S.ring);
+    S.pl = [['금성', 18, 22], ['목성', -40, 18]].map(([n, az, al]) => { const g = new THREE.Group(), d = V3(Math.sin(az * IM_D) * Math.cos(al * IM_D), Math.sin(al * IM_D), -Math.cos(az * IM_D) * Math.cos(al * IM_D)).multiplyScalar(R * 0.98); g.position.copy(d); const s = imGlow(0xfff6e0, 1.2); g.add(s); const l = imLabel(n, null, 2.2, 'rgba(10,16,30,.5)'); l.position.y = 1.5; g.add(l); g.lookAt(0, 0, 0); S.sky.add(g); g.userData.s = s; g.userData.l = l; return g; });
+    S.ground = imGround(R, -2.2, '#3c5a2c', '#2a3d22'); S.sky.add(S.ground);
+    S.hz = imHorizon(R * 0.9, 12, 5, '#1a2614'); S.sky.add(S.hz);
+    S.warn = imLabel('⚠ 실제 태양은 반드시 태양 필터로 보아야 해요', '개기 일식의 그 짧은 순간만 맨눈으로 볼 수 있어요', 9, 'rgba(120,30,20,.8)'); S.warn.position.copy(S.dir).multiplyScalar(R * 0.9).addScaledVector(V3(0, -1, 0), 7); S.warn.lookAt(0, 0, 0); S.sky.add(S.warn);
+    S.note = imLabel('해와 달의 크기는 2.5배로 키웠어요 (크기 비는 실제와 같아요)', null, 8, 'rgba(10,16,30,.5)'); S.note.position.copy(S.dir).multiplyScalar(R * 0.9).addScaledVector(V3(0, 1, 0), 7.5); S.note.lookAt(0, 0, 0); S.sky.add(S.note);
+    S.C = imConsole(G, this.X.pickables, imEcRows(S, [['tot', () => IM_EC.total ? '개기 일식' : '금환 일식', 0.075, 0x9a6a1a, () => { IM_EC.total = !IM_EC.total; IM_EC.ts = -40; IM_EC.play = true; log(IM_EC.total ? '달이 가까울 때(근지점) — 달이 태양을 다 가려요' : '달이 멀 때(원지점) — 달이 작아 보여 태양 가장자리가 고리처럼 남아요', true); }]]));
+  },
+  km() { return IM_EC.total ? 1.07 : 0.93; },
+  slow() { const c = this.cov || 0; return c > 0.96 ? 0.25 : c > 0.85 ? 0.55 : 1; },
+  enter() { if (IM_EC.ts >= 79) IM_EC.ts = -70; IM_EC.play = true; },
+  update(dt) {
+    const S = this; imEcStep(S, dt); S.sky.position.copy(immViewer(V3()));
+    const t = IM_EC.ts, km = S.km(), x = -t * 0.0275, y0 = 0.02, d = Math.hypot(x, y0), cov = imCircleCover(1, km, d); S.cov = cov;
+    const pos = S.dir.clone().multiplyScalar(S.R * 0.99).addScaledVector(S.e1, x * S.rs).addScaledVector(S.e2, y0 * S.rs);
+    S.moon.position.copy(pos); S.moon.lookAt(0, 0, 0); S.moon.scale.setScalar(S.rs * km * 0.99);
+    const L = 1 - cov, tot = IM_EC.total && L < 1e-4 ? 1 : 0; S.totS = (S.totS || 0) + (tot - (S.totS || 0)) * Math.min(1, dt * 3);
+    const day = Math.max(0.03, Math.pow(L, 0.4)); S.U.uDay.value = day; S.U.uTot.value = S.totS * 0.9 + (1 - day) * 0.15;
+    const sky = new THREE.Color().setRGB(0.4 * day + 0.02, 0.6 * day + 0.03, 0.9 * day + 0.06); S.moon.material.color.copy(sky).multiplyScalar(0.92);
+    S.glow.material.opacity = Math.pow(L, 0.6); S.glow.scale.setScalar(S.rs * (3 + 6 * Math.pow(L, 0.5)));
+    S.corona.material.opacity = S.totS; S.stars.material.opacity = clamp(1 - day * 2.2, 0, 1);
+    for (const p of S.pl) { p.userData.s.material.opacity = clamp(1 - day * 2.5, 0, 1); p.userData.l.material.opacity = p.userData.s.material.opacity; }
+    const gc = 0.25 + 0.75 * day; S.ground.material.color.setRGB(gc, gc, gc); S.hz.material.color.setRGB(gc, gc, gc);
+    // diamond ring / ring of fire highlight
+    const edge = IM_EC.total ? imSmooth(0.04, 0.0, L) * (L > 0 ? 1 : 0) : 0; const dir = d > 1e-6 ? V3().addScaledVector(S.e1, -x / d).addScaledVector(S.e2, -y0 / d) : S.e2.clone();
+    S.ring.position.copy(S.dir).multiplyScalar(S.R * 0.985).addScaledVector(dir, S.rs); S.ring.material.opacity = edge; S.ring.scale.setScalar(S.rs * (1.5 + 3 * edge));
+    S.warn.visible = !tot;
+    const ph = cov <= 0 ? (t < 0 ? '아직 시작 전' : '일식이 끝났어요') : tot ? '개기 일식 — 코로나가 보여요!' : (!IM_EC.total && d < 1 - km) ? '금환 일식 — 고리 모양' : '부분 일식';
+    const isig = `${Math.round(t)}|${Math.round(cov * 100)}|${ph}`; if (isig !== S.iSig) { S.iSig = isig; imSetLabel(S.C.info, `${imFmtMin(t)} · 태양이 ${Math.round(cov * 100)}% 가려짐`, ph); }
+  }
+};
+/* ---------- 달에서 본 월식 ---------- */
+IMS.ecMoon = {
+  key: 'ecMoon', title: '달에 서서 본 월식', look: 'sky',
+  build(G) {
+    const S = this, R = 60; S.R = R; S.sky = new THREE.Group(); G.add(S.sky);
+    S.sky.add(imStars(3200, R * 1.3, 23, 1.7, 0.95));
+    S.alt = 16 * IM_D; S.dir = V3(0, Math.sin(S.alt), -Math.cos(S.alt)); S.e1 = V3(1, 0, 0); S.e2 = V3().crossVectors(S.dir, S.e1).negate().normalize();
+    S.re = R * 0.9 * Math.tan(0.95 * IM_EC.EX * IM_D); S.rsun = R * Math.tan(0.2665 * IM_EC.EX * IM_D);
+    S.earth = new THREE.Mesh(new THREE.SphereGeometry(S.re, 48, 32), new THREE.MeshBasicMaterial({ color: 0x03050a, toneMapped: false })); S.earth.position.copy(S.dir).multiplyScalar(R * 0.9); S.earth.renderOrder = 2; S.sky.add(S.earth);
+    const lt = canvasTex(512, 512, g => { const Rn = snRand(8); for (let i = 0; i < 260; i++) { const a = Rn() * 7, r = Math.sqrt(Rn()) * 200; g.fillStyle = `rgba(255,200,120,${0.25 + Rn() * 0.5})`; g.fillRect(256 + Math.cos(a) * r, 256 + Math.sin(a) * r * 0.8, 2, 2); } });
+    S.lights = new THREE.Mesh(new THREE.CircleGeometry(S.re * 0.98, 48), new THREE.MeshBasicMaterial({ map: lt, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, opacity: 0.6 })); S.lights.position.copy(S.dir).multiplyScalar(R * 0.9 - S.re - 0.01); S.lights.lookAt(0, 0, 0); S.lights.renderOrder = 3; S.sky.add(S.lights);
+    const at = canvasTex(512, 512, g => { const gr = g.createRadialGradient(256, 256, 200, 256, 256, 256); gr.addColorStop(0, 'rgba(255,90,40,0)'); gr.addColorStop(0.35, 'rgba(255,110,50,.95)'); gr.addColorStop(0.6, 'rgba(255,150,80,.5)'); gr.addColorStop(1, 'rgba(255,120,60,0)'); g.fillStyle = gr; g.fillRect(0, 0, 512, 512); });
+    S.atm = new THREE.Mesh(new THREE.PlaneGeometry(S.re * 2 * 256 / 200, S.re * 2 * 256 / 200), new THREE.MeshBasicMaterial({ map: at, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, opacity: 0 })); S.atm.position.copy(S.dir).multiplyScalar(R * 0.9 - S.re * 0.2); S.atm.lookAt(0, 0, 0); S.atm.renderOrder = 4; S.sky.add(S.atm);
+    S.sun = new THREE.Group(); S.sunCore = new THREE.Mesh(new THREE.CircleGeometry(S.rsun, 48), new THREE.MeshBasicMaterial({ color: 0xfffbea, toneMapped: false })); S.sunGlow = imGlow(0xfff0c8, S.rsun * 10); S.sun.add(S.sunGlow, S.sunCore); S.sky.add(S.sun);
+    S.flare = imGlow(0xffffff, S.rsun * 3); S.flare.renderOrder = 5; S.sky.add(S.flare);
+    // the Moon's own grey ground, lit by the Sun (or only by the red ring)
+    const mt = canvasTex(1024, 1024, g => { const Rn = snRand(4); g.fillStyle = '#8a8a88'; g.fillRect(0, 0, 1024, 1024); for (let i = 0; i < 3000; i++) { const v = 110 + Rn() * 60; g.fillStyle = `rgba(${v},${v},${v - 4},.35)`; g.fillRect(Rn() * 1024, Rn() * 1024, 3, 3); }
+      for (let i = 0; i < 160; i++) { const x = Rn() * 1024, y = Rn() * 1024, r = 4 + Math.pow(Rn(), 3) * 60; g.strokeStyle = 'rgba(60,60,58,.55)'; g.lineWidth = 2 + r * 0.08; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); g.fillStyle = 'rgba(70,70,68,.25)'; g.fill(); } });
+    mt.wrapS = mt.wrapT = THREE.RepeatWrapping; mt.repeat.set(6, 6);
+    S.ground = new THREE.Mesh(new THREE.CircleGeometry(R * 0.8, 64), new THREE.MeshBasicMaterial({ map: mt, toneMapped: false })); S.ground.rotation.x = -Math.PI / 2; S.ground.position.y = -1.7; S.sky.add(S.ground);
+    S.eLab = imLabel('지구', '밤쪽이 달을 향해요', 6); S.eLab.position.copy(S.dir).multiplyScalar(R * 0.88).addScaledVector(S.e2, -S.re - 3.6); S.eLab.lookAt(0, 0, 0); S.sky.add(S.eLab);
+    S.note = imLabel('지구 대기를 지나며 꺾인 붉은빛만 달에 닿아요', '그래서 월식 때 달이 붉게 보여요 · 크기는 2.5배로 키웠어요', 9, 'rgba(10,16,30,.6)'); S.note.position.copy(S.dir).multiplyScalar(R * 0.88).addScaledVector(S.e2, S.re + 4.5); S.note.lookAt(0, 0, 0); S.sky.add(S.note);
+    S.C = imConsole(G, this.X.pickables, imEcRows(S, []));
+  },
+  enter() { if (IM_EC.tl >= 149) IM_EC.tl = -150; IM_EC.play = true; },
+  update(dt) {
+    const S = this; imEcStep(S, dt); S.sky.position.copy(immViewer(V3()));
+    const t = IM_EC.tl, x = -t * 0.0097, y0 = 0.42, rr = Math.tan(0.2665 * IM_EC.EX * IM_D) / Math.tan(0.95 * IM_EC.EX * IM_D), d = Math.hypot(x, y0), cov = imCircleCover(rr, 1, d), L = 1 - cov;
+    S.sun.position.copy(S.dir).multiplyScalar(S.R).addScaledVector(S.e1, x * S.re / 0.9).addScaledVector(S.e2, y0 * S.re / 0.9); S.sun.lookAt(0, 0, 0);
+    const near = imSmooth(1.6, 1.0, d); S.atm.material.opacity = near * (0.35 + 0.65 * (1 - L));
+    const dir = d > 1e-6 ? V3().addScaledVector(S.e1, x / d).addScaledVector(S.e2, y0 / d) : S.e2.clone();
+    S.flare.position.copy(S.earth.position).addScaledVector(dir, S.re * 1.02).addScaledVector(S.dir, -S.re * 0.3); S.flare.material.opacity = cov > 0 && L > 0 ? Math.min(1, L * 3) * imSmooth(0, 0.08, L) : 0; S.flare.scale.setScalar(S.rsun * (2 + 4 * L));
+    S.sunGlow.material.opacity = 0.1 + 0.9 * L; const lit = Math.pow(L, 0.35), red = (1 - L) * near; S.ground.material.color.setRGB(0.07 + 0.93 * lit + 0.42 * red, 0.06 + 0.94 * lit + 0.12 * red, 0.06 + 0.94 * lit + 0.05 * red);
+    S.lights.material.opacity = 0.25 + 0.5 * (1 - lit);
+    const ph = cov <= 0 ? (d > 1 ? (t < 0 ? '태양이 지구에 다가가요' : '태양이 지구 뒤에서 나왔어요') : '') : L <= 0 ? '개기 월식 — 지구가 태양을 완전히 가렸어요' : '부분 월식 — 지구가 태양을 가리는 중';
+    const isig = `${Math.round(t)}|${Math.round(cov * 100)}`; if (isig !== S.iSig) { S.iSig = isig; imSetLabel(S.C.info, `${imFmtMin(t)} · 태양이 ${Math.round(cov * 100)}% 가려짐`, ph || '달에서는 지구가 태양을 가리는 "일식"이에요'); }
+  }
+};
+/* ---------- 지구에서 본 월식 ---------- */
+IMS.ecSky = {
+  key: 'ecSky', title: '지구에서 본 월식', look: 'sky',
+  build(G) {
+    const S = this, R = 60; S.R = R; S.sky = new THREE.Group(); G.add(S.sky);
+    S.U = { uDay: { value: 0 }, uTot: { value: 0 }, uSun: { value: V3(0, -1, 0) } };
+    S.sky.add(imSkyDome(R * 1.4, S.U, IM_SKYFRAG));
+    S.stars = imStars(2600, R * 1.3, 29, 1.6, 0.5); S.sky.add(S.stars);
+    S.alt = 17 * IM_D; S.dir = V3(0, Math.sin(S.alt), -Math.cos(S.alt)); S.e1 = V3(1, 0, 0); S.e2 = V3().crossVectors(S.dir, S.e1).negate().normalize();
+    S.rm = R * Math.tan(0.259 * 5 * IM_D); S.ru = 2.7; S.rp = 4.8;
+    const tex = canvasTex(512, 512, g => { const Rn = snRand(12); g.fillStyle = '#e6e4dc'; g.fillRect(0, 0, 512, 512); g.fillStyle = 'rgba(120,124,130,.55)';
+      for (const [x, y, r] of [[190, 170, 80], [300, 140, 60], [330, 250, 70], [210, 300, 55], [380, 340, 40], [150, 260, 35]]) { g.beginPath(); g.ellipse(x, y, r, r * 0.8, Rn(), 0, 7); g.fill(); }
+      for (let i = 0; i < 120; i++) { g.fillStyle = `rgba(150,150,150,${0.1 + Rn() * 0.2})`; g.beginPath(); g.arc(Rn() * 512, Rn() * 512, 2 + Rn() * 8, 0, 7); g.fill(); } });
+    S.MU = { uMap: { value: tex }, uO: { value: new THREE.Vector2() }, uRu: { value: S.ru }, uRp: { value: S.rp } };
+    S.moon = new THREE.Mesh(new THREE.CircleGeometry(S.rm, 64), new THREE.ShaderMaterial({ uniforms: S.MU, transparent: true, toneMapped: false,
+      vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: `uniform sampler2D uMap; uniform vec2 uO; uniform float uRu; uniform float uRp; varying vec2 vU;
+        void main(){ vec2 p = vU * 2.0 - 1.0; vec3 c = texture2D(uMap, vU).rgb; float r = length(p - uO);
+          float pen = mix(0.45, 1.0, clamp((r - uRu) / (uRp - uRu), 0.0, 1.0)); float um = smoothstep(uRu + 0.12, uRu - 0.12, r);
+          vec3 red = c * vec3(0.55, 0.2, 0.09) * (0.55 + 0.25 * clamp(r / uRu, 0.0, 1.0));
+          gl_FragColor = vec4(mix(c * pen, red, um), 1.0); }` }));
+    S.moon.renderOrder = 2; S.sky.add(S.moon);
+    S.mGlow = imGlow(0xeef2ff, S.rm * 7); S.sky.add(S.mGlow);
+    S.sh = new THREE.Group(); S.sky.add(S.sh);
+    const ring = (r, col, op) => { const pts = []; for (let i = 0; i <= 128; i++) { const a = i / 128 * Math.PI * 2; pts.push(V3(Math.cos(a) * r, Math.sin(a) * r, 0)); } const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineDashedMaterial({ color: col, dashSize: 0.25, gapSize: 0.18, transparent: true, opacity: op, toneMapped: false })); l.computeLineDistances(); l.frustumCulled = false; return l; };
+    S.sh.add(ring(S.ru * S.rm, 0xff7a50, 0.8), ring(S.rp * S.rm, 0x9ab0d0, 0.55));
+    const l1 = imLabel('지구의 본그림자', null, 5, 'rgba(10,16,30,.55)', '#ffb08a'); l1.position.set(0, -S.ru * S.rm - 1.2, 0); const l2 = imLabel('반그림자', null, 3.8, 'rgba(10,16,30,.55)', '#bcd0ee'); l2.position.set(0, -S.rp * S.rm - 1.2, 0); S.sh.add(l1, l2);
+    S.sh.position.copy(S.dir).multiplyScalar(R * 0.995); S.sh.lookAt(0, 0, 0);
+    S.ground = imGround(R, -2.2, '#121a14', '#0c120e'); S.sky.add(S.ground); S.hz = imHorizon(R * 0.9, 12, 9, '#04060a'); S.sky.add(S.hz);
+    S.note = imLabel('달과 그림자를 5배로 키웠어요 · 그림자는 태양 반대쪽에 그대로 있어요', '달이 서 → 동으로 지구 그림자를 지나가요', 9, 'rgba(10,16,30,.55)'); S.note.position.copy(S.dir).multiplyScalar(R * 0.9).addScaledVector(V3(0, 1, 0), 9); S.note.lookAt(0, 0, 0); S.sky.add(S.note);
+    S.C = imConsole(G, this.X.pickables, imEcRows(S, [['shd', () => IM_EC.shadow ? '그림자 숨기기' : '그림자 보기', 0.085, 0x6a3a8a, () => { IM_EC.shadow = !IM_EC.shadow; }]]));
+  },
+  enter() { if (IM_EC.tm >= 179) IM_EC.tm = -170; IM_EC.play = true; },
+  update(dt) {
+    const S = this; imEcStep(S, dt); S.sky.position.copy(immViewer(V3()));
+    const t = IM_EC.tm, x = t * 0.0333, y0 = 0.6; // moon moves west → east (right → left as we face south-ish: east on the left)
+    S.moon.position.copy(S.dir).multiplyScalar(S.R * 0.99).addScaledVector(S.e1, -x * S.rm).addScaledVector(S.e2, y0 * S.rm); S.moon.lookAt(0, 0, 0);
+    S.MU.uO.value.set(x, -y0); S.mGlow.position.copy(S.moon.position);
+    const d = Math.hypot(x, y0), inU = imCircleCover(1, S.ru, d), light = (1 - inU) * (0.55 + 0.45 * imSmooth(S.ru + 1, S.rp + 1, d));
+    S.mGlow.material.opacity = 0.15 + 0.85 * light; S.stars.material.opacity = 0.45 + 0.55 * (1 - light); S.U.uDay.value = 0.05 * light;
+    S.sh.visible = IM_EC.shadow;
+    const ph = inU >= 0.999 ? '개기 월식 — 달 전체가 붉게!' : inU > 0 ? '부분 월식 — 달이 본그림자에 들어가는 중' : d < S.rp + 1 ? '반영식 — 살짝 어두워져요' : (t < 0 ? '보름달 — 아직 그림자 밖' : '월식이 끝났어요');
+    const isig = `${Math.round(t)}|${Math.round(inU * 100)}`; if (isig !== S.iSig) { S.iSig = isig; imSetLabel(S.C.info, `${imFmtMin(t)} · 달의 ${Math.round(inU * 100)}%가 본그림자 속`, ph); }
+  }
+};
+
+IMS.ecSun.X = IMS.ecMoon.X = IMS.ecSky.X = ecx;
+imHook(ecx, [['imEs', '지구에서 일식 보기', IMS.ecSun], ['imEm', '달에서 월식 보기', IMS.ecMoon], ['imEk', '지구에서 월식 보기', IMS.ecSky]]);
+imDoor(ecx, ecx.g, V3(-0.43, 0, 0.1), [['imEs', '지구에서 일식', IMS.ecSun, 0.085], ['imEm', '달에서 월식', IMS.ecMoon, 0.085], ['imEk', '지구에서 월식', IMS.ecSky, 0.085]], 0.45);
+ecx.help.push('<b>VR 몰입 보기</b>(왼쪽 받침대·아래 버튼): [지구에서 일식] 낮하늘이 어두워지고 코로나가 보여요(개기/금환 전환). [달에서 월식] 달 위에 서서 지구가 태양을 가리는 모습과 붉은 대기 고리를 봐요. [지구에서 월식] 달이 지구 그림자를 지나가요.');
 
 const EXPS = { deep, ecl: ecx, strat: stx, rock: rkx, retro: rtx };
 const LVMAP = { deep: DEEP_LV, ecl: EC_LV, strat: ST_LV, rock: RK_LV, retro: RT_LV };
@@ -5034,7 +5488,7 @@ const inputs = [0, 1].map(makeInput);
 function makeInput(i) {
   const ctrl = renderer.xr.getController(i), grip = renderer.xr.getControllerGrip(i), hand = renderer.xr.getHand(i);
   scene.add(ctrl, grip, hand);
-  const st = { i, ctrl, grip, hand, source: null, isHand: false, hasGrip: false, holding: null, grabBtn: null, offset: new THREE.Matrix4(), frame: new THREE.Matrix4(), pinch: false, mid: false, squeezingOther: null, pokeZ: new Map(), pokeCool: 0, hover: null };
+  const st = { i, ctrl, grip, hand, source: null, isHand: false, hasGrip: false, holding: null, grabBtn: null, offset: new THREE.Matrix4(), frame: new THREE.Matrix4(), pinch: false, mid: false, squeezingOther: null, pokeZ: new Map(), pokeArm: new Map(), btnArm: new Map(), pokeCool: 0, hover: null, nearScr: null, nearBtn: null, hov3: null, stableHit: null, stableT: 0 };
   st.ray = new THREE.Line(new THREE.BufferGeometry().setFromPoints([V3(), V3(0, 0, -1)]), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5 })); st.ray.visible = false; ctrl.add(st.ray);
   st.cursor = new THREE.Mesh(new THREE.SphereGeometry(0.004, 12, 8), new THREE.MeshBasicMaterial({ color: 0x19c79f, toneMapped: false })); st.cursor.visible = false; scene.add(st.cursor);
   st.model = cmf.createControllerModel(grip); grip.add(st.model);
@@ -5079,7 +5533,8 @@ function press(st, b) {
   const f = handFrame(st); if (!f) return;
   const near = findNear(V3().setFromMatrixPosition(f), st.isHand ? 0.04 : 0.07, st);
   if (near) return grab(st, near, f, false, b);
-  const h = rayHit(st);
+  const h = st.isHand && performance.now() - st.stableT < 450 ? st.stableHit : rayHit(st);
+  if (st.isHand && (st.nearScr || st.nearBtn) && !(h && h.obj && !h.obj.onClick)) return;
   if (h && h.button) return clickScreen(h.screen, h.button);
   if (h && h.obj && h.obj.onClick) { h.obj.onClick(h.point.clone().applyMatrix4(labInv)); haptic(st, 0.4, 25); return; }
   if (h && h.obj && !(h.obj.held && h.obj.held !== st)) return grab(st, h.obj, f, true, b);
@@ -5108,6 +5563,55 @@ function btnUp(st, b) {
   if (st.holding) { if (b === st.grabBtn) release(st); else setSqueeze(st.holding, false); return; }
   if (st.squeezingOther) { setSqueeze(st.squeezingOther, false); st.squeezingOther = null; }
 }
+const _pk = V3(), _ws = V3();
+function screenBtnNear(s, px, py, pad) {
+  let best = null, bd = Infinity;
+  for (const b of s.buttons) { const dx = Math.max(b.x - px, 0, px - (b.x + b.w)), dy = Math.max(b.y - py, 0, py - (b.y + b.h)), d = Math.hypot(dx, dy); if (d <= pad && d < bd) { bd = d; best = b; } }
+  return best;
+}
+/* fingertip poke on the floating screens: armed above the surface, fires once when the tip reaches it */
+function pokeScreens(st, ix) {
+  const tipR = clamp(st.hand.joints['index-finger-tip']?.jointRadius || 0.008, 0.005, 0.012);
+  let best = null;
+  for (const s of screens) {
+    if (!s.live() || !isShown(s.mesh)) { st.pokeArm.delete(s); continue; }
+    s.mesh.getWorldScale(_ws);
+    const lp = s.mesh.worldToLocal(_pk.copy(ix)), zW = lp.z * _ws.z;
+    if (Math.abs(lp.x) > s.w / 2 + 0.015 / _ws.x || Math.abs(lp.y) > s.h / 2 + 0.015 / _ws.y || zW < -0.08 || zW > 0.15) { st.pokeArm.delete(s); continue; }
+    const px = (lp.x / s.w + 0.5) * s.cw, py = (0.5 - lp.y / s.h) * s.ch, b = screenBtnNear(s, px, py, 0.009 / (s.w * _ws.x) * s.cw), gap = zW - tipR;
+    if (!best || zW < best.z) best = { s, z: zW, b, lp: lp.clone() };
+    const armed = st.pokeArm.has(s) ? st.pokeArm.get(s) : gap > 0.004;
+    if (armed && gap <= 0.004) { st.pokeArm.set(s, false); if (b && !st.pokeCool) { clickScreen(s, b.id); st.pokeCool = 0.3; haptic(st, 0.35, 18); } }
+    else st.pokeArm.set(s, armed || gap > 0.016);
+  }
+  return best && best.z < 0.12 ? best : null;
+}
+/* fingertip poke on 3-D buttons and clickable panels (anything pickable with onClick) */
+const _bp = V3();
+function pokeBtns(st, ix) {
+  const tipR = clamp(st.hand.joints['index-finger-tip']?.jointRadius || 0.008, 0.005, 0.012);
+  let best = null;
+  for (const m of activePickables()) {
+    const o = m.userData.owner;
+    if (!o || !o.onClick || m.userData.screen || !isShown(m)) { st.btnArm.delete(m); continue; }
+    const g = m.geometry; if (!g.boundingBox) g.computeBoundingBox();
+    m.getWorldScale(_ws); const lp = m.worldToLocal(_pk.copy(ix)), bb = g.boundingBox;
+    const dx = Math.max(bb.min.x - lp.x, 0, lp.x - bb.max.x) * _ws.x, dy = Math.max(bb.min.y - lp.y, 0, lp.y - bb.max.y) * _ws.y, dz = Math.max(bb.min.z - lp.z, 0, lp.z - bb.max.z) * _ws.z;
+    const d = Math.hypot(dx, dy, dz) - tipR;
+    if (d > 0.05) { st.btnArm.delete(m); continue; }
+    if (!best || d < best.d) best = { m, o, d };
+    const armed = st.btnArm.has(m) ? st.btnArm.get(m) : d > 0.004;
+    if (armed && d <= 0.002) { st.btnArm.set(m, false); if (!st.pokeCool) { o.onClick(_bp.copy(ix).applyMatrix4(labInv).clone()); st.pokeCool = 0.35; haptic(st, 0.35, 18); tick(0.9); } }
+    else st.btnArm.set(m, armed || d > 0.012);
+  }
+  return best && best.d < 0.03 ? best : null;
+}
+/* hover glow for 3-D buttons (mouse and XR) */
+const hlSet = new Set(); let mouseHov = null;
+function btnHL(list) {
+  for (const o of [...hlSet]) if (!list.includes(o)) { const m = o.root.material; if (m && m.emissive) m.emissive.setHex(0); hlSet.delete(o); }
+  for (const o of list) if (o && o.kind === 'btn' && !hlSet.has(o)) { const m = o.root.material; if (m && m.emissive) { m.emissive.setHex(0x3a4a44); hlSet.add(o); } }
+}
 function updateHandViz(st) {
   const v = st.viz; v.g.visible = st.isHand && !arMode; if (!v.g.visible) return;
   JOINTS.forEach((n, k) => { const j = st.hand.joints[n], m = v.js[k]; if (!j || !j.visible) { m.visible = false; return; } m.visible = true; j.getWorldPosition(m.position); m.scale.setScalar((j.jointRadius || 0.008) * 0.95); });
@@ -5127,6 +5631,8 @@ function updateInput(st, dt) {
   if (st.isHand) {
     updateHandViz(st);
     const t = jw(st, 'thumb-tip', _a), ix = jw(st, 'index-finger-tip', _b), md = jw(st, 'middle-finger-tip', _c);
+    st.nearScr = ix && !st.holding ? pokeScreens(st, ix) : null;
+    st.nearBtn = ix && !st.holding && !st.nearScr ? pokeBtns(st, ix) : null;
     if (t && ix) {
       const d = t.distanceTo(ix);
       if (!st.pinch && d < 0.018) { st.pinch = true; st.pinchMin = d; press(st, 'pinch'); }
@@ -5146,21 +5652,25 @@ function updateInput(st, dt) {
         if (!st.bulbPoke && bd < 0.016) { st.bulbPoke = true; setSqueeze(od, true); haptic(st, 0.3, 15); }
         else if (st.bulbPoke && bd > 0.026) { st.bulbPoke = false; setSqueeze(od, false); }
       } else st.bulbPoke = false;
-      for (const s of screens) {
-        if (!s.live()) continue;
-        const lp = s.mesh.worldToLocal(ix.clone()), prev = st.pokeZ.get(s) ?? 1;
-        if (Math.abs(lp.x) < s.w / 2 && Math.abs(lp.y) < s.h / 2) {
-          if (prev > 0.004 && lp.z <= 0.004 && lp.z > -0.03 && !st.pokeCool) { const b = screenBtnAt(s, (lp.x / s.w + 0.5) * s.cw, (0.5 - lp.y / s.h) * s.ch); if (b) { clickScreen(s, b.id); st.pokeCool = 0.5; haptic(st, 0.3, 15); } }
-          st.pokeZ.set(s, lp.z);
-        } else st.pokeZ.set(s, 1);
-      }
     }
   }
+  st.hov3 = null;
+  if (st.isHand && st.nearScr) { // finger close to a screen: show exactly where the fingertip will touch, no pointer ray
+    const n = st.nearScr; st.ray.visible = false;
+    st.cursor.position.copy(n.lp.setZ(0.002)).applyMatrix4(n.s.mesh.matrixWorld); st.cursor.visible = true;
+    const k = clamp(n.z / 0.12, 0, 1); st.cursor.scale.setScalar(1.6 - 0.9 * k); st.cursor.material.color.setHex(n.b ? 0x0e7a66 : 0x9aa6a2);
+    if (n.b) st.hover = { s: n.s, id: n.b.id };
+    return;
+  }
+  if (st.isHand && st.nearBtn) { st.ray.visible = false; st.cursor.visible = false; st.hov3 = st.nearBtn.o; return; }
+  st.cursor.scale.setScalar(1); st.cursor.material.color.setHex(0x19c79f);
   let hit = null; if (!st.holding) hit = rayHit(st);
-  const showRay = !st.holding && (!st.isHand || (hit && hit.screen));
+  if (st.isHand && !st.pinch) { const t2 = jw(st, 'thumb-tip', _a), i2 = jw(st, 'index-finger-tip', _b); if (t2 && i2 && t2.distanceTo(i2) > 0.035) { st.stableHit = hit; st.stableT = performance.now(); } }
+  const showRay = !st.holding && (!st.isHand || (hit && (hit.screen || (hit.obj && hit.obj.onClick))));
   st.ray.visible = showRay; st.ray.scale.z = hit ? hit.dist : 0.45;
   st.cursor.visible = showRay && !!hit; if (hit) st.cursor.position.copy(hit.point);
   if (hit && hit.screen && hit.button) st.hover = { s: hit.screen, id: hit.button };
+  if (hit && hit.obj && hit.obj.onClick) st.hov3 = hit.obj;
 }
 function updateHeld(dt) {
   for (const st of inputs) {
@@ -5268,7 +5778,8 @@ cvs.addEventListener('pointermove', e => {
     if (h && h.object.userData.screen === s) { const b = screenBtnAt(s, h.uv.x * s.cw, (1 - h.uv.y) * s.ch); id = b ? b.id : null; if (b) cur = 'pointer'; }
     setHover(s, id);
   }
-  if (h && h.object.userData.owner) cur = 'grab';
+  const ho = h && h.object.userData.owner; if (ho) cur = ho.onClick ? 'pointer' : 'grab';
+  mouseHov = ho && ho.onClick ? ho : null; btnHL([mouseHov]);
   cvs.style.cursor = cur;
 });
 addEventListener('pointerup', e => {
@@ -5367,6 +5878,7 @@ const QP = new URLSearchParams(location.search), Q_EXP = HUB[QP.get('exp')] ? QP
 function goHub() { location.href = 'index.html#' + (HUB[state.exp || stSel.exp] || ''); }
 $('#btnHome').addEventListener('click', goHub); $('#stHome').addEventListener('click', goHub);
 if (Q_EXP) startEl.querySelectorAll('.pick').forEach(b => { if (HUB[b.dataset.exp] !== HUB[Q_EXP]) b.style.display = 'none'; });
+if (Q_EXP && HUB[Q_EXP].startsWith('space/')) { document.title = 'XR 행성우주과학 실험실'; $('#stTitle').textContent = 'XR 행성우주과학 실험실'; }
 const intro = $('.intro'), fold = $('#btnFold');
 function setFold(min) { intro.classList.toggle('min', min); fold.textContent = min ? '펼치기' : '접기'; fold.setAttribute('aria-expanded', String(!min)); }
 fold.addEventListener('click', () => setFold(!intro.classList.contains('min')));
@@ -5450,20 +5962,36 @@ function loop(t, frame) {
   if (xr) {
     for (const st of inputs) updateInput(st, dt);
     for (const s of screens) { const h = inputs.map(i => i.hover).find(h => h && h.s === s); setHover(s, h ? h.id : null); }
+    btnHL(inputs.map(i => i.hov3));
     updateHeld(dt);
   }
   updateAnims(dt);
   { const bt = arMode ? 0 : blackoutT; if (Math.abs(blackout - bt) > 0.002) applyBlackout(Math.abs(blackout - bt) < 0.01 ? bt : blackout + (bt - blackout) * Math.min(1, dt * 1.5)); }
   if (!diag.noShadow && (shadowDirty || deskObj || inputs.some(s => s.holding) || allGrabs.some(o => o.anim) || (EXP && EXP.needShadow && EXP.needShadow())) && (!xr || shadowDirty || ++perf.sh % [2, 5, 8][perf.lvl] === 0)) { renderer.shadowMap.needsUpdate = true; shadowDirty = false; }
   if (EXP) EXP.update(dt, now);
+  if (IMM.on) IMM.on.update(dt);
   updateScreens(now);
   if (drawerDirty && now - drawerLast > 300) renderDrawer();
-  if (EXP && now - lastRead > 120) { lastRead = now; $('#readText').textContent = EXP.readingText(); }
+  if (EXP && now - lastRead > 120) { lastRead = now; $('#readText').textContent = (IMM.on && IMM.on.C && IMM.on.C.info.userData.t1) || EXP.readingText(); }
   if (!xr) controls.update();
   renderer.render(scene, camera);
   if (diag.on || diag.hideAt) diagTick(rawMs, performance.now() - now);
 }
-addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+/* keep the 3-D desk (and its front buttons) inside the part of the window not covered by the bottom tool bar */
+function fitView() {
+  const W = innerWidth, H = innerHeight;
+  if (renderer.xr.isPresenting || !W || !H) return;
+  let free = H; const bb = bar.getBoundingClientRect(); if (bb.height && bb.top > H * 0.4) free = Math.min(free, bb.top - 6);
+  const stEl = document.querySelector('.status'); if (stEl) { const sb = stEl.getBoundingClientRect(); if (sb.height && sb.top > H * 0.5) free = Math.min(free, sb.top - 6); }
+  free = Math.max(H * 0.5, free);
+  const asp = W / free, A0 = 16 / 9;
+  camera.fov = asp < A0 ? Math.min(80, 2 * Math.atan(Math.tan(25 * Math.PI / 180) * A0 / asp) * 180 / Math.PI) : 50;
+  camera.aspect = asp; camera.setViewOffset(W, free, 0, 0, W, H); camera.updateProjectionMatrix();
+}
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); fitView(); });
+try { const ro = new ResizeObserver(() => fitView()); ro.observe(bar); const stEl = document.querySelector('.status'); if (stEl) ro.observe(stEl); } catch (e) { /* old browser */ }
+renderer.xr.addEventListener('sessionend', () => setTimeout(fitView, 50));
+setTimeout(fitView, 0);
 
 /* ================= boot ================= */
 async function boot() {
@@ -5491,7 +6019,7 @@ async function boot() {
   renderer.setAnimationLoop(loop);
   checkXR();
   const ld = $('#loading'); ld.style.opacity = '0'; setTimeout(() => ld.remove(), 600);
-  window.__lab = { camera, controls, renderer, scene, loop, wall, tidyUp, looseGrabs, restFree, settle, staticLayout, state, deep, rtx, RT_P, rtGeo, rtRate, rtState, rtSetT, rtSelect, rtRecord, rtMeasure, rtSetSub, rtPt, rtPtolFit, rkx, RK_T, rkRun, rkPour, rkSettle, rkSetSub, rkMeasure, rkDropper, rkPlateClick, rkMeta, rkDial, rkBeginChal, stx, ST, stCompare, stSeq, stButton, stRotate, stCompareNow, stCheckLinks, stColClick, stBeginDep, stDeposit, stErodeTo, stIntrude, stRedraw, stNew, ecx, EC, ecSolar, ecLunar, ecSetPhi, ecPhoneView, ecGeom, ecAimPhone, ecPhoto, ecRecordAdv, ecSetFar, ecMoonPos, applyBlackout, FS, DS, startExp, undo, redo, setConcl, deskPick, deskDrop, quickPrep, setLift, fsStep };
+  window.__lab = { imDoor, activePickables, raycaster, screens, camera, controls, renderer, scene, loop, wall, tidyUp, looseGrabs, restFree, settle, staticLayout, state, deep, IMM, immEnter, immLeave, imRtSky, imRtSpace, imRtState, IMS, IM_EC, rtx, RT_P, rtGeo, rtRate, rtState, rtSetT, rtSelect, rtRecord, rtMeasure, rtSetSub, rtPt, rtPtolFit, rkx, RK_T, rkRun, rkPour, rkSettle, rkSetSub, rkMeasure, rkDropper, rkPlateClick, rkMeta, rkDial, rkBeginChal, stx, ST, stCompare, stSeq, stButton, stRotate, stCompareNow, stCheckLinks, stColClick, stBeginDep, stDeposit, stErodeTo, stIntrude, stRedraw, stNew, ecx, EC, ecSolar, ecLunar, ecSetPhi, ecPhoneView, ecGeom, ecAimPhone, ecPhoto, ecRecordAdv, ecSetFar, ecMoonPos, applyBlackout, FS, DS, startExp, undo, redo, setConcl, deskPick, deskDrop, quickPrep, setLift, fsStep };
 }
 boot();
 }
