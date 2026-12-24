@@ -295,6 +295,21 @@ controls.minDistance = 0.15; controls.maxDistance = 1.8; controls.maxPolarAngle 
 
 let xrDev = false; // this browser can open a VR/AR session
 /* ================= helpers ================= */
+/* ---- moving a part of the apparatus by hand ----
+   A part that slides or turns keeps the spot where it was taken hold of: near, it follows the hand; taken from afar with the ray, it follows
+   the point the ray had touched. (Handing the bare hand position over made a far knob leap to the hand, so it felt like a click.) */
+const HOLD = { on: false, carry: new Set(['crball', 'gfbuoy', 'tsppl', 'wvpiece']), delta: new Set(['stageTurn', 'focus', 'tsglobe', 'scope', 'turn', 'dial', 'gate', 'sheet']) };
+function holdPoint(st, f, out) {
+  if (st.rayD) { out.set(0, 0, -1).transformDirection(st.ctrl.matrixWorld).multiplyScalar(st.rayD); out.x += st.ctrl.matrixWorld.elements[12]; out.y += st.ctrl.matrixWorld.elements[13]; out.z += st.ctrl.matrixWorld.elements[14]; }
+  else out.setFromMatrixPosition(f);
+  return out.applyMatrix4(labInv);
+}
+function holdStart(st, o, f, viaRay) {
+  o.grip = null; st.rayD = 0; if (!HOLD.on || !o.onHeld || HOLD.carry.has(o.kind)) return;
+  st.rayD = viaRay ? st.hitD || 0 : 0; const h = holdPoint(st, f, V3()), raw = o.raw || HOLD.delta.has(o.kind);
+  o.root.updateMatrixWorld(true);
+  o.grip = { off: raw ? V3() : (o.at ? o.at() : o.anchor.clone().applyMatrix4(o.root.matrixWorld).applyMatrix4(labInv)).sub(h), f: null, v: 0 };
+}
 function canvasTex(w, h, draw, opt = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const g = c.getContext('2d'); draw(g, w, h);
@@ -987,13 +1002,14 @@ function recenter() { if (renderer.xr.isPresenting) placed = false; else camHome
    drops frames, quality steps down during the session, and the next session starts a little lower. */
 /* a button that sets something to a new place used to make it blink over there. The old pose is remembered when a button is pressed;
    whatever has jumped by the next frame is drawn sliding over in a fraction of a second. Only the drawing is eased: the experiment's
-   own values are back in place right after every render, so readings and logic never see the in-between poses. */
+   own values are back in place right after every render, so readings and logic never see the in-between poses. The rotation goes back as
+   Euler angles: from a quaternion three.js may return (π, y, π) past 90°, and `rotation.y += …` would then turn the thing backwards. */
 const glide = { pre: null, wait: 0, run: new Map(), exp: null, imm: null };
 const immNow = () => (typeof IMM !== 'undefined' && IMM.on) || null;
-const poseOf = o => ({ p: o.position.clone(), q: o.quaternion.clone(), s: o.scale.clone() });
+const poseOf = o => ({ p: o.position.clone(), q: o.quaternion.clone(), e: o.rotation.clone(), s: o.scale.clone() });
 function glideArm() {
   if (!EXP) return; if (glide.exp !== EXP || glide.imm !== immNow()) glide.run.clear();
-  glide.exp = EXP; glide.imm = immNow(); glide.wait = 2; glide.pre = new Map();
+  glide.exp = EXP; glide.imm = immNow(); glide.wait = 2; glide.at = performance.now(); glide.pre = new Map();
   (glide.imm && glide.imm.G ? glide.imm.G : EXP.g).traverseVisible(o => { if (!o.matrixAutoUpdate || o.isInstancedMesh || o.isLight || o.userData.magBtn) return; const r = glide.run.get(o); glide.pre.set(o, r ? r.now : poseOf(o)); });
 }
 function glideBegin(dt) {
@@ -1001,11 +1017,12 @@ function glideBegin(dt) {
   if (glide.exp !== EXP || glide.imm !== immNow()) { glide.pre = null; glide.run.clear(); return; }
   const busy = new Set(); for (const g of EXP.grabs) if (g.held || g.desk || g.anim) busy.add(g.root);
   if (glide.pre) {
+    const el = (performance.now() - glide.at) / 1000 + dt; // something that turns or drifts on its own covers this much in the meantime: not a jump
     for (const [o, a] of glide.pre) {
       if (busy.has(o)) { glide.pre.delete(o); continue; }
       const d = a.p.distanceTo(o.position), sc = Math.abs(o.scale.x / (a.s.x || 1e-6) - 1) + Math.abs(o.scale.y / (a.s.y || 1e-6) - 1) + Math.abs(o.scale.z / (a.s.z || 1e-6) - 1), an = a.q.angleTo(o.quaternion);
       const far = d > 0.6 || Math.min(a.s.x, a.s.y, a.s.z, o.scale.x, o.scale.y, o.scale.z) < 1e-4 || sc > 12;
-      if (!far && (d > 0.005 || an > 0.04 || sc > 0.04)) { glide.run.set(o, { a, t: 0, dur: clamp(0.2 + d * 0.8 + an * 0.08, 0.22, 0.5), now: a }); glide.pre.delete(o); }
+      if (!far && (d > 0.005 + 0.3 * el || an > 0.04 + 2 * el || sc > 0.04)) { glide.run.set(o, { a, t: 0, dur: clamp(0.2 + d * 0.8 + an * 0.08, 0.22, 0.5), now: a }); glide.pre.delete(o); }
       else if (far) glide.pre.delete(o);
     }
     if (--glide.wait <= 0) glide.pre = null;
@@ -1017,7 +1034,7 @@ function glideBegin(dt) {
   }
   if (glide.run.size) shadowDirty = true;
 }
-function glideEnd() { for (const [o, r] of glide.run) if (r.to) { o.position.copy(r.to.p); o.quaternion.copy(r.to.q); o.scale.copy(r.to.s); } }
+function glideEnd() { for (const [o, r] of glide.run) if (r.to) { o.position.copy(r.to.p); o.rotation.copy(r.to.e); o.scale.copy(r.to.s); } }
 /* ---- things that keep VR frames even ---- */
 /* resolution: when the headset cannot hold its frame rate, draw into a smaller part of the eye buffer within the same session, and
    grow back once there is room */
@@ -11706,6 +11723,7 @@ function handFrame(st) {
   return st.frame.copy((st.hasGrip ? st.grip : st.ctrl).matrixWorld);
 }
 function distToSeg(p, o) {
+  if (o.dist) return o.dist(p.clone().applyMatrix4(labInv));
   const a = o.seg[0].clone().applyMatrix4(o.root.matrixWorld), b = o.seg[1].clone().applyMatrix4(o.root.matrixWorld);
   const ab = b.sub(a), t = Math.max(0, Math.min(1, p.clone().sub(a).dot(ab) / (ab.lengthSq() || 1)));
   return a.addScaledVector(ab, t).distanceTo(p);
@@ -11730,7 +11748,7 @@ function press(st, b) {
   if (st.isHand && (st.nearScr || st.nearBtn) && !(h && h.obj && !h.obj.onClick)) return;
   if (h && h.button) return clickScreen(h.screen, h.button);
   if (h && h.obj && h.obj.onClick) { glideArm(); h.obj.onClick(h.point.clone().applyMatrix4(labInv)); haptic(st, 0.4, 25); return; }
-  if (h && h.obj && !(h.obj.held && h.obj.held !== st)) return grab(st, h.obj, f, true, b);
+  if (h && h.obj && !(h.obj.held && h.obj.held !== st)) { st.hitD = h.dist; return grab(st, h.obj, f, true, b); }
   const other = inputs[1 - st.i];
   if (other.holding && (other.holding.kind === 'dropper' || other.holding.onSqueeze)) { setSqueeze(other.holding, true); st.squeezingOther = other.holding; }
 }
@@ -11740,6 +11758,7 @@ function grab(st, o, f, viaRay, b) {
   if (o.desk) deskDrop(false);
   o.anim = null; o.held = st; if (o.kind === 'thermo') o.well = -1;
   if (o.onHeld) o.lastAng = null;
+  holdStart(st, o, f, viaRay);
   const far = viaRay && !o.onHeld ? { t: 0, p: o.root.position.clone(), q: o.root.quaternion.clone() } : null;
   if (viaRay && !o.onHeld) {
     const p = labLocal(V3().setFromMatrixPosition(f)), q = o.kind === 'thermo' ? yawFacing(p) : o.kind === 'magnet' ? o.root.quaternion.clone() : new THREE.Quaternion();
@@ -11871,7 +11890,12 @@ function updateHeld(dt) {
   for (const st of inputs) {
     const o = st.holding; if (!o) continue;
     const f = handFrame(st); if (!f) continue;
-    if (o.onHeld) { o.onHeld(_tp.setFromMatrixPosition(f).applyMatrix4(labInv), dt); continue; }
+    if (o.onHeld) {
+      const G = o.grip; if (!G) { o.onHeld(_tp.setFromMatrixPosition(f).applyMatrix4(labInv), dt); continue; }
+      holdPoint(st, f, _tp);
+      if (!G.f) { G.f = _tp.clone(); G.v = 0; } else if (st.isHand || st.rayD) { const h = Math.max(dt, 1e-3); G.v += (_tp.distanceTo(G.f) / h - G.v) * lpK(4, h); G.f.lerp(_tp, lpK(2.5 + 45 * G.v, h)); } else G.f.copy(_tp);
+      o.onHeld(_tp.copy(G.f).add(G.off), dt); continue;
+    }
     _m.multiplyMatrices(f, st.offset); _m2.multiplyMatrices(labInv, _m); _m2.decompose(_tp, _tq, _s);
     const F = o.filt || (o.filt = { p: V3(), q: new THREE.Quaternion(), v: 0, w: 0, lp: V3(), lq: new THREE.Quaternion() });
     if (!o.smoothed) { o.smoothed = true; F.p.copy(_tp); F.lp.copy(_tp); F.q.copy(_tq); F.lq.copy(_tq); F.v = F.w = 0; }

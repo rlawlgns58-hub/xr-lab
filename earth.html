@@ -234,6 +234,95 @@ controls.minDistance = 0.15; controls.maxDistance = 1.8; controls.maxPolarAngle 
 
 let xrDev = false; // this browser can open a VR/AR session
 /* ================= helpers ================= */
+/* ---- moving a part of the apparatus by hand ----
+   A part that slides or turns keeps the spot where it was taken hold of: near, it follows the hand; taken from afar with the ray, it follows
+   the point the ray had touched. (Handing the bare hand position over made a far knob leap to the hand, so it felt like a click.) */
+const HOLD = { on: true, carry: new Set(['crball', 'gfbuoy', 'tsppl', 'wvpiece']), delta: new Set(['stageTurn', 'focus', 'tsglobe', 'scope', 'turn', 'dial', 'gate', 'sheet']) };
+function holdPoint(st, f, out) {
+  if (st.rayD) { out.set(0, 0, -1).transformDirection(st.ctrl.matrixWorld).multiplyScalar(st.rayD); out.x += st.ctrl.matrixWorld.elements[12]; out.y += st.ctrl.matrixWorld.elements[13]; out.z += st.ctrl.matrixWorld.elements[14]; }
+  else out.setFromMatrixPosition(f);
+  return out.applyMatrix4(labInv);
+}
+function holdStart(st, o, f, viaRay) {
+  o.grip = null; st.rayD = 0; if (!HOLD.on || !o.onHeld || HOLD.carry.has(o.kind)) return;
+  st.rayD = viaRay ? st.hitD || 0 : 0; const h = holdPoint(st, f, V3()), raw = o.raw || HOLD.delta.has(o.kind);
+  o.root.updateMatrixWorld(true);
+  o.grip = { off: raw ? V3() : (o.at ? o.at() : o.anchor.clone().applyMatrix4(o.root.matrixWorld).applyMatrix4(labInv)).sub(h), f: null, v: 0 };
+}
+/* where the mouse is, on a plane through the held part (facing the viewer, or level with opt.plane = 'y') */
+function deskHold(o, plane) {
+  raycaster.setFromCamera(mouse, camera); const r = raycaster.ray.clone().applyMatrix4(labInv), a = o.at(), n = plane === 'y' ? V3(0, 1, 0) : camera.getWorldDirection(V3()).transformDirection(labInv);
+  if (!o.dg) o.dg = { a: a.clone(), n, off: null }; const D = o.dg, k = r.direction.dot(D.n); if (Math.abs(k) < 1e-4) return null;
+  const t = D.a.clone().sub(r.origin).dot(D.n) / k; if (t < 0) return null;
+  const h = r.origin.addScaledVector(r.direction, t); if (!D.off) D.off = o.raw ? V3() : a.clone().sub(h); return h.add(D.off);
+}
+/* opt: root, at() = the held spot in lab space, move(p, dt, first), done(), tap() = a short press without moving, plane, raw, seg, dist(p), msg */
+function dragPart(X, meshes, opt) {
+  const root = opt.root || meshes[0];
+  const o = { kind: opt.kind || 'pull', root, held: null, desk: false, deskMode: 'drag', anim: null, tip: V3(), seg: opt.seg || [V3(), V3()], anchor: V3(), homeP: V3(), homeQ: new THREE.Quaternion(), pickMsg: opt.msg, raw: opt.raw, dist: opt.dist };
+  o.at = opt.at || (() => root.getWorldPosition(V3()).applyMatrix4(labInv));
+  const step = (p, dt) => {
+    const now = performance.now(), first = !o.on; if (first) { o.on = true; o.und = { done: false }; o.p0 = p.clone(); o.t0 = now; o.far = 0; }
+    o.far = Math.max(o.far, p.distanceTo(o.p0)); hist.drag = o.und; try { opt.move(p, dt, first, o); } finally { hist.drag = null; }
+  };
+  o.onHeld = step;
+  o.deskMoveFn = () => { const p = deskHold(o, opt.plane), n = performance.now(), dt = o.dgT ? Math.min(0.1, (n - o.dgT) / 1000) : 0.016; o.dgT = n; if (p) step(p, dt); };
+  o.settle = () => { const tap = o.on && opt.tap && o.far < 0.012 && performance.now() - o.t0 < 450; o.on = false; o.anim = null; o.dg = null; o.dgT = 0; if (opt.done) opt.done(o); if (tap) opt.tap(); };
+  own(o, meshes, X.pickables); X.grabs.push(o); allGrabs.push(o); return o;
+}
+/* turned by hand around an axis through c() (lab space). A small knob also follows the twist of the wrist. turn(angle, dt, o) */
+function turnPart(X, meshes, opt) {
+  const ax = opt.axis || 'y', _q0 = new THREE.Quaternion(), _q1 = new THREE.Quaternion();
+  const ang = p => { const c = opt.c(), dx = p.x - c.x, dy = p.y - c.y, dz = p.z - c.z, [u, v] = ax === 'y' ? [dx, -dz] : ax === 'z' ? [dx, dy] : [dz, -dy]; return Math.hypot(u, v) < (opt.rMin || 0.012) ? null : Math.atan2(v, u); };
+  const o = dragPart(X, meshes, {
+    ...opt, raw: true, plane: ax === 'y' ? 'y' : undefined, at: opt.c,
+    move(p, dt, first) {
+      const a = ang(p); let d = a == null || first || o.a0 == null ? 0 : Math.atan2(Math.sin(a - o.a0), Math.cos(a - o.a0)); o.a0 = a;
+      if (opt.knob && o.held && !o.held.rayD) { _q1.setFromRotationMatrix(_m2.extractRotation(o.held.frame)); if (!first) { const r = _q0.invert().premultiply(_q1), t = 2 * Math.atan2(r[ax], r.w), tw = Math.atan2(Math.sin(t), Math.cos(t)); if (Math.abs(tw) > Math.abs(d)) d = tw; } _q0.copy(_q1); }
+      if (first) { o.w = 0; o.sum = 0; } o.sum += d; o.w += (d / Math.max(dt, 1e-3) - o.w) * Math.min(1, dt * 9); o.mvT = performance.now(); if (!first) opt.turn(d, dt, o);
+    }
+  });
+  return o;
+}
+/* a knob on a rail. a, b: ends (in G); n steps; get() → step (may be fractional, null = parked); set(step). N: which way the knob sticks out */
+function railKnob(X, G, c) {
+  const N = c.N || V3(0, 1, 0), L = c.a.distanceTo(c.b), d = c.b.clone().sub(c.a).divideScalar(L), g = new THREE.Group(), R = { c, L, u: 0 };
+  g.position.copy(c.a); g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(d, N, d.clone().cross(N))); G.add(g); R.g = g;
+  const cnt = () => typeof c.n === 'function' ? c.n() : c.n, us = c.us || (i => cnt() > 1 ? i / (cnt() - 1) : 0), col = c.col || 0x1a9ab8, sz = c.size || 1;
+  const box = (w, h, dp, m, x, y) => { const q = new THREE.Mesh(new THREE.BoxGeometry(w, h, dp), m); q.position.set(x, y, 0); g.add(q); return q; };
+  if (!c.bare) {
+    const tr = new THREE.Mesh(new RoundedBoxGeometry(L + 0.026, 0.006, 0.016 * sz, 2, 0.003), new THREE.MeshStandardMaterial({ color: 0x23282d, roughness: 0.5, metalness: 0.3 })); tr.position.set(L / 2, 0.003, 0); tr.receiveShadow = true; g.add(tr);
+    box(L, 0.0006, 0.003, new THREE.MeshBasicMaterial({ color: 0x0a0d10 }), L / 2, 0.0062); const tm = new THREE.MeshBasicMaterial({ color: 0xcfd6d8 });
+    const T = c.ticks || (cnt() <= 14 ? Array.from({ length: cnt() }, (_, i) => us(i)) : [0, 0.25, 0.5, 0.75, 1]); for (const u of T) box(0.0014, 0.0008, 0.015 * sz, tm, u * L, 0.0063);
+  }
+  const k = R.k = new THREE.Group(); g.add(k); k.position.y = 0.006;
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.0045 * sz, 0.0065 * sz, 0.01 * sz, 16), new THREE.MeshStandardMaterial({ color: 0xb8bec4, roughness: 0.3, metalness: 0.8 })); stem.position.y = 0.005 * sz; k.add(stem);
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.0105 * sz, 0.0115 * sz, 0.014 * sz, 24), new THREE.MeshStandardMaterial({ color: col, roughness: 0.4 })); cap.position.y = 0.017 * sz; cap.castShadow = true; k.add(cap);
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.009 * sz, 0.0105 * sz, 0.002 * sz, 24), new THREE.MeshStandardMaterial({ color: 0xf0f6f8, roughness: 0.5 })); top.position.y = 0.025 * sz; k.add(top);
+  const hit = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.036, 0.03), new THREE.MeshBasicMaterial({ visible: false })); hit.position.y = 0.014; hit.userData.noRest = true; k.add(hit);
+  const flat = N.y > 0.9; if (flat) {
+    (c.names || []).forEach((t, i) => t && csFlat(g, t, null, us(i) * L, 0.0235, c.nw || 0.03).position.setY(0.0009));
+    if (c.label) csFlat(g, c.label, c.sub || '손잡이를 잡고 밀어요', L / 2, c.lz || (c.names ? -0.038 : 0.031), c.w || 0.085);
+  }
+  const near = u => { let b = 0, bd = 9; for (let i = 0, m = cnt(); i < m; i++) { const e = Math.abs(us(i) - u); if (e < bd) { bd = e; b = i; } } return b; };
+  const cur = () => { const i = c.get(); if (i == null) return 0; const f = Math.floor(i), m = cnt() - 1; return f >= m ? us(m) : f < 0 ? 0 : us(f) + (us(f + 1) - us(f)) * (i - f); };
+  R.o = dragPart(X, [cap, top, stem, hit], {
+    root: k, seg: [V3(0, 0.006, 0), V3(0, 0.024, 0)], msg: c.msg || `${c.label || ''} 손잡이를 잡았어요. 누른 채 밀어요`, plane: flat ? 'y' : undefined,
+    at: () => { k.updateWorldMatrix(true, false); return V3(0, 0.017 * sz, 0).applyMatrix4(k.matrixWorld).applyMatrix4(labInv); },
+    move(p, dt, first) { g.updateWorldMatrix(true, false); const l = g.worldToLocal(p.applyMatrix4(labRoot.matrixWorld)); R.u = clamp(l.x / L, 0, 1); k.position.x = R.u * L; const i = near(R.u); if (first) { R.i = c.get() == null ? -1 : Math.round(c.get()); if (c.start) c.start(); } if (i !== R.i) { R.i = i; c.set(i); shadowDirty = true; } },
+    done() { if (c.done) c.done(); }
+  });
+  R.pose = () => { if (R.o.held || R.o.desk) return; const u = cur(); if (Math.abs(u - R.u) > 1e-5 || k.position.x !== u * L) { R.u = u; k.position.x = u * L; } };
+  (X.rails || (X.rails = [])).push(R); return R;
+}
+/* experiments with rail knobs say so in their how-to window, unless a card already does */
+function railHowto() {
+  const T = { hand: ['pinch', '집고 옆으로 밀어요. 숫자가 손을 따라 바뀌어요'], ctrl: ['trigger', '트리거로 잡은 채 옆으로 밀어요'], mouse: ['drag', '손잡이를 누른 채 옆으로 끌어요'] };
+  for (const X of Object.values(EXPS)) { if (!X.howto || !(X.rails || []).some(r => r.c && r.c.label)) continue;
+    for (const k in T) { const L = X.howto[k]; if (L && L.length < 6 && !L.some(q => /손잡이|레버|탐침 내리기/.test(q.t + q.d))) L.push({ i: T[k][0], t: '앞의 손잡이 밀기', d: T[k][1] }); } }
+}
+const heldBy = o => !!o && !!(o.held || o.desk);
+function railTick(X) { if (X.rails) for (const r of X.rails) r.pose(); }
 function canvasTex(w, h, draw, opt = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const g = c.getContext('2d'); draw(g, w, h);
@@ -668,7 +757,7 @@ function checkMissions(silent = false) {
   EXP.mPrev = ms.map(m => m.done); if (changed) markScreens();
 }
 const hist = { past: [], future: [] };
-function recordUndo(label) { hist.past.push({ label, s: EXP.snapshot() }); if (hist.past.length > 150) hist.past.shift(); hist.future.length = 0; markScreens(); }
+function recordUndo(label) { if (hist.drag) { if (hist.drag.done) return; hist.drag.done = true; } /* one entry for one drag */ hist.past.push({ label, s: EXP.snapshot() }); if (hist.past.length > 150) hist.past.shift(); hist.future.length = 0; markScreens(); }
 function undo() { glideArm(); const h = hist.past.pop(); if (!h) { log('되돌릴 동작이 없어요'); return; } hist.future.push({ label: h.label, s: EXP.snapshot() }); EXP.restore(h.s); checkMissions(true); log(`되돌렸어요: ${h.label}`, true); renderBar(); }
 function redo() { glideArm(); const h = hist.future.pop(); if (!h) { log('다시 실행할 동작이 없어요'); return; } hist.past.push({ label: h.label, s: EXP.snapshot() }); EXP.restore(h.s); checkMissions(true); log(`다시 실행했어요: ${h.label}`, true); renderBar(); }
 const logs = [];
@@ -881,13 +970,14 @@ function recenter() { if (renderer.xr.isPresenting) placed = false; else { camer
    drops frames, quality steps down during the session, and the next session starts a little lower. */
 /* a button that sets something to a new place used to make it blink over there. The old pose is remembered when a button is pressed;
    whatever has jumped by the next frame is drawn sliding over in a fraction of a second. Only the drawing is eased: the experiment's
-   own values are back in place right after every render, so readings and logic never see the in-between poses. */
+   own values are back in place right after every render, so readings and logic never see the in-between poses. The rotation goes back as
+   Euler angles: from a quaternion three.js may return (π, y, π) past 90°, and `rotation.y += …` would then turn the thing backwards. */
 const glide = { pre: null, wait: 0, run: new Map(), exp: null, imm: null };
 const immNow = () => (typeof IMM !== 'undefined' && IMM.on) || null;
-const poseOf = o => ({ p: o.position.clone(), q: o.quaternion.clone(), s: o.scale.clone() });
+const poseOf = o => ({ p: o.position.clone(), q: o.quaternion.clone(), e: o.rotation.clone(), s: o.scale.clone() });
 function glideArm() {
   if (!EXP) return; if (glide.exp !== EXP || glide.imm !== immNow()) glide.run.clear();
-  glide.exp = EXP; glide.imm = immNow(); glide.wait = 2; glide.pre = new Map();
+  glide.exp = EXP; glide.imm = immNow(); glide.wait = 2; glide.at = performance.now(); glide.pre = new Map();
   (glide.imm && glide.imm.G ? glide.imm.G : EXP.g).traverseVisible(o => { if (!o.matrixAutoUpdate || o.isInstancedMesh || o.isLight || o.userData.magBtn) return; const r = glide.run.get(o); glide.pre.set(o, r ? r.now : poseOf(o)); });
 }
 function glideBegin(dt) {
@@ -895,11 +985,12 @@ function glideBegin(dt) {
   if (glide.exp !== EXP || glide.imm !== immNow()) { glide.pre = null; glide.run.clear(); return; }
   const busy = new Set(); for (const g of EXP.grabs) if (g.held || g.desk || g.anim) busy.add(g.root);
   if (glide.pre) {
+    const el = (performance.now() - glide.at) / 1000 + dt; // something that turns or drifts on its own covers this much in the meantime: not a jump
     for (const [o, a] of glide.pre) {
       if (busy.has(o)) { glide.pre.delete(o); continue; }
       const d = a.p.distanceTo(o.position), sc = Math.abs(o.scale.x / (a.s.x || 1e-6) - 1) + Math.abs(o.scale.y / (a.s.y || 1e-6) - 1) + Math.abs(o.scale.z / (a.s.z || 1e-6) - 1), an = a.q.angleTo(o.quaternion);
       const far = d > 0.6 || Math.min(a.s.x, a.s.y, a.s.z, o.scale.x, o.scale.y, o.scale.z) < 1e-4 || sc > 12;
-      if (!far && (d > 0.005 || an > 0.04 || sc > 0.04)) { glide.run.set(o, { a, t: 0, dur: clamp(0.2 + d * 0.8 + an * 0.08, 0.22, 0.5), now: a }); glide.pre.delete(o); }
+      if (!far && (d > 0.005 + 0.3 * el || an > 0.04 + 2 * el || sc > 0.04)) { glide.run.set(o, { a, t: 0, dur: clamp(0.2 + d * 0.8 + an * 0.08, 0.22, 0.5), now: a }); glide.pre.delete(o); }
       else if (far) glide.pre.delete(o);
     }
     if (--glide.wait <= 0) glide.pre = null;
@@ -911,7 +1002,7 @@ function glideBegin(dt) {
   }
   if (glide.run.size) shadowDirty = true;
 }
-function glideEnd() { for (const [o, r] of glide.run) if (r.to) { o.position.copy(r.to.p); o.quaternion.copy(r.to.q); o.scale.copy(r.to.s); } }
+function glideEnd() { for (const [o, r] of glide.run) if (r.to) { o.position.copy(r.to.p); o.rotation.copy(r.to.e); o.scale.copy(r.to.s); } }
 /* ---- things that keep VR frames even ---- */
 /* resolution: when the headset cannot hold its frame rate, draw into a smaller part of the eye buffer within the same session, and
    grow back once there is room */
@@ -3353,9 +3444,10 @@ function stBuildBox(G) {
   B.waterTop.rotation.x = -Math.PI / 2; B.waterTop.renderOrder = 4; B.waterTop.userData.noRest = true; G.add(B.waterTop);
   // control console beside the box: tilt, uplift, subside
   const con = new THREE.Mesh(new RoundedBoxGeometry(0.1, 0.05, 0.13, 2, 0.006), dark); con.position.set(T.x - IW / 2 - 0.085, 0.025, T.z + 0.02); con.castShadow = con.receiveShadow = true; G.add(con);
-  const conL = stLabel('지각 변동', '누르면 일어나요', 0.07); conL.position.set(T.x - IW / 2 - 0.085, 0.0009, T.z + 0.12); conL.rotation.x = -Math.PI / 2; G.add(conL);
+  const conL = stLabel('지각 변동', '레버를 잡고 밀어요', 0.07); conL.position.set(T.x - IW / 2 - 0.085, 0.0009, T.z + 0.12); conL.rotation.x = -Math.PI / 2; G.add(conL);
   B.btns = {};
-  [['tilt', '↻ 기울이기', -0.11, 0xe0a23a], ['up', '▲ 융기', 0, 0x5d9c59], ['sub', '▼ 침강', 0.11, 0x4a83b8]].forEach(([id, t, dx, col]) => {
+  B.con = con;
+  [].forEach(([id, t, dx, col]) => {
     const bm = new THREE.Mesh(new RoundedBoxGeometry(0.085, 0.022, 0.012, 2, 0.004), new THREE.MeshStandardMaterial({ color: col, roughness: 0.45 }));
     bm.position.set(T.x - IW / 2 - 0.085, 0.052, T.z + 0.02 + dx * 0.42); bm.rotation.x = -1.05; bm.scale.set(1, 1.2, 1.5); G.add(bm);
     const lab = new THREE.Mesh(new THREE.PlaneGeometry(0.08, 0.02), new THREE.MeshBasicMaterial({ map: canvasTex(256, 64, g => { g.fillStyle = '#fff'; g.textAlign = 'center'; fitFont(g, t, 900, 40, 240); g.fillText(t, 128, 46); }), transparent: true }));
@@ -3855,7 +3947,7 @@ stx.tableData = () => {
   const lv = state.level;
   if (lv === 0) {
     const ev = stx.M.ev; const rows = ev.map((e, i) => [`${i + 1}`, ST_EVN[e.k], e.k === 'dep' ? { t: ST_R[e.rock].n, sw: ST_R[e.rock].sw } : e.k === 'tilt' ? `${Math.round(e.ang * 180 / Math.PI)}°` : e.k === 'intr' ? { t: '화성암', sw: ST_R[7].sw } : '-', ST_LAW[e.k]]).reverse();
-    return { cols: [{ t: '순서', w: 70 }, { t: '내가 일으킨 사건', w: 200 }, { t: '암석 · 내용', w: 180 }, { t: '관련 법칙·과정', w: 260 }], rows, empty: '퇴적물을 붓거나 버튼을 누르면 사건이 순서대로 기록돼요' };
+    return { cols: [{ t: '순서', w: 70 }, { t: '내가 일으킨 사건', w: 200 }, { t: '암석 · 내용', w: 180 }, { t: '관련 법칙·과정', w: 260 }], rows, empty: '퇴적물을 붓거나 레버를 밀면 사건이 순서대로 기록돼요' };
   }
   const R = stx.recs.filter(r => r.lv === 1).slice().reverse();
   return { cols: [{ t: '번호', w: 60 }, { t: '자료', w: 80 }, { t: '맞은 연결', w: 150 }, { t: '틀린 연결', w: 120 }, { t: '찾은 부정합면', w: 150 }, { t: '판정', w: 140 }],
@@ -3951,7 +4043,7 @@ stx.hold = (id, on) => {
 };
 stx.help = [
   '<b>XR(손·컨트롤러)</b>: 퇴적물 통을 잡고 상자 위에서 기울이면 쏟아져요. 화석은 상자 위에서 놓으면 바닥에 가라앉아요. 분무기·마그마 주입기는 잡은 채 가운뎃손가락을 엄지에 톡(컨트롤러: 다른 버튼) 누르고 있어요.',
-  '<b>마우스·터치</b>: 도구를 클릭해 들고 상자 위로 가져가 화면 아래 [붓기]·[뿌리기]·[주입]을 누르고 있어요(또는 마우스를 누르고 있기). 상자 앞 버튼으로 기울이기·융기·침강해요.',
+  '<b>마우스·터치</b>: 도구를 클릭해 들고 상자 위로 가져가 화면 아래 [붓기]·[뿌리기]·[주입]을 누르고 있어요(또는 마우스를 누르고 있기). 상자 옆 레버를 밀어 기울이기·융기·침강해요.',
   '퇴적은 <b>바다(해수면 아래)</b>에서, 풍화·침식은 <b>육지(해수면 위)</b>에서만 일어나요. 부정합은 융기 → 침식 → 침강 → 퇴적으로 만들어져요.',
   '<b>심화</b>: 세 지역 기둥에서 같은 지층을 차례로 눌러 연결해요. [부정합 찾기]를 켜고 물결 모양 경계를 눌러요.',
   '되돌리기: Ctrl+Z'
@@ -3966,9 +4058,9 @@ stx.restore = s => {
 stx.onTidy = () => {};
 stx.onLeave = () => { for (const o of stx.Tl.jars) o.stream.visible = false; stx.Tl.mist.visible = false; };
 stx.howto = {
-  hand: [{ i: 'pour', t: '퇴적물 붓기', d: '통을 잡고 상자 위에서 기울여요' }, { i: 'pinch', t: '화석 넣기', d: '화석을 집어 상자 위에서 놓아요' }, { i: 'middle', t: '침식·관입', d: '분무기·주입기를 든 채 중지를 엄지에 대고 있기' }, { i: 'poke', t: '지각 변동', d: '상자 앞 버튼: 기울이기·융기·침강' }],
+  hand: [{ i: 'pour', t: '퇴적물 붓기', d: '통을 잡고 상자 위에서 기울여요' }, { i: 'pinch', t: '화석 넣기', d: '화석을 집어 상자 위에서 놓아요' }, { i: 'middle', t: '침식·관입', d: '분무기·주입기를 든 채 중지를 엄지에 대고 있기' }, { i: 'pinch', t: '지각 변동', d: '상자 옆 레버를 집고 밀어요' }],
   ctrl: [{ i: 'trigger', t: '잡기', d: '트리거로 통·화석·도구를 잡아요' }, { i: 'pour', t: '붓기', d: '상자 위에서 통을 기울여요' }, { i: 'button', t: '침식·관입', d: '도구를 잡은 채 다른 버튼을 누르고 있기' }, { i: 'ray', t: '버튼·기둥 누르기', d: '광선으로 가리키고 트리거' }],
-  mouse: [{ i: 'click', t: '들기·놓기', d: '도구를 클릭해 들고 다시 클릭하면 놓아요' }, { i: 'pour', t: '붓기·뿌리기·주입', d: '상자 위에서 마우스(또는 아래 버튼)를 누르고 있기' }, { i: 'click', t: '지각 변동', d: '상자 앞 버튼을 클릭해요' }, { i: 'click', t: '층서 대비 (심화)', d: '같은 지층을 차례로 클릭해 연결해요' }]
+  mouse: [{ i: 'click', t: '들기·놓기', d: '도구를 클릭해 들고 다시 클릭하면 놓아요' }, { i: 'pour', t: '붓기·뿌리기·주입', d: '상자 위에서 마우스(또는 아래 버튼)를 누르고 있기' }, { i: 'drag', t: '지각 변동', d: '상자 옆 레버를 끌어요' }, { i: 'click', t: '층서 대비 (심화)', d: '같은 지층을 차례로 클릭해 연결해요' }]
 };
 
 /* ===================================================================
@@ -4125,8 +4217,6 @@ function rkBuildBasic(G) {
     D.water = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.08, 28, 1, false, -0.9, 1.8), new THREE.MeshStandardMaterial({ color: 0x5aa7d6, transparent: true, opacity: 0.45 })); D.water.rotation.z = Math.PI / 2; D.water.rotation.x = Math.PI; D.water.position.y = -0.008; D.drum.add(D.water);
     for (const sx of [-1, 1]) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.05, 0.02), rkM.metal); post.position.set(P.x + sx * 0.052, 0.045, P.z); G.add(post); }
     D.lab = rkLabel('풍화·침식 드럼', '물·바람으로 깎기', 0.08); D.lab.position.set(P.x, 0.135, P.z); G.add(D.lab);
-    rkBtn(G, '짧게 (자갈)', V3(P.x - 0.03, 0.006, P.z + 0.075), 0x6f8fa8, () => rkRun('drum', 'short'), 0.055);
-    rkBtn(G, '오래 (모래)', V3(P.x + 0.03, 0.006, P.z + 0.075), 0x3f7fb0, () => rkRun('drum', 'long'), 0.055);
     B.slots.push({ k: 'drum', seat: V3(P.x, 0.055, P.z), r: 0.055, cur: null, hideIn: true }); B.drum = D; }
   // 2. compaction cylinder
   { const P = RK_POS.comp, D = {};
@@ -4138,7 +4228,6 @@ function rkBuildBasic(G) {
     const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.05, 10), M.steel); rod.position.y = 0.0; D.plunger.add(rod);
     const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.033, 0.033, 0.008, 28), rkM.metal); disc.position.y = -0.028; D.plunger.add(disc);
     D.lab = rkLabel('퇴적·다짐 통', '쌓이고 눌려 굳기', 0.08); D.lab.position.set(P.x, 0.2, P.z); G.add(D.lab);
-    rkBtn(G, '다지기', V3(P.x, 0.006, P.z + 0.075), 0xb08a3e, () => rkRun('comp'), 0.06);
     B.slots.push({ k: 'comp', seat: V3(P.x, 0.012, P.z), r: 0.05, cur: null }); B.comp = D; }
   // 3. heat & pressure press
   { const P = RK_POS.press, D = {};
@@ -4148,7 +4237,6 @@ function rkBuildBasic(G) {
     const top = new THREE.Mesh(new RoundedBoxGeometry(0.12, 0.016, 0.04, 2, 0.004), rkM.metal); top.position.set(P.x, 0.18, P.z); G.add(top);
     D.plate = new THREE.Mesh(new RoundedBoxGeometry(0.08, 0.012, 0.06, 2, 0.004), new THREE.MeshStandardMaterial({ color: 0x6a4a3a, emissive: 0x000000, roughness: 0.5 })); D.plate.position.set(P.x, 0.15, P.z); G.add(D.plate);
     D.lab = rkLabel('열·압력 프레스', '지하 깊은 곳처럼', 0.08); D.lab.position.set(P.x, 0.215, P.z); G.add(D.lab);
-    rkBtn(G, '가열·가압', V3(P.x, 0.006, P.z + 0.075), 0xc0563a, () => rkRun('press'), 0.065);
     B.slots.push({ k: 'press', seat: V3(P.x, 0.026, P.z), r: 0.05, cur: null }); B.press = D; }
   // 4. furnace + molds
   { const P = RK_POS.furn, D = {};
@@ -4162,7 +4250,6 @@ function rkBuildBasic(G) {
     for (const [k, pos, name, sub, col] of [['fast', RK_POS.moldF, '빠르게 식히기', '찬물 틀 (지표)', 0x4a83b8], ['slow', RK_POS.moldS, '천천히 식히기', '보온 틀 (지하 깊은 곳)', 0xa5573a]]) {
       const mold = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.014, 28), new THREE.MeshStandardMaterial({ color: col, roughness: 0.6 })); mold.position.set(pos.x, 0.007, pos.z); mold.receiveShadow = true; G.add(mold);
       rkFlat(G, name, sub, pos.x, pos.z + 0.065, 0.075);
-      rkBtn(G, name.replace(' 식히기', ''), V3(P.x + (k === 'fast' ? 0.025 : 0.085), 0.006, P.z + 0.085), col, () => rkPour(k), 0.055);
       B.molds[k] = { seat: V3(pos.x, 0.014, pos.z) };
     }
     B.slots.push({ k: 'furn', seat: V3(P.x, 0.09, P.z), r: 0.055, cur: null, hideIn: true }); B.furn = D; }
@@ -4178,9 +4265,9 @@ function rkSettle(o) {
   plink(); looseCheck();
   if (s.k === 'tray') rkClassify(o, s);
   else if (s.k === 'stage') { rkx.obs.add(o.type); log(`관찰대에 ${rkx.named.has(o.type) ? RK_T[o.type].n : '표본'}을 올렸어요. 화면에서 특징을 살펴봐요`, true); }
-  else if (s.k === 'drum') log('드럼에 넣었어요. [짧게] 또는 [오래] 버튼을 눌러 풍화·침식시켜요', true);
-  else if (s.k === 'comp') log(RK_T[o.type].grp === 'sedi' ? '다짐 통에 넣었어요. [다지기]를 눌러요' : '다짐 통에는 퇴적물(모래·자갈)을 넣어요', true);
-  else if (s.k === 'press') log('프레스에 올렸어요. [가열·가압]을 눌러요', true);
+  else if (s.k === 'drum') log('드럼에 넣었어요. 드럼을 잡고 돌려 풍화·침식시켜요. 한두 바퀴 돌리고 놓으면 자갈, 세 바퀴쯤 돌리면 모래가 돼요', true);
+  else if (s.k === 'comp') log(RK_T[o.type].grp === 'sedi' ? '다짐 통에 넣었어요. 누름 막대를 잡고 아래로 눌러요' : '다짐 통에는 퇴적물(모래·자갈)을 넣어요', true);
+  else if (s.k === 'press') log('프레스에 올렸어요. 빨간 손잡이를 잡고 아래로 끌어내려요', true);
   else if (s.k === 'furn') log('도가니에 넣었어요. [녹이기]를 눌러요', true);
   rkChanged();
 }
@@ -4203,7 +4290,7 @@ function rkRun(dev, opt) {
   const t = RK_T[o.type];
   if (dev === 'drum' && t.grp === 'sedi') { rkWarn('이미 퇴적물이에요. 다짐 통에서 굳혀 보세요'); return; }
   if (dev === 'comp' && t.grp !== 'sedi') { rkWarn('다짐 통에는 퇴적물(모래·자갈)을 넣어요. 암석은 먼저 풍화·침식 드럼에서 부숴요'); return; }
-  if (dev === 'melt' && o.magma) { rkWarn('이미 녹아 있어요. [빠르게]나 [천천히] 버튼으로 틀에 부어 식혀요'); return; }
+  if (dev === 'melt' && o.magma) { rkWarn('이미 녹아 있어요. 도가니를 잡아 찬물 틀이나 보온 틀 위에 놓아요'); return; }
   let to = null, note = '';
   if (dev === 'drum') to = opt === 'long' ? 'sand' : 'gravel';
   if (dev === 'comp') to = o.type === 'sand' ? 'sandstone' : 'conglomerate';
@@ -4430,12 +4517,7 @@ function rkBuildB(G) {
   Bq.P = P;
   // dial panel buttons
   const bz = P.z + 0.095;
-  rkBtn(G, '온도 −', V3(P.x - 0.09, 0.006, bz), 0x8a5a4a, () => rkDial('T', -1), 0.05);
-  rkBtn(G, '온도 +', V3(P.x - 0.035, 0.006, bz), 0xc0563a, () => rkDial('T', 1), 0.05);
-  rkBtn(G, '압력 −', V3(P.x + 0.035, 0.006, bz), 0x4a5a7a, () => rkDial('P', -1), 0.05);
-  rkBtn(G, '압력 +', V3(P.x + 0.09, 0.006, bz), 0x3a5ab0, () => rkDial('P', 1), 0.05);
-  rkBtn(G, '압력 방향', V3(P.x - 0.06, 0.006, bz + 0.04), 0x6a6f75, () => rkDial('dir'), 0.07);
-  rkBtn(G, '변성 시키기', V3(P.x + 0.05, 0.006, bz + 0.04), 0x0e7a66, () => rkMeta(), 0.08);
+  rkBtn(G, '압력 방향', V3(P.x + 0.005, 0.006, bz + 0.085), 0x6a6f75, () => rkDial('dir'), 0.07);
   Bq.readout = rkLabel('', ' ', 0.12); Bq.readout.material.depthWrite = true; Bq.readout.position.set(P.x, 0.018, P.z + 0.0705); G.add(Bq.readout);
   // rock choice
   rkBtn(G, '셰일', V3(P.x - 0.2, 0.006, P.z), 0x8a7f72, () => rkPickRock('shale'), 0.05);
@@ -4573,7 +4655,7 @@ function rkDrawView(force) {
     const tg = rkx.thinC.getContext('2d'); tg.clearRect(0, 0, 380, 380); rkDrawThin(tg, 380, 380, S, rkx.grains); g.drawImage(rkx.thinC, 14, 48);
     g.fillStyle = '#ffd166'; g.font = `900 24px ${FONT}`; g.fillText(nm ? nm.n : (b.rock === 'lime' ? '석회암' : '셰일'), 412, 84);
     g.fillStyle = '#e9efed'; g.font = `600 17px ${FONT}`;
-    [`처음 암석: ${b.rock === 'lime' ? '석회암' : '셰일'}`, `온도 ${b.T} ℃ · 압력 ${b.P} kbar`, { ud: '압력 방향: 위아래 ↕', lr: '압력 방향: 좌우 ↔', none: '열만 받음 (접촉 변성)' }[b.dir], nm ? `조직: ${nm.tex}` : '[변성 시키기]를 눌러요'].forEach((l, k) => g.fillText(l, 412, 122 + k * 30));
+    [`처음 암석: ${b.rock === 'lime' ? '석회암' : '셰일'}`, `온도 ${b.T} ℃ · 압력 ${b.P} kbar`, { ud: '압력 방향: 위아래 ↕', lr: '압력 방향: 좌우 ↔', none: '열만 받음 (접촉 변성)' }[b.dir], nm ? `조직: ${nm.tex}` : '누름쇠를 아래로 끌어내려요'].forEach((l, k) => g.fillText(l, 412, 122 + k * 30));
     g.fillStyle = '#9fb3ad'; g.font = `600 15px ${FONT}`; rkWrap(g, '검은 막대 = 운모(판상 광물). 압력을 받으면 압력에 수직인 방향으로 늘어서 엽리가 생겨요. 온도가 높을수록 결정이 커지고, 아주 높으면 밝은 띠·어두운 띠(편마 구조)로 나뉘어요.', 290).forEach((l, k) => g.fillText(l, 412, 270 + k * 22));
   }
   V.tex.needsUpdate = true;
@@ -4641,7 +4723,7 @@ rkx.setLevel = function (lv) {
   rkDrawCard(); rkDrawView(true);
   setTimeout(() => { if (EXP === rkx) log(lv ? '① 냉각 실험: 스포이트로 녹은 살롤을 빨아들여 세 유리판에 한 방울씩 떨어뜨려요' : '표본을 하나 집어 관찰대(루페)에 올려 특징을 살펴봐요', true); }, 300);
 };
-function rkSetSub(s) { rkx.sub = s; rkx.GA.visible = s === 'A'; rkx.GB.visible = s === 'B'; tick(1.1); log(s === 'A' ? '① 냉각 속도와 결정 크기' : '② 변성 작용과 엽리: 온도·압력·압력 방향을 정하고 [변성 시키기]를 눌러요', true); rkChanged(); }
+function rkSetSub(s) { rkx.sub = s; rkx.GA.visible = s === 'A'; rkx.GB.visible = s === 'B'; tick(1.1); log(s === 'A' ? '① 냉각 속도와 결정 크기' : '② 변성 작용과 엽리: 온도·압력·압력 방향을 정하고 누름쇠를 아래로 끌어내려 눌러요', true); rkChanged(); }
 rkx.update = function (dt, now) {
   if (deskObj && deskObj.deskMoveFn && rkx.grabs.includes(deskObj)) deskObj.deskMoveFn();
   if (state.level === 0) {
@@ -4798,10 +4880,10 @@ rkx.barAction = id => {
 };
 rkx.hold = () => {};
 rkx.help = [
-  '<b>기본</b>: 표본을 집어 관찰대·분류 접시·장치 위에서 놓아요(마우스: 클릭해 들고 장치 위에서 다시 클릭). 장치 앞 버튼(또는 화면 아래 버튼)을 누르면 작동해요.',
+  '<b>기본</b>: 표본을 집어 관찰대·분류 접시·장치 위에서 놓아요(마우스: 클릭해 들고 장치 위에서 다시 클릭). 드럼은 잡고 돌리고, 누름 막대와 프레스 손잡이는 아래로 누르고, 도가니는 틀 위로 옮겨요. 화면 아래 버튼도 쓸 수 있어요.',
   '풍화·침식 드럼 → 퇴적물, 다짐 통 → 퇴적암, 프레스 → 변성암, 용광로 → 마그마 → 빠르게/천천히 식히면 화성암이 돼요.',
   '<b>심화 ①</b>: 스포이트를 살롤 시험관에 대고 눌러 빨아들인 뒤(마우스: 시험관 위에서 클릭) 유리판 위에서 한 방울. 다 굳으면 판을 눌러 현미경에 올리고 [결정 크기 재기].',
-  '<b>심화 ②</b>: 장치 앞 버튼으로 온도·압력·압력 방향을 정하고 [변성 시키기]. 오른쪽 뒤 화면의 박편에서 운모가 늘어서는 모습을 봐요.',
+  '<b>심화 ②</b>: 앞의 손잡이를 밀어 온도·압력을, 버튼으로 압력 방향을 정하고 누름쇠를 아래로 끌어내려요. 오른쪽 뒤 화면의 박편에서 운모가 늘어서는 모습을 봐요.',
   '되돌리기: Ctrl+Z'
 ];
 rkx.snapshot = () => ({ recs: rkx.recs.slice(), cAns: { ...rkx.cAns }, named: new Set(rkx.named), obs: new Set(rkx.obs), chal: rkx.chal.map(c => ({ ...c })), ci: rkx.ci, b: { ...rkx.b }, bS: { ...rkx.bS }, bRes: rkx.bRes,
@@ -4817,9 +4899,9 @@ rkx.restore = s => {
 rkx.onTidy = () => { for (const s of rkx.B.slots) if (s.cur && !s.cur.magma) { s.cur.slot = null; s.cur.root.visible = true; s.cur = null; } };
 rkx.onLeave = () => { rkx.busy = null; rkx.bAnim = null; };
 rkx.howto = {
-  hand: [{ i: 'pinch', t: '표본 옮기기', d: '집어서 관찰대·분류 접시·장치 위에 놓아요' }, { i: 'poke', t: '장치 작동', d: '장치 앞 버튼을 손끝으로 눌러요' }, { i: 'middle', t: '스포이트 (심화)', d: '든 채 중지를 엄지에 톡: 빨아들이기·떨어뜨리기' }, { i: 'ray', t: '유리판·버튼', d: '멀리서는 광선으로 가리키고 집기' }],
-  ctrl: [{ i: 'trigger', t: '잡기·놓기', d: '트리거로 표본을 잡고 장치 위에서 놓아요' }, { i: 'ray', t: '버튼 누르기', d: '광선으로 장치 버튼을 가리키고 트리거' }, { i: 'button', t: '스포이트 (심화)', d: '든 채 다른 버튼: 빨아들이기·떨어뜨리기' }],
-  mouse: [{ i: 'click', t: '들기·놓기', d: '표본을 클릭해 들고 장치 위에서 다시 클릭' }, { i: 'click', t: '장치 작동', d: '장치 앞 버튼이나 화면 아래 버튼' }, { i: 'space', t: '스포이트 (심화)', d: '든 채 클릭(Space): 빨아들이기·떨어뜨리기' }, { i: 'rclick', t: '내려놓기', d: '오른쪽 클릭' }]
+  hand: [{ i: 'pinch', t: '표본 옮기기', d: '집어서 관찰대·분류 접시·장치 위에 놓아요' }, { i: 'pinch', t: '장치 작동', d: '드럼은 돌리고, 손잡이는 아래로 눌러요' }, { i: 'middle', t: '스포이트 (심화)', d: '든 채 중지를 엄지에 톡: 빨아들이기·떨어뜨리기' }, { i: 'ray', t: '유리판·버튼', d: '멀리서는 광선으로 가리키고 집기' }],
+  ctrl: [{ i: 'trigger', t: '잡기·놓기', d: '트리거로 표본을 잡고 장치 위에서 놓아요' }, { i: 'trigger', t: '장치 작동', d: '드럼·손잡이·도가니를 잡고 움직여요' }, { i: 'button', t: '스포이트 (심화)', d: '든 채 다른 버튼: 빨아들이기·떨어뜨리기' }],
+  mouse: [{ i: 'click', t: '들기·놓기', d: '표본을 클릭해 들고 장치 위에서 다시 클릭' }, { i: 'drag', t: '장치 작동', d: '드럼·손잡이를 누른 채 끌어요' }, { i: 'space', t: '스포이트 (심화)', d: '든 채 클릭(Space): 빨아들이기·떨어뜨리기' }, { i: 'rclick', t: '내려놓기', d: '오른쪽 클릭' }]
 };
 
 /* ===================================================================
@@ -5679,6 +5761,36 @@ imHook(ecx, [['imEs', '지구에서 일식 보기', IMS.ecSun], ['imEm', '달에
 imDoor(ecx, ecx.g, V3(-0.43, 0, 0.1), [['imEs', '지구에서 일식', IMS.ecSun, 0.085], ['imEm', '달에서 월식', IMS.ecMoon, 0.085], ['imEk', '지구에서 월식', IMS.ecSky, 0.085]], 0.45);
 ecx.help.push('<b>VR 몰입 보기</b>(왼쪽 받침대·아래 버튼): [지구에서 일식] 낮하늘이 어두워지고 코로나가 보여요(개기/금환 전환). [달에서 월식] 달 위에 서서 지구가 태양을 가리는 모습과 붉은 대기 고리를 봐요. [지구에서 월식] 달이 지구 그림자를 지나가요.');
 
+/* ================= parts moved by hand (instead of buttons) ================= */
+function buildHands() {
+  /* 지층: levers on the console */
+  { const con = stx.B.con, x = con.position.x, zc = con.position.z;
+    railKnob(stx, stx.G0, { a: V3(x - 0.032, 0.05, zc - 0.022), b: V3(x + 0.032, 0.05, zc - 0.022), n: 2, names: ['침강', '융기'], nw: 0.034, col: 0x5d9c59, get: () => stx.M && stx.M.sea ? 0 : 1, set: i => { if (!stx.tiltAnim && (i === 1) === stx.M.sea) stButton(i ? 'up' : 'sub'); }, msg: '융기·침강 레버를 잡았어요. 오른쪽으로 밀면 솟아오르고 왼쪽으로 밀면 가라앉아요' });
+    railKnob(stx, stx.G0, { a: V3(x - 0.032, 0.05, zc + 0.03), b: V3(x + 0.032, 0.05, zc + 0.03), n: 2, names: ['', '기울이기'], nw: 0.044, col: 0xe0a23a, get: () => 0, set: i => { if (i) stButton('tilt'); }, msg: '기울이기 레버를 잡았어요. 끝까지 밀면 지층이 기울어져요' }); }
+  /* 암석: work the machines by hand */
+  { const B = rkx.B, D = B.drum, C = B.comp, P = B.press, F = B.furn, G = rkx.G0; let acc = 0, go = false;
+    turnPart(rkx, [...D.drum.children], { root: D.drum, axis: 'x', c: () => D.drum.position.clone(), rMin: 0.015, seg: [V3(-0.045, 0, 0), V3(0.045, 0, 0)], msg: '드럼을 잡았어요. 둥글게 돌려 암석을 부숴요 (한두 바퀴 자갈, 세 바퀴 모래)',
+      turn(d) { if (rkx.busy || go) return; D.drum.rotation.x += d; acc += Math.abs(d); if (acc > 16) { go = true; rkRun('drum', 'long'); } }, done() { if (!go && acc > 4.5 && !rkx.busy) rkRun('drum', 'short'); acc = 0; go = false; } });
+    const pull = (m, meshes, lo, dev, msg) => { let f = false; const o = dragPart(rkx, meshes, { root: m, msg, move(p) { if (rkx.busy || f) return; m.position.y = clamp(p.y, lo, 0.15); if (m.position.y < lo + 0.008) { f = true; rkRun(dev); } }, done() { f = false; if (!rkx.busy) m.position.y = 0.15; } }); return o; };
+    const kb = new THREE.Mesh(new THREE.SphereGeometry(0.011, 20, 14), new THREE.MeshStandardMaterial({ color: 0xb08a3e, roughness: 0.4 })); kb.position.y = 0.034; C.plunger.add(kb);
+    const co = pull(C.plunger, [...C.plunger.children], 0.075, 'comp', '누름 막대를 잡았어요. 아래로 꾹 눌러 퇴적물을 다져요'); co.seg = [V3(0, 0, 0), V3(0, 0.034, 0)]; co.at = () => C.plunger.position.clone();
+    const ph = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.14, 14), new THREE.MeshStandardMaterial({ color: 0xc0563a, roughness: 0.4 })); ph.rotation.z = Math.PI / 2; ph.position.z = 0.034; P.plate.add(ph);
+    const po = pull(P.plate, [P.plate, ph], 0.075, 'press', '프레스 손잡이를 잡았어요. 아래로 끌어내려 열과 압력을 줘요'); po.seg = [V3(-0.05, 0, 0.034), V3(0.05, 0, 0.034)];
+    const cp = F.cru.position.clone(), hd = new THREE.Mesh(new THREE.TorusGeometry(0.012, 0.003, 8, 20), M.steel); hd.position.set(0.042, 0.004, 0); F.cru.add(hd);
+    const magma = () => { const s = B.slots.find(q => q.k === 'furn'); return !!(s && s.cur && s.cur.magma); }, near = p => ['fast', 'slow'].find(k => Math.hypot(p.x - B.molds[k].seat.x, p.z - B.molds[k].seat.z) < 0.062);
+    const fo = dragPart(rkx, [F.cru, hd], { root: F.cru, plane: 'y', seg: [V3(0, 0, 0), V3(0.045, 0, 0)], msg: '도가니를 잡았어요. 마그마를 식힐 틀 위로 가져가 놓아요', move(p) { if (!magma()) return; F.cru.position.set(p.x, Math.max(0.06, p.y), p.z); F.cru.rotation.z = near(p) ? 0.9 : 0; },
+      done(o) { const k = near(F.cru.position), away = F.cru.position.distanceTo(cp) > 0.03; if (k && magma()) rkPour(k); else if (o.far > 0.03 && !away) rkWarn('먼저 도가니에서 암석을 녹여 마그마를 만들어요'); F.cru.rotation.z = 0; animTo(o, cp.clone(), new THREE.Quaternion(), 0.45); } });
+    (rkx.rails || (rkx.rails = [])).push({ pose() { F.melt.position.set(F.cru.position.x, F.cru.position.y + 0.01, F.cru.position.z); F.melt.rotation.z = F.cru.rotation.z * 0.25; void fo; } });
+    const t = (a, b, q, w) => csFlat(G, a, b, q.x, q.z + 0.075, w); t('드럼 돌리기', '한두 바퀴 자갈 · 세 바퀴 모래', RK_POS.drum, 0.1); t('막대를 눌러 다지기', null, RK_POS.comp, 0.075); t('손잡이를 당겨 가열·가압', null, RK_POS.press, 0.085);
+    csFlat(G, '도가니를 틀로', '옮겨 놓으면 부어져요', RK_POS.furn.x + 0.055, RK_POS.furn.z + 0.085, 0.07);
+    const Q = rkx.Bq, bz = Q.P.z + 0.105; let f2 = false;
+    railKnob(rkx, rkx.GB, { a: V3(Q.P.x - 0.17, 0, bz), b: V3(Q.P.x - 0.02, 0, bz), n: RKB.T.length, names: RKB.T.map(String), nw: 0.021, col: 0xc0563a, label: null, get: () => RKB.T.indexOf(rkx.b.T), set: i => rkDial('T', i - RKB.T.indexOf(rkx.b.T)), msg: '온도 손잡이를 잡았어요. 오른쪽으로 밀수록 뜨거워져요' });
+    railKnob(rkx, rkx.GB, { a: V3(Q.P.x + 0.04, 0, bz), b: V3(Q.P.x + 0.17, 0, bz), n: RKB.P.length, names: RKB.P.map(String), nw: 0.021, col: 0x3a5ab0, label: null, get: () => RKB.P.indexOf(rkx.b.P), set: i => rkDial('P', i - RKB.P.indexOf(rkx.b.P)), msg: '압력 손잡이를 잡았어요. 오른쪽으로 밀수록 세게 눌러요' });
+    csFlat(rkx.GB, '온도 (℃)', null, Q.P.x - 0.095, bz + 0.042, 0.05); csFlat(rkx.GB, '압력 (kbar)', null, Q.P.x + 0.105, bz + 0.042, 0.055);
+    const rh = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.12, 14), new THREE.MeshStandardMaterial({ color: 0x0e7a66, roughness: 0.4 })); rh.rotation.z = Math.PI / 2; rh.position.z = 0.042; Q.ram.add(rh); const rl = csLabel('누름쇠', '아래로 끌어 변성시켜요', 0.075); rl.position.set(Q.P.x + 0.14, 0.13, Q.P.z + 0.03); rkx.GB.add(rl);
+    dragPart(rkx, [Q.ram, rh], { root: Q.ram, seg: [V3(-0.05, 0, 0.042), V3(0.05, 0, 0.042)], msg: '누름쇠를 잡았어요. 아래로 끌어내리면 정한 온도와 압력으로 암석이 변성돼요', move(p) { if (rkx.bAnim || f2) return; Q.ram.position.y = clamp(p.y, 0.09, 0.12); if (Q.ram.position.y < 0.095) { f2 = true; rkMeta(); } }, done() { f2 = false; if (!rkx.bAnim) Q.ram.position.y = 0.12; } });
+  }
+}
 const EXPS = { deep, ecl: ecx, strat: stx, rock: rkx, retro: rtx };
 const LVMAP = { deep: DEEP_LV, ecl: EC_LV, strat: ST_LV, rock: RK_LV, retro: RT_LV };
 
@@ -5763,6 +5875,7 @@ function handFrame(st) {
   return st.frame.copy((st.hasGrip ? st.grip : st.ctrl).matrixWorld);
 }
 function distToSeg(p, o) {
+  if (o.dist) return o.dist(p.clone().applyMatrix4(labInv));
   const a = o.seg[0].clone().applyMatrix4(o.root.matrixWorld), b = o.seg[1].clone().applyMatrix4(o.root.matrixWorld);
   const ab = b.sub(a), t = Math.max(0, Math.min(1, p.clone().sub(a).dot(ab) / (ab.lengthSq() || 1)));
   return a.addScaledVector(ab, t).distanceTo(p);
@@ -5787,7 +5900,7 @@ function press(st, b) {
   if (st.isHand && (st.nearScr || st.nearBtn) && !(h && h.obj && !h.obj.onClick)) return;
   if (h && h.button) return clickScreen(h.screen, h.button);
   if (h && h.obj && h.obj.onClick) { glideArm(); h.obj.onClick(h.point.clone().applyMatrix4(labInv)); haptic(st, 0.4, 25); return; }
-  if (h && h.obj && !(h.obj.held && h.obj.held !== st)) return grab(st, h.obj, f, true, b);
+  if (h && h.obj && !(h.obj.held && h.obj.held !== st)) { st.hitD = h.dist; return grab(st, h.obj, f, true, b); }
   const other = inputs[1 - st.i];
   if (other.holding && other.holding.kind === 'dropper') { setSqueeze(other.holding, true); st.squeezingOther = other.holding; }
 }
@@ -5797,6 +5910,7 @@ function grab(st, o, f, viaRay, b) {
   if (o.desk) deskDrop(false);
   o.anim = null; o.held = st; if (o.kind === 'thermo') o.well = -1;
   if (o.onHeld) o.lastAng = null;
+  holdStart(st, o, f, viaRay);
   const far = viaRay && !o.onHeld ? { t: 0, p: o.root.position.clone(), q: o.root.quaternion.clone() } : null;
   if (viaRay && !o.onHeld) {
     const p = labLocal(V3().setFromMatrixPosition(f)), q = o.kind === 'thermo' ? yawFacing(p) : o.kind === 'magnet' ? o.root.quaternion.clone() : new THREE.Quaternion();
@@ -5936,7 +6050,12 @@ function updateHeld(dt) {
   for (const st of inputs) {
     const o = st.holding; if (!o) continue;
     const f = handFrame(st); if (!f) continue;
-    if (o.onHeld) { o.onHeld(_tp.setFromMatrixPosition(f).applyMatrix4(labInv), dt); continue; }
+    if (o.onHeld) {
+      const G = o.grip; if (!G) { o.onHeld(_tp.setFromMatrixPosition(f).applyMatrix4(labInv), dt); continue; }
+      holdPoint(st, f, _tp);
+      if (!G.f) { G.f = _tp.clone(); G.v = 0; } else if (st.isHand || st.rayD) { const h = Math.max(dt, 1e-3); G.v += (_tp.distanceTo(G.f) / h - G.v) * lpK(4, h); G.f.lerp(_tp, lpK(2.5 + 45 * G.v, h)); } else G.f.copy(_tp);
+      o.onHeld(_tp.copy(G.f).add(G.off), dt); continue;
+    }
     _m.multiplyMatrices(f, st.offset); _m2.multiplyMatrices(labInv, _m); _m2.decompose(_tp, _tq, _s);
     const F = o.filt || (o.filt = { p: V3(), q: new THREE.Quaternion(), v: 0, w: 0, lp: V3(), lq: new THREE.Quaternion() });
     if (!o.smoothed) { o.smoothed = true; F.p.copy(_tp); F.lp.copy(_tp); F.q.copy(_tq); F.lq.copy(_tq); F.v = F.w = 0; }
@@ -6175,7 +6294,8 @@ function tone(f0, f1, dur, vol, type = 'sine', delay = 0) {
   o.connect(g).connect(actx.destination); o.start(t); o.stop(t + dur + 0.02);
 }
 function plink(k = 1) { tone(1500 * k, 430 * k, 0.17, 0.16); }
-function tick(k = 1) { tone(900 * k, 700 * k, 0.05, 0.05, 'triangle'); }
+var tickT = 0;
+function tick(k = 1) { if (hist.drag) { const n = performance.now(); if (n - tickT < 60) return; tickT = n; } tone(900 * k, 700 * k, 0.05, 0.05, 'triangle'); }
 function chime() { tone(880, 880, 0.25, 0.08, 'sine'); tone(1320, 1320, 0.35, 0.07, 'sine', 0.12); }
 
 /* ================= XR session ================= */
@@ -6255,7 +6375,7 @@ function loop(t, frame) {
   updateAnims(dt);
   { const bt = arMode ? 0 : blackoutT; if (Math.abs(blackout - bt) > 0.002) applyBlackout(Math.abs(blackout - bt) < 0.01 ? bt : blackout + (bt - blackout) * Math.min(1, dt * 1.5)); }
   if (!diag.noShadow && (shadowDirty || deskObj || inputs.some(s => s.holding) || allGrabs.some(o => o.anim) || (EXP && EXP.needShadow && EXP.needShadow())) && (!xr || shadowDirty || ++perf.sh % [2, 5, 8][perf.lvl] === 0)) { renderer.shadowMap.needsUpdate = true; shadowDirty = false; }
-  if (EXP) try { EXP.update(dt, now); } catch (e) { if (now - loopErrT > 2000) { loopErrT = now; console.error('update', EXP.key, e); } }
+  if (EXP) try { EXP.update(dt, now); railTick(EXP); } catch (e) { if (now - loopErrT > 2000) { loopErrT = now; console.error('update', EXP.key, e); } }
   if (IMM.on) IMM.on.update(dt);
   updateScreens(now);
   if (!xr && drawerDirty && now - drawerLast > 300) renderDrawer();
@@ -6296,6 +6416,7 @@ async function boot() {
   if (Q_EXP) { stSel.exp = Q_EXP; stSel.level = Math.max(0, Math.min(2, parseInt(QP.get('lv'), 10) || 0)); startEl.hidden = true; }
   renderStart(); setQuality(true);
   startExp(stSel.exp, stSel.level);
+  try { buildHands(); railHowto(); } catch (e) { console.error('buildHands', e); }
   buildHowto();
   $('#btnHowto').addEventListener('click', () => howtoOpen(true));
   $('#htOk').addEventListener('click', howtoClose);

@@ -258,6 +258,95 @@ controls.minDistance = 0.15; controls.maxDistance = 1.8; controls.maxPolarAngle 
 
 let xrDev = false; // this browser can open a VR/AR session
 /* ================= helpers ================= */
+/* ---- moving a part of the apparatus by hand ----
+   A part that slides or turns keeps the spot where it was taken hold of: near, it follows the hand; taken from afar with the ray, it follows
+   the point the ray had touched. (Handing the bare hand position over made a far knob leap to the hand, so it felt like a click.) */
+const HOLD = { on: true, carry: new Set(['crball', 'gfbuoy', 'tsppl', 'wvpiece']), delta: new Set(['stageTurn', 'focus', 'tsglobe', 'scope', 'turn', 'dial', 'gate', 'sheet']) };
+function holdPoint(st, f, out) {
+  if (st.rayD) { out.set(0, 0, -1).transformDirection(st.ctrl.matrixWorld).multiplyScalar(st.rayD); out.x += st.ctrl.matrixWorld.elements[12]; out.y += st.ctrl.matrixWorld.elements[13]; out.z += st.ctrl.matrixWorld.elements[14]; }
+  else out.setFromMatrixPosition(f);
+  return out.applyMatrix4(labInv);
+}
+function holdStart(st, o, f, viaRay) {
+  o.grip = null; st.rayD = 0; if (!HOLD.on || !o.onHeld || HOLD.carry.has(o.kind)) return;
+  st.rayD = viaRay ? st.hitD || 0 : 0; const h = holdPoint(st, f, V3()), raw = o.raw || HOLD.delta.has(o.kind);
+  o.root.updateMatrixWorld(true);
+  o.grip = { off: raw ? V3() : (o.at ? o.at() : o.anchor.clone().applyMatrix4(o.root.matrixWorld).applyMatrix4(labInv)).sub(h), f: null, v: 0 };
+}
+/* where the mouse is, on a plane through the held part (facing the viewer, or level with opt.plane = 'y') */
+function deskHold(o, plane) {
+  raycaster.setFromCamera(mouse, camera); const r = raycaster.ray.clone().applyMatrix4(labInv), a = o.at(), n = plane === 'y' ? V3(0, 1, 0) : camera.getWorldDirection(V3()).transformDirection(labInv);
+  if (!o.dg) o.dg = { a: a.clone(), n, off: null }; const D = o.dg, k = r.direction.dot(D.n); if (Math.abs(k) < 1e-4) return null;
+  const t = D.a.clone().sub(r.origin).dot(D.n) / k; if (t < 0) return null;
+  const h = r.origin.addScaledVector(r.direction, t); if (!D.off) D.off = o.raw ? V3() : a.clone().sub(h); return h.add(D.off);
+}
+/* opt: root, at() = the held spot in lab space, move(p, dt, first), done(), tap() = a short press without moving, plane, raw, seg, dist(p), msg */
+function dragPart(X, meshes, opt) {
+  const root = opt.root || meshes[0];
+  const o = { kind: opt.kind || 'pull', root, held: null, desk: false, deskMode: 'drag', anim: null, tip: V3(), seg: opt.seg || [V3(), V3()], anchor: V3(), homeP: V3(), homeQ: new THREE.Quaternion(), pickMsg: opt.msg, raw: opt.raw, dist: opt.dist };
+  o.at = opt.at || (() => root.getWorldPosition(V3()).applyMatrix4(labInv));
+  const step = (p, dt) => {
+    const now = performance.now(), first = !o.on; if (first) { o.on = true; o.und = { done: false }; o.p0 = p.clone(); o.t0 = now; o.far = 0; }
+    o.far = Math.max(o.far, p.distanceTo(o.p0)); hist.drag = o.und; try { opt.move(p, dt, first, o); } finally { hist.drag = null; }
+  };
+  o.onHeld = step;
+  o.deskMoveFn = () => { const p = deskHold(o, opt.plane), n = performance.now(), dt = o.dgT ? Math.min(0.1, (n - o.dgT) / 1000) : 0.016; o.dgT = n; if (p) step(p, dt); };
+  o.settle = () => { const tap = o.on && opt.tap && o.far < 0.012 && performance.now() - o.t0 < 450; o.on = false; o.anim = null; o.dg = null; o.dgT = 0; if (opt.done) opt.done(o); if (tap) opt.tap(); };
+  own(o, meshes, X.pickables); X.grabs.push(o); allGrabs.push(o); return o;
+}
+/* turned by hand around an axis through c() (lab space). A small knob also follows the twist of the wrist. turn(angle, dt, o) */
+function turnPart(X, meshes, opt) {
+  const ax = opt.axis || 'y', _q0 = new THREE.Quaternion(), _q1 = new THREE.Quaternion();
+  const ang = p => { const c = opt.c(), dx = p.x - c.x, dy = p.y - c.y, dz = p.z - c.z, [u, v] = ax === 'y' ? [dx, -dz] : ax === 'z' ? [dx, dy] : [dz, -dy]; return Math.hypot(u, v) < (opt.rMin || 0.012) ? null : Math.atan2(v, u); };
+  const o = dragPart(X, meshes, {
+    ...opt, raw: true, plane: ax === 'y' ? 'y' : undefined, at: opt.c,
+    move(p, dt, first) {
+      const a = ang(p); let d = a == null || first || o.a0 == null ? 0 : Math.atan2(Math.sin(a - o.a0), Math.cos(a - o.a0)); o.a0 = a;
+      if (opt.knob && o.held && !o.held.rayD) { _q1.setFromRotationMatrix(_m2.extractRotation(o.held.frame)); if (!first) { const r = _q0.invert().premultiply(_q1), t = 2 * Math.atan2(r[ax], r.w), tw = Math.atan2(Math.sin(t), Math.cos(t)); if (Math.abs(tw) > Math.abs(d)) d = tw; } _q0.copy(_q1); }
+      if (first) { o.w = 0; o.sum = 0; } o.sum += d; o.w += (d / Math.max(dt, 1e-3) - o.w) * Math.min(1, dt * 9); o.mvT = performance.now(); if (!first) opt.turn(d, dt, o);
+    }
+  });
+  return o;
+}
+/* a knob on a rail. a, b: ends (in G); n steps; get() → step (may be fractional, null = parked); set(step). N: which way the knob sticks out */
+function railKnob(X, G, c) {
+  const N = c.N || V3(0, 1, 0), L = c.a.distanceTo(c.b), d = c.b.clone().sub(c.a).divideScalar(L), g = new THREE.Group(), R = { c, L, u: 0 };
+  g.position.copy(c.a); g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(d, N, d.clone().cross(N))); G.add(g); R.g = g;
+  const cnt = () => typeof c.n === 'function' ? c.n() : c.n, us = c.us || (i => cnt() > 1 ? i / (cnt() - 1) : 0), col = c.col || 0x1a9ab8, sz = c.size || 1;
+  const box = (w, h, dp, m, x, y) => { const q = new THREE.Mesh(new THREE.BoxGeometry(w, h, dp), m); q.position.set(x, y, 0); g.add(q); return q; };
+  if (!c.bare) {
+    const tr = new THREE.Mesh(new RoundedBoxGeometry(L + 0.026, 0.006, 0.016 * sz, 2, 0.003), new THREE.MeshStandardMaterial({ color: 0x23282d, roughness: 0.5, metalness: 0.3 })); tr.position.set(L / 2, 0.003, 0); tr.receiveShadow = true; g.add(tr);
+    box(L, 0.0006, 0.003, new THREE.MeshBasicMaterial({ color: 0x0a0d10 }), L / 2, 0.0062); const tm = new THREE.MeshBasicMaterial({ color: 0xcfd6d8 });
+    const T = c.ticks || (cnt() <= 14 ? Array.from({ length: cnt() }, (_, i) => us(i)) : [0, 0.25, 0.5, 0.75, 1]); for (const u of T) box(0.0014, 0.0008, 0.015 * sz, tm, u * L, 0.0063);
+  }
+  const k = R.k = new THREE.Group(); g.add(k); k.position.y = 0.006;
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.0045 * sz, 0.0065 * sz, 0.01 * sz, 16), new THREE.MeshStandardMaterial({ color: 0xb8bec4, roughness: 0.3, metalness: 0.8 })); stem.position.y = 0.005 * sz; k.add(stem);
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.0105 * sz, 0.0115 * sz, 0.014 * sz, 24), new THREE.MeshStandardMaterial({ color: col, roughness: 0.4 })); cap.position.y = 0.017 * sz; cap.castShadow = true; k.add(cap);
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.009 * sz, 0.0105 * sz, 0.002 * sz, 24), new THREE.MeshStandardMaterial({ color: 0xf0f6f8, roughness: 0.5 })); top.position.y = 0.025 * sz; k.add(top);
+  const hit = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.036, 0.03), new THREE.MeshBasicMaterial({ visible: false })); hit.position.y = 0.014; hit.userData.noRest = true; k.add(hit);
+  const flat = N.y > 0.9; if (flat) {
+    (c.names || []).forEach((t, i) => t && csFlat(g, t, null, us(i) * L, 0.0235, c.nw || 0.03).position.setY(0.0009));
+    if (c.label) csFlat(g, c.label, c.sub || '손잡이를 잡고 밀어요', L / 2, c.lz || (c.names ? -0.038 : 0.031), c.w || 0.085);
+  }
+  const near = u => { let b = 0, bd = 9; for (let i = 0, m = cnt(); i < m; i++) { const e = Math.abs(us(i) - u); if (e < bd) { bd = e; b = i; } } return b; };
+  const cur = () => { const i = c.get(); if (i == null) return 0; const f = Math.floor(i), m = cnt() - 1; return f >= m ? us(m) : f < 0 ? 0 : us(f) + (us(f + 1) - us(f)) * (i - f); };
+  R.o = dragPart(X, [cap, top, stem, hit], {
+    root: k, seg: [V3(0, 0.006, 0), V3(0, 0.024, 0)], msg: c.msg || `${c.label || ''} 손잡이를 잡았어요. 누른 채 밀어요`, plane: flat ? 'y' : undefined,
+    at: () => { k.updateWorldMatrix(true, false); return V3(0, 0.017 * sz, 0).applyMatrix4(k.matrixWorld).applyMatrix4(labInv); },
+    move(p, dt, first) { g.updateWorldMatrix(true, false); const l = g.worldToLocal(p.applyMatrix4(labRoot.matrixWorld)); R.u = clamp(l.x / L, 0, 1); k.position.x = R.u * L; const i = near(R.u); if (first) { R.i = c.get() == null ? -1 : Math.round(c.get()); if (c.start) c.start(); } if (i !== R.i) { R.i = i; c.set(i); shadowDirty = true; } },
+    done() { if (c.done) c.done(); }
+  });
+  R.pose = () => { if (R.o.held || R.o.desk) return; const u = cur(); if (Math.abs(u - R.u) > 1e-5 || k.position.x !== u * L) { R.u = u; k.position.x = u * L; } };
+  (X.rails || (X.rails = [])).push(R); return R;
+}
+/* experiments with rail knobs say so in their how-to window, unless a card already does */
+function railHowto() {
+  const T = { hand: ['pinch', '집고 옆으로 밀어요. 숫자가 손을 따라 바뀌어요'], ctrl: ['trigger', '트리거로 잡은 채 옆으로 밀어요'], mouse: ['drag', '손잡이를 누른 채 옆으로 끌어요'] };
+  for (const X of Object.values(EXPS)) { if (!X.howto || !(X.rails || []).some(r => r.c && r.c.label)) continue;
+    for (const k in T) { const L = X.howto[k]; if (L && L.length < 6 && !L.some(q => /손잡이|레버|탐침 내리기/.test(q.t + q.d))) L.push({ i: T[k][0], t: '앞의 손잡이 밀기', d: T[k][1] }); } }
+}
+const heldBy = o => !!o && !!(o.held || o.desk);
+function railTick(X) { if (X.rails) for (const r of X.rails) r.pose(); }
 function canvasTex(w, h, draw, opt = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const g = c.getContext('2d'); draw(g, w, h);
@@ -692,7 +781,7 @@ function checkMissions(silent = false) {
   EXP.mPrev = ms.map(m => m.done); if (changed) markScreens();
 }
 const hist = { past: [], future: [] };
-function recordUndo(label) { hist.past.push({ label, s: EXP.snapshot() }); if (hist.past.length > 150) hist.past.shift(); hist.future.length = 0; markScreens(); }
+function recordUndo(label) { if (hist.drag) { if (hist.drag.done) return; hist.drag.done = true; } /* one entry for one drag */ hist.past.push({ label, s: EXP.snapshot() }); if (hist.past.length > 150) hist.past.shift(); hist.future.length = 0; markScreens(); }
 function undo() { glideArm(); const h = hist.past.pop(); if (!h) { log('되돌릴 동작이 없어요'); return; } hist.future.push({ label: h.label, s: EXP.snapshot() }); EXP.restore(h.s); checkMissions(true); log(`되돌렸어요: ${h.label}`, true); renderBar(); }
 function redo() { glideArm(); const h = hist.future.pop(); if (!h) { log('다시 실행할 동작이 없어요'); return; } hist.past.push({ label: h.label, s: EXP.snapshot() }); EXP.restore(h.s); checkMissions(true); log(`다시 실행했어요: ${h.label}`, true); renderBar(); }
 const logs = [];
@@ -905,13 +994,14 @@ function recenter() { if (renderer.xr.isPresenting) placed = false; else { camer
    drops frames, quality steps down during the session, and the next session starts a little lower. */
 /* a button that sets something to a new place used to make it blink over there. The old pose is remembered when a button is pressed;
    whatever has jumped by the next frame is drawn sliding over in a fraction of a second. Only the drawing is eased: the experiment's
-   own values are back in place right after every render, so readings and logic never see the in-between poses. */
+   own values are back in place right after every render, so readings and logic never see the in-between poses. The rotation goes back as
+   Euler angles: from a quaternion three.js may return (π, y, π) past 90°, and `rotation.y += …` would then turn the thing backwards. */
 const glide = { pre: null, wait: 0, run: new Map(), exp: null, imm: null };
 const immNow = () => (typeof IMM !== 'undefined' && IMM.on) || null;
-const poseOf = o => ({ p: o.position.clone(), q: o.quaternion.clone(), s: o.scale.clone() });
+const poseOf = o => ({ p: o.position.clone(), q: o.quaternion.clone(), e: o.rotation.clone(), s: o.scale.clone() });
 function glideArm() {
   if (!EXP) return; if (glide.exp !== EXP || glide.imm !== immNow()) glide.run.clear();
-  glide.exp = EXP; glide.imm = immNow(); glide.wait = 2; glide.pre = new Map();
+  glide.exp = EXP; glide.imm = immNow(); glide.wait = 2; glide.at = performance.now(); glide.pre = new Map();
   (glide.imm && glide.imm.G ? glide.imm.G : EXP.g).traverseVisible(o => { if (!o.matrixAutoUpdate || o.isInstancedMesh || o.isLight || o.userData.magBtn) return; const r = glide.run.get(o); glide.pre.set(o, r ? r.now : poseOf(o)); });
 }
 function glideBegin(dt) {
@@ -919,11 +1009,12 @@ function glideBegin(dt) {
   if (glide.exp !== EXP || glide.imm !== immNow()) { glide.pre = null; glide.run.clear(); return; }
   const busy = new Set(); for (const g of EXP.grabs) if (g.held || g.desk || g.anim) busy.add(g.root);
   if (glide.pre) {
+    const el = (performance.now() - glide.at) / 1000 + dt; // something that turns or drifts on its own covers this much in the meantime: not a jump
     for (const [o, a] of glide.pre) {
       if (busy.has(o)) { glide.pre.delete(o); continue; }
       const d = a.p.distanceTo(o.position), sc = Math.abs(o.scale.x / (a.s.x || 1e-6) - 1) + Math.abs(o.scale.y / (a.s.y || 1e-6) - 1) + Math.abs(o.scale.z / (a.s.z || 1e-6) - 1), an = a.q.angleTo(o.quaternion);
       const far = d > 0.6 || Math.min(a.s.x, a.s.y, a.s.z, o.scale.x, o.scale.y, o.scale.z) < 1e-4 || sc > 12;
-      if (!far && (d > 0.005 || an > 0.04 || sc > 0.04)) { glide.run.set(o, { a, t: 0, dur: clamp(0.2 + d * 0.8 + an * 0.08, 0.22, 0.5), now: a }); glide.pre.delete(o); }
+      if (!far && (d > 0.005 + 0.3 * el || an > 0.04 + 2 * el || sc > 0.04)) { glide.run.set(o, { a, t: 0, dur: clamp(0.2 + d * 0.8 + an * 0.08, 0.22, 0.5), now: a }); glide.pre.delete(o); }
       else if (far) glide.pre.delete(o);
     }
     if (--glide.wait <= 0) glide.pre = null;
@@ -935,7 +1026,7 @@ function glideBegin(dt) {
   }
   if (glide.run.size) shadowDirty = true;
 }
-function glideEnd() { for (const [o, r] of glide.run) if (r.to) { o.position.copy(r.to.p); o.quaternion.copy(r.to.q); o.scale.copy(r.to.s); } }
+function glideEnd() { for (const [o, r] of glide.run) if (r.to) { o.position.copy(r.to.p); o.rotation.copy(r.to.e); o.scale.copy(r.to.s); } }
 /* ---- things that keep VR frames even ---- */
 /* resolution: when the headset cannot hold its frame rate, draw into a smaller part of the eye buffer within the same session, and
    grow back once there is room */
@@ -1724,18 +1815,12 @@ function buildCons() {
   // console
   const z = 0.24;
   csx.btn = {};
-  csx.btn.set = csBtn(csx.G0, '북두칠성으로', V3(-0.33, 0.012, z), 0x5a3fa0, () => csx.barAction('set'), 0.08);
-  csx.btn.chk = csBtn(csx.G0, '거리 확인', V3(-0.24, 0.012, z), 0x0e7a66, csCheckAll, 0.07);
-  csBtn(CSG, '◀ 돌리기', V3(0.24, 0.012, z), 0x4a5a6a, () => csTurn(csx.ttT + Math.PI / 2), 0.06);
-  csBtn(CSG, '정면', V3(0.31, 0.012, z), 0x4a5a6a, () => csTurn(0), 0.05);
-  csBtn(CSG, '돌리기 ▶', V3(0.38, 0.012, z), 0x4a5a6a, () => csTurn(csx.ttT - Math.PI / 2), 0.06);
-  csx.btn.eye = csBtn(CSG, '관찰 구멍으로 보기', V3(0.31, 0.012, z + 0.035), 0xe0a23a, () => csx.barAction('eye'), 0.12);
-  csBtn(csx.G1, '10만 년 뒤 보기', V3(-0.01, 0.012, 0.24), 0x0e7a66, csReveal, 0.1);
-  csBtn(csx.G1, '◀ 10만 년 전', V3(-0.34, 0.012, z), 0x4a5a6a, () => { csx.tGo = -1e5; }, 0.08);
-  csBtn(csx.G1, '현재', V3(-0.26, 0.012, z), 0x4a5a6a, () => { csx.tGo = 0; }, 0.05);
-  csBtn(csx.G1, '10만 년 뒤 ▶', V3(-0.18, 0.012, z), 0x4a5a6a, () => { csx.tGo = 1e5; }, 0.08);
-  csBtn(csx.G1, '무리 확인', V3(0.08, 0.012, z), 0xc0563a, csCheckGroup, 0.065);
-  csFlat(CSG, '턴테이블', '돌려서 다른 방향에서 봐요', 0.31, z + 0.075, 0.08);
+  csx.btn.set = csBtn(csx.G0, '북두칠성으로', V3(-0.37, 0.012, 0.225), 0x5a3fa0, () => csx.barAction('set'), 0.08);
+  csx.btn.chk = csBtn(csx.G0, '거리 확인', V3(-0.285, 0.012, 0.225), 0x0e7a66, csCheckAll, 0.07);
+  csx.btn.eye = csBtn(CSG, '관찰 구멍으로 보기', V3(0.34, 0.012, 0.2), 0xe0a23a, () => csx.barAction('eye'), 0.12);
+  csBtn(csx.G1, '10만 년 뒤 보기', V3(0.26, 0.012, 0.245), 0x0e7a66, csReveal, 0.1);
+  csBtn(csx.G1, '무리 확인', V3(0.355, 0.012, 0.245), 0xc0563a, csCheckGroup, 0.065);
+  csFlat(CSG, '턴테이블', '금색 테두리를 잡고 돌려요', 0.3, 0.285, 0.08);
 }
 csx.setLevel = function (lv) {
   csx.lvl = lv; csx.G0.visible = lv === 0; csx.G1.visible = lv === 1; csx.V.g.visible = lv === 0;
@@ -1853,7 +1938,7 @@ csx.barAction = id => {
 csx.hold = () => {};
 csx.help = [
   '<b>기본</b>: 별 기둥(LED)을 잡으면 그 별의 거리가 천체 관측 프로그램(오른쪽 뒤 화면)에 나와요. 시선(점선)을 따라 앞뒤로 밀어 거리만큼 떨어뜨려요. 바닥 오른쪽 자에 광년 눈금이 있어요.',
-  '[거리 확인] → 맞은 별에 초록 고리. 턴테이블 버튼으로 모형을 돌려 옆에서 보거나, [관찰 구멍으로 보기]로 사진과 같은지 확인해요.',
+  '[거리 확인] → 맞은 별에 초록 고리. 턴테이블의 금색 테두리를 잡고 돌려 옆에서 보거나, [관찰 구멍으로 보기]로 사진과 같은지 확인해요.',
   '<b>심화</b>: 오른쪽 뒤 하늘판의 핀을 노란 화살표 방향으로 옮겨요. 10만 년 동안 움직이는 각(°) = 고유 운동(″/년) × 100000 ÷ 3600, 하늘판 격자 한 칸 = 5°.',
   '모형의 별을 누르면 함께 움직이는 무리로 고를 수 있어요. 주황 선은 30만 년 동안의 공간 운동이에요.',
   '되돌리기: Ctrl+Z'
@@ -1867,7 +1952,7 @@ csx.restore = s => {
 };
 csx.onTidy = () => {};
 csx.howto = {
-  hand: [{ i: 'pinch', t: '별 기둥 밀기', d: 'LED를 집고 시선 방향으로 앞뒤로 움직여요' }, { i: 'poke', t: '버튼', d: '턴테이블 돌리기·거리 확인' }, { i: 'pinch', t: '핀 꽂기 (심화)', d: '하늘판의 핀을 집어 옮겨요' }],
+  hand: [{ i: 'pinch', t: '별 기둥 밀기', d: 'LED를 집고 시선 방향으로 앞뒤로 움직여요' }, { i: 'circle', t: '턴테이블 돌리기', d: '금색 테두리를 집고 둥글게 밀어요' }, { i: 'pinch', t: '핀 꽂기 (심화)', d: '하늘판의 핀을 집어 옮겨요' }],
   ctrl: [{ i: 'trigger', t: '별·핀 잡기', d: '트리거로 잡고 움직여요' }, { i: 'ray', t: '버튼 누르기', d: '광선으로 가리키고 트리거' }],
   mouse: [{ i: 'drag', t: '별 기둥 밀기', d: 'LED를 누른 채 앞뒤로 끌어요' }, { i: 'drag', t: '핀 옮기기 (심화)', d: '핀을 누른 채 끌어요' }, { i: 'click', t: '버튼', d: '앞의 버튼이나 화면 아래 버튼' }]
 };
@@ -1986,7 +2071,7 @@ function snBuildScope(G) {
   T.plate = new THREE.Mesh(new THREE.CircleGeometry(0.06, 48), new THREE.MeshBasicMaterial({ map: T.plTex, transparent: true, side: THREE.DoubleSide, toneMapped: false })); T.plate.position.z = SN.L / 2 - 0.05; T.tube.add(T.plate);
   const pr = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.0018, 8, 48), metal); pr.position.z = T.plate.position.z; T.tube.add(pr);
   const pl = csLabel('그림자 확인판', '그림자가 가장 작은 원이 되게', 0.07); pl.position.set(0, 0.075, T.plate.position.z + 0.002); T.tube.add(pl); T.plLab = pl;
-  T.o = { kind: 'scope', root: T.tube, held: null, desk: false, deskMode: 'drag', anim: null, tip: V3(0, 0, SN.L / 2), seg: [V3(0, 0, -SN.L / 2), V3(0, 0, SN.L / 2)], anchor: V3(0, 0, SN.L / 2), homeP: SN.P.clone(), homeQ: new THREE.Quaternion(), pickMsg: '경통을 잡았어요. 끌어서 태양 쪽으로 대강 돌린 뒤 미동 버튼으로 맞춰요' };
+  T.o = { kind: 'scope', root: T.tube, held: null, desk: false, deskMode: 'drag', anim: null, tip: V3(0, 0, SN.L / 2), seg: [V3(0, 0, -SN.L / 2), V3(0, 0, SN.L / 2)], anchor: V3(0, 0, SN.L / 2), homeP: SN.P.clone(), homeQ: new THREE.Quaternion(), pickMsg: '경통을 잡았어요. 끌어서 태양 쪽으로 대강 돌린 뒤 미동 나사를 돌려 맞춰요' };
   own(T.o, [body, dew, back, ep], snx.pickables); snx.grabs.push(T.o); allGrabs.push(T.o);
   const aim = (p) => { const d = SN.P.clone().sub(p).normalize(), ae = snAzEl(d); if (!T.o.ref) { T.o.ref = { a: ae.az, e: ae.el, az: snx.az, el: snx.el }; return; } snSetAim(T.o.ref.az + (ae.az - T.o.ref.a), T.o.ref.el + (ae.el - T.o.ref.e)); };
   T.o.onHeld = p => { if (T.o.lastAng == null) { T.o.lastAng = 1; T.o.ref = null; } aim(p); };
@@ -2302,27 +2387,14 @@ function buildSun() {
   const z = 0.22; snx.btn = {};
   // 기본 console: 미동 나사, 추적, 배율, 촬영, 날짜
   const fx = 0.17;
-  snBtn(snx.G0, '▲', V3(fx, 0.012, z - 0.035), 0x4a5a6a, () => snNudge(0, SN.step), 0.034);
-  snBtn(snx.G0, '▼', V3(fx, 0.012, z), 0x4a5a6a, () => snNudge(0, -SN.step), 0.034);
-  snBtn(snx.G0, '◀', V3(fx - 0.04, 0.012, z), 0x4a5a6a, () => snNudge(-SN.step, 0), 0.034);
-  snBtn(snx.G0, '▶', V3(fx + 0.04, 0.012, z), 0x4a5a6a, () => snNudge(SN.step, 0), 0.034);
-  csFlat(snx.G0, '미동 나사', '경통을 조금씩 움직여요', fx, z + 0.04, 0.07);
   snx.btn.trk = snBtn(snx.G0, '추적 끄기', V3(0.29, 0.012, z - 0.035), 0x6a4a2a, () => snx.barAction('trk'), 0.07);
   snx.btn.mag = snBtn(snx.G0, '고배율로', V3(0.29, 0.012, z), 0x4a3f7a, () => snx.barAction('mag'), 0.07);
   snBtn(snx.G0, '촬영', V3(0.37, 0.012, z - 0.035), 0xc0562a, snShoot, 0.06);
   snBtn(snx.G0, '◀ 날짜', V3(0.37, 0.012, z), 0x4a5a6a, () => snSetDay(snx.day - 1), 0.06);
   snBtn(snx.G0, '날짜 ▶', V3(0.44, 0.012, z), 0x4a5a6a, () => snSetDay(snx.day + 1), 0.06);
   // 심화 console
-  snBtn(snx.G1, '◀ 시작일', V3(-0.3, 0.012, z), 0x4a5a6a, () => snSetT1(-1), 0.07);
-  snBtn(snx.G1, '시작일 ▶', V3(-0.22, 0.012, z), 0x4a5a6a, () => snSetT1(1), 0.07);
   snx.btn.dt = snBtn(snx.G1, '간격 5일', V3(-0.14, 0.012, z), 0x4a3f7a, snSetDt, 0.07);
   snBtn(snx.G1, '재생', V3(-0.06, 0.012, z), 0x0e7a66, snPlay, 0.06);
-  snBtn(snx.G1, '⟲ 5°', V3(0.06, 0.012, z), 0x2b54c9, () => snGrid(5), 0.05);
-  snBtn(snx.G1, '⟲ 1°', V3(0.12, 0.012, z), 0x2b54c9, () => snGrid(1), 0.05);
-  snBtn(snx.G1, '1° ⟳', V3(0.18, 0.012, z), 0x2b54c9, () => snGrid(-1), 0.05);
-  snBtn(snx.G1, '5° ⟳', V3(0.24, 0.012, z), 0x2b54c9, () => snGrid(-5), 0.05);
-  csFlat(snx.G1, '격자 그래프 돌리기', '흑점이 위도선을 따라 움직이게', 0.15, z + 0.04, 0.1);
-  csFlat(snx.G1, 'SOHO 영화관', '날짜·간격을 정해 두 장을 합성', -0.18, z + 0.04, 0.1);
 }
 snx.setLevel = function (lv) {
   snx.lvl = lv; snx.G0.visible = lv === 0; snx.G1.visible = lv === 1;
@@ -2427,16 +2499,16 @@ snx.barAction = id => {
 snx.hold = () => {};
 snx.help = [
   '<b>기본</b>: 왼쪽 앞의 태양 필터를 들어 경통 앞(대물렌즈 쪽)에 끼워요. 필터 없이 태양을 겨누면 경고가 떠요.',
-  '경통을 끌어 대강 맞춘 뒤 미동 나사(▲▼◀▶)로 그림자 확인판의 그림자가 가장 작은 원이 되게 해요. 오른쪽 뒤 화면이 접안렌즈 시야예요.',
+  '경통을 끌어 대강 맞춘 뒤 미동 나사를 돌려 그림자 확인판의 그림자가 가장 작은 원이 되게 해요. 오른쪽 뒤 화면이 접안렌즈 시야예요.',
   '[추적 끄기] → 태양 상이 흘러가는 쪽 시야 가장자리를 누르면 서쪽이 표시돼요. 스마트폰을 접안렌즈 뒤에 끼우고 [촬영], 날짜를 넘겨 3번 찍어요.',
-  '<b>심화</b>: [재생]으로 흑점 이동을 본 뒤, 격자 돌리기 버튼으로 흑점이 위도선을 따라 움직이게 맞춰요. 흐린(이동 전) 흑점 → 진한(이동 후) 같은 흑점을 차례로 눌러요.',
+  '<b>심화</b>: [재생]으로 흑점 이동을 본 뒤, 격자 돌리기 손잡이를 밀어 흑점이 위도선을 따라 움직이게 맞춰요. 흐린(이동 전) 흑점 → 진한(이동 후) 같은 흑점을 차례로 눌러요.',
   '자전 주기 = 360° × 이동 시간 ÷ 이동한 각거리. 시작일을 바꿔 여러 위도의 흑점을 측정해요. 되돌리기: Ctrl+Z'
 ];
 snx.snapshot = () => ({ recs: snx.recs.slice(), cAns: { ...snx.cAns }, photos: snx.photos.slice(), wMark: snx.wMark, meas: snx.meas.slice(), gRot: snx.gRot, gridOk: snx.gridOk, pick: snx.pick });
 snx.restore = s => { Object.assign(snx, { recs: s.recs.slice(), cAns: { ...s.cAns }, photos: s.photos.slice(), wMark: s.wMark, meas: s.meas.slice(), gRot: s.gRot, gridOk: s.gridOk, pick: s.pick }); snx.vsig = performance.now(); snDrawCard(); markScreens(); renderBar(); drawerDirty = true; };
 snx.onTidy = () => { for (const o of [snx.flt, snx.ph]) if (!o.on) o.free = false; };
 snx.howto = {
-  hand: [{ i: 'pinch', t: '필터·스마트폰 끼우기', d: '집어서 경통 앞·뒤에 가져가 놓아요' }, { i: 'pinch', t: '경통 돌리기', d: '접안부 쪽을 집고 움직여요' }, { i: 'poke', t: '미동 나사·버튼', d: '손가락으로 눌러요' }],
+  hand: [{ i: 'pinch', t: '필터·스마트폰 끼우기', d: '집어서 경통 앞·뒤에 가져가 놓아요' }, { i: 'pinch', t: '경통 돌리기', d: '접안부 쪽을 집고 움직여요' }, { i: 'turn', t: '미동 나사', d: '나사를 집고 돌려요' }],
   ctrl: [{ i: 'trigger', t: '잡기', d: '필터·스마트폰·경통을 트리거로 잡아요' }, { i: 'ray', t: '버튼·화면 누르기', d: '광선으로 가리키고 트리거' }],
   mouse: [{ i: 'click', t: '필터·스마트폰', d: '눌러서 들고, 경통 끝에 가져가 다시 눌러요' }, { i: 'drag', t: '경통 돌리기', d: '경통을 누른 채 끌어요' }, { i: 'click', t: '시야·합성 사진', d: '화면을 눌러 방위 표시·흑점 선택' }]
 };
@@ -2746,8 +2818,6 @@ function buildParx() {
   pxx.V2 = pxPanel(pxx.G1, V3(0.44, 0, -0.33), 0.22, 0.3, 760, 480, null);
   const z = 0.22; pxx.btn = {};
   PX_ST.forEach((s, i) => { pxx.btn[s.k] = pxBtn(pxx.G0, s.k === 'cyg' ? '백조 61' : s.n, V3(-0.36 + i * 0.075, 0.012, z), 0x4a3f7a, () => pxSelect(s.k), 0.068); });
-  pxBtn(pxx.G0, '◀ 15일', V3(0.0, 0.012, z), 0x4a5a6a, () => pxx.barAction('dm'), 0.06);
-  pxBtn(pxx.G0, '15일 ▶', V3(0.07, 0.012, z), 0x4a5a6a, () => pxx.barAction('dp'), 0.06);
   pxBtn(pxx.G0, '6개월 뒤', V3(0.14, 0.012, z), 0x2b54c9, () => pxx.barAction('half'), 0.065);
   pxBtn(pxx.G0, '사진 찍기', V3(0.23, 0.012, z), 0xc0562a, pxShoot, 0.075);
   pxx.btn.tr = pxBtn(pxx.G0, '1년 경로', V3(0.32, 0.012, z), 0x0e7a66, () => pxx.barAction('trace'), 0.07);
@@ -2825,7 +2895,7 @@ pxx.barAction = id => {
 };
 pxx.hold = () => {};
 pxx.help = [
-  '<b>기본</b>: 앞의 버튼이나 모형의 별을 눌러 겨눌 별을 골라요. 지구를 궤도를 따라 끌거나 [15일]·[6개월 뒤] 버튼으로 날짜를 바꿔요.',
+  '<b>기본</b>: 앞의 버튼이나 모형의 별을 눌러 겨눌 별을 골라요. 지구를 궤도를 따라 끌거나 [6개월 뒤] 버튼으로 날짜를 바꿔요.',
   '[1년 경로]를 켜면 사진 화면에 그 별이 1년 동안 그리는 경로가 나와요. 경로의 긴 지름 양 끝에 해당하는 두 날짜(6개월 간격)에 [사진 찍기]를 해요.',
   '오른쪽 뒤 사진 화면에서 ①(하늘색) → ②(분홍) 별 위치를 차례로 누르면 시차가 재져요. 연주시차 = 시차 ÷ 2, 거리(pc) = 1 ÷ 연주시차.',
   '<b>심화</b>: 별 버튼으로 별을 고르고, 레일 위의 별을 끌어 거리를 바꿔요. [10 pc로] 옮긴 뒤 [기록]하면 절대 등급이 표에 들어가요.',
@@ -2941,7 +3011,7 @@ function bnMark() {
   if (!bnx.mark || bnx.mark.k !== s.k) { bnx.mark = { k: s.k, t: bnx.t, th: p.th, A: p.A }; plink(); log(`${bnx.t.toFixed(1)}년: 별 A의 위치를 기록했어요. 시간을 흘려 별 A가 같은 자리로 돌아오면 다시 [위치 기록]`, true); bnChanged(); return; }
   const dt = bnx.t - bnx.mark.t, dA = bnD(p.A, bnx.mark.A);
   if (dt < 0.5 * s.P) { bnWarn('아직 한 바퀴를 다 돌지 않았어요. 시간을 더 흘려요'); return; }
-  if (dA > 0.15 * s.a1 + 0.6) { bnWarn(`별 A가 처음 기록한 자리(점선 원)에 아직 오지 않았어요 (${dA.toFixed(1)} AU 차이). ±1년 버튼으로 맞춰요`); return; }
+  if (dA > 0.15 * s.a1 + 0.6) { bnWarn(`별 A가 처음 기록한 자리(점선 원)에 아직 오지 않았어요 (${dA.toFixed(1)} AU 차이). 별을 잡고 궤도를 따라 끌어서 맞춰요`); return; }
   recordUndo('주기 재기'); M.P = dt; bnx.mark = null; chime(); log(`공전 주기 P = ${dt.toFixed(1)}년`, true); bnChanged();
 }
 function bnCalc() {
@@ -3143,8 +3213,6 @@ function buildBin() {
   const z = 0.2, z2 = 0.235; bnx.btn = {};
   BN_SYS.forEach((s, i) => bnBtn(bnx.G0, s.k === 'K' ? '개념 쌍성' : s.k === 'acen' ? 'α 센타우리' : '시리우스', V3(-0.36 + i * 0.08, 0.012, z), 0x4a3f7a, () => bnSelect(s.k), 0.072));
   bnx.btn.play = bnBtn(bnx.G0, '재생', V3(-0.1, 0.012, z), 0x0e7a66, () => bnx.barAction('play'), 0.06);
-  bnBtn(bnx.G0, '−1년', V3(-0.03, 0.012, z), 0x4a5a6a, () => bnx.barAction('tm'), 0.05);
-  bnBtn(bnx.G0, '+1년', V3(0.03, 0.012, z), 0x4a5a6a, () => bnx.barAction('tp'), 0.05);
   bnBtn(bnx.G0, '위치 기록', V3(-0.2, 0.012, z2), 0xb08a1a, bnMark, 0.075);
   bnBtn(bnx.G0, '질량 중심 표시', V3(-0.1, 0.012, z2), 0x2b54c9, () => bnx.barAction('cm'), 0.09);
   bnBtn(bnx.G0, '거리 재기', V3(0.0, 0.012, z2), 0x2b54c9, () => bnx.barAction('sep'), 0.075);
@@ -3227,7 +3295,7 @@ bnx.barAction = id => {
 };
 bnx.hold = () => {};
 bnx.help = [
-  '<b>기본</b>: 앞의 버튼으로 쌍성을 고르고 [재생]으로 공전을 봐요. 오른쪽 뒤 관측 화면은 AU 눈금이에요.',
+  '<b>기본</b>: 앞의 버튼으로 쌍성을 고르고 [재생]을 누르거나 별을 직접 잡고 궤도를 따라 끌어 공전을 봐요. 오른쪽 뒤 관측 화면은 AU 눈금이에요.',
   '[질량 중심 표시]를 누른 뒤 관측 화면에서 움직이지 않는 점을, [거리 재기]를 누른 뒤 별 A·B를 차례로 눌러요.',
   '[위치 기록]을 누르고 시간을 흘려 별 A가 점선 원으로 돌아오면 다시 [위치 기록] → 공전 주기. 그다음 [질량 계산].',
   '<b>심화</b>: 자료 카드를 보며 [찍기]로 쌍성의 두 별을 그래프판에 올려요. 주황 막대 양 끝 손잡이를 위아래로 움직여 점들의 경향에 맞춰요.',
@@ -3848,10 +3916,8 @@ function buildGal() {
   glBtn(glx.G0, '절대 등급 읽기', V3(0.17, 0.012, z), 0xb08a1a, glReadM, 0.09);
   glBtn(glx.G0, '거리 계산', V3(0.27, 0.012, z), 0xc0562a, glCalc, 0.075);
   [['front', '앞에서'], ['side', '옆에서'], ['top', '위에서'], ['iso', '비스듬히']].forEach(([v, t], i) => glBtn(glx.G1, t, V3(-0.36 + i * 0.065, 0.012, z), 0x4a5a6a, () => glView(v), 0.058));
-  glBtn(glx.G1, '◀ 회전', V3(-0.36, 0.012, z2), 0x4a5a6a, () => glx.barAction('rotL'), 0.058); glBtn(glx.G1, '회전 ▶', V3(-0.295, 0.012, z2), 0x4a5a6a, () => glx.barAction('rotR'), 0.058);
-  glBtn(glx.G1, '구 −2', V3(0.08, 0.012, z), 0x2b7a9a, () => glx.barAction('rm'), 0.05); glBtn(glx.G1, '구 +2', V3(0.14, 0.012, z), 0x2b7a9a, () => glx.barAction('rp'), 0.05);
   glBtn(glx.G1, '중심·크기 기록', V3(0.25, 0.012, z), 0xc0562a, glRec2, 0.095);
-  csFlat(glx.G1, '노란 표지 = 내가 정한 중심', '끌어서 옮기고, 모형을 돌려 확인해요', 0.1, z + 0.05, 0.12);
+  csFlat(glx.G1, '노란 표지 = 내가 정한 중심', '끌어서 옮기고, 모형을 돌려 확인해요', -0.1, z + 0.05, 0.12);
 }
 function glSelect(k) { if (glx.sel === k) return; glx.sel = k; glx.t = 0; glx.obsOn = true; glx.obs = glObs(glSt()); glx.pk = []; glx.tool = null; glx.btn.obs.userData.setText('멈춤'); plink(); log(`${glSt().n} (${glSt().note}) 관측을 시작해요`, true); glChanged(); }
 glx.setLevel = function (lv) {
@@ -3860,7 +3926,7 @@ glx.setLevel = function (lv) {
   glSetLP(0.5);
   glx.views = new Set(['front']); glx.view = 'front'; glx.qT = new THREE.Quaternion(); glx.S.g.quaternion.identity(); glx.yaw = 0; glx.R = 10; glx.okC = false; glx.okR = false; glx.pickGC = null; glx.S.disc.visible = false; glSetC([0, 0, 0]);
   glDrawCard(); if (lv === 0) { glDrawLc(true); glDrawBoard(true); } else glDrawInfo(true);
-  setTimeout(() => { if (EXP === glx) log(lv ? '구상 성단 20개가 3D 공간에 떠 있어요. 버튼으로 모형을 돌려 보고, 노란 중심 표지를 분포의 한가운데로 옮겨요' : '[관측]을 눌러 δ 세페이드의 밝기 변화를 기록해요. 광도 곡선이 3번쯤 오르내리면 주기와 평균 등급을 재요', true); }, 300);
+  setTimeout(() => { if (EXP === glx) log(lv ? '구상 성단 20개가 3D 공간에 떠 있어요. 금색 링을 잡고 모형을 돌려 보고, 노란 중심 표지를 분포의 한가운데로 옮겨요' : '[관측]을 눌러 δ 세페이드의 밝기 변화를 기록해요. 광도 곡선이 3번쯤 오르내리면 주기와 평균 등급을 재요', true); }, 300);
 };
 glx.update = function (dt) {
   if (glx.lvl === 0) {
@@ -3928,14 +3994,14 @@ glx.help = [
   '<b>기본</b>: 변광성 버튼으로 별을 고르고 [관측]을 누르면 오른쪽 뒤 화면에 광도 곡선이 그려져요.',
   '[주기 재기]를 누르고 이웃한 두 꼭대기를, [평균 등급 재기]를 누르고 꼭대기와 골짜기를 차례로 눌러요.',
   '가운데 주기–광도 판의 주황 자를 끌어 내가 잰 주기에 맞추고 [절대 등급 읽기] → [거리 계산].',
-  '<b>심화</b>: 구상 성단 20개가 3D로 떠 있어요. 앞에서·옆에서·위에서 버튼으로 돌려 보고, 노란 중심 표지를 끌어 분포의 한가운데로 옮겨요.',
-  '[구 ±2]로 대부분의 구상 성단을 감싸는 크기를 정하고 [중심·크기 기록]. 되돌리기: Ctrl+Z'
+  '<b>심화</b>: 구상 성단 20개가 3D로 떠 있어요. 앞에서·금색 링을 잡고 돌려 보고, 노란 중심 표지를 끌어 분포의 한가운데로 옮겨요.',
+  '[구의 크기] 손잡이를 밀어 대부분의 구상 성단을 감싸는 크기를 정하고 [중심·크기 기록]. 되돌리기: Ctrl+Z'
 ];
 glx.snapshot = () => ({ recs: glx.recs.slice(), cAns: { ...glx.cAns }, done: { ...glx.done }, meas: JSON.parse(JSON.stringify(glx.meas)), lp: glx.lp, c: glx.c.slice(), R: glx.R, okC: glx.okC, okR: glx.okR });
 glx.restore = s => { Object.assign(glx, { recs: s.recs.slice(), cAns: { ...s.cAns }, done: { ...s.done }, meas: JSON.parse(JSON.stringify(s.meas)), R: s.R, okC: s.okC, okR: s.okR, pk: [] }); glSetLP(s.lp); glSetC(s.c); glx.S.disc.visible = !!s.okR; glx.vsig = performance.now(); glDrawCard(); markScreens(); renderBar(); drawerDirty = true; };
 glx.onTidy = () => {};
 glx.howto = {
-  hand: [{ i: 'poke', t: '광도 곡선 누르기', d: '도구를 고른 뒤 화면의 점을 손끝으로 눌러요' }, { i: 'pinch', t: '자·중심 표지 옮기기', d: '집어서 옮겨요' }, { i: 'poke', t: '모형 돌리기 (심화)', d: '앞의 버튼을 눌러요' }],
+  hand: [{ i: 'poke', t: '광도 곡선 누르기', d: '도구를 고른 뒤 화면의 점을 손끝으로 눌러요' }, { i: 'pinch', t: '자·중심 표지 옮기기', d: '집어서 옮겨요' }, { i: 'circle', t: '모형 돌리기 (심화)', d: '금색 링을 집고 둥글게 밀어요' }],
   ctrl: [{ i: 'ray', t: '버튼·화면 누르기', d: '광선으로 가리키고 트리거' }, { i: 'trigger', t: '자·표지 잡기', d: '트리거로 잡고 움직여요' }],
   mouse: [{ i: 'click', t: '광도 곡선', d: '도구를 고른 뒤 꼭대기·골짜기를 눌러요' }, { i: 'drag', t: '자·중심 표지', d: '누른 채 끌어요 (화면과 나란히 움직여요)' }]
 };
@@ -4098,7 +4164,7 @@ function duCorrect() {
 function duSteps() {
   if (dux.lvl === 0) { const n0 = DU_F.filter(f => dux.meas[`${f.k}|0`] != null).length, pts = duPts(); return [
     ['티끌 없이 필터마다 기준 세기 재기', n0 >= 4, `${n0}/7`],
-    ['[티끌 +]로 티끌을 넣고 스크린 색 보기', dux.maxLvl >= 2, `${dux.lvl0}단계`],
+    ['티끌 손잡이를 밀어 티끌을 넣고 스크린 색 보기', dux.maxLvl >= 2, `${dux.lvl0}단계`],
     ['같은 필터로 다시 재기 → 소광량', pts.length >= 4, `${pts.length}개`],
     ['파장–소광량 그래프 해석', new Set(pts.map(p => p.f.k)).size >= 5, ''],
     ['티끌을 더 넣어 비교하기', new Set(pts.map(p => p.l)).size >= 2, ''],
@@ -4149,11 +4215,7 @@ function buildDust() {
   dux.B = duBuildBench(dux.G0);
   dux.V2 = duPanel(dux.G1, V3(-0.03, 0, -0.26), 0.2, 0.36, DUV.cw, DUV.ch, duB68Click);
   const z = 0.2, z2 = 0.235;
-  DU_F.forEach((f, i) => duBtn(dux.G0, `${f.lam}`, V3(-0.36 + i * 0.058, 0.012, z), 0x3a3f4a, () => { dux.flt = f.k; tick(0.7); duPose(); duChanged(); }, 0.052));
-  csFlat(dux.G0, '필터 (nm)', '광도계 앞 필터를 바꿔요', -0.2, z + 0.04, 0.08);
-  duBtn(dux.G0, '티끌 −', V3(0.08, 0.012, z), 0x6a5a4a, () => dux.barAction('dm'), 0.055); duBtn(dux.G0, '티끌 +', V3(0.14, 0.012, z), 0x8a6a3a, () => dux.barAction('dp'), 0.055);
   duBtn(dux.G0, '측정', V3(0.23, 0.012, z), 0xc0562a, duMeasure, 0.07);
-  DU_B.forEach((b, i) => duBtn(dux.G1, `${b.k} ${b.lam}`, V3(-0.36 + i * 0.062, 0.012, z), b.lam > 1000 ? 0x7a3a3a : 0x2b4a8a, () => duSetBand(b.k), 0.056));
   duBtn(dux.G1, '짙은 곳 표시', V3(0.13, 0.012, z), 0x4a5a6a, () => dux.barAction('core'), 0.08);
   duBtn(dux.G1, '소광 보정', V3(0.23, 0.012, z), 0xc0562a, duCorrect, 0.075);
   void z2;
@@ -4164,7 +4226,7 @@ dux.setLevel = function (lv) {
   dux.recs = []; dux.cAns = {}; dux.meas = {}; dux.lvl0 = 0; dux.maxLvl = 0; dux.flt = 'f550';
   dux.band = 'V'; dux.bands = new Set(['V']); dux.counts = {}; dux.sm = {}; dux.corr = null; dux.coreOk = false; dux.coreMark = null; dux.tool = null; dux.irSeen = false;
   duPose(); duDrawCard(); if (lv === 1) duDrawB68(true);
-  setTimeout(() => { if (EXP === dux) log(lv ? '필터 버튼으로 버나드 68을 여러 파장에서 관측해요. 가시광선과 적외선 사진을 비교해 봐요' : '먼저 티끌이 없을 때 필터마다 [측정]으로 기준 세기를 재요. 그다음 [티끌 +]로 티끌을 넣고 다시 재요', true); }, 300);
+  setTimeout(() => { if (EXP === dux) log(lv ? '파장 손잡이를 밀며 버나드 68을 여러 파장에서 관측해요. 가시광선과 적외선 사진을 비교해 봐요' : '먼저 티끌이 없을 때 필터마다 [측정]으로 기준 세기를 재요. 그다음 티끌 손잡이를 밀어 티끌을 넣고 다시 재요', true); }, 300);
 };
 dux.update = function () { if (dux.lvl === 1) duDrawB68(false); };
 dux.needShadow = () => false;
@@ -4218,16 +4280,16 @@ dux.barAction = id => {
 };
 dux.hold = () => {};
 dux.help = [
-  '<b>기본</b>: 앞의 숫자 버튼으로 광도계 필터(파장 nm)를 바꾸고 [측정]을 눌러요. 먼저 티끌 없이(0단계) 필터마다 기준 세기를 재요.',
+  '<b>기본</b>: 앞의 손잡이를 밀어 광도계 필터(파장 nm)를 바꾸고 [측정]을 눌러요. 먼저 티끌 없이(0단계) 필터마다 기준 세기를 재요.',
   '[티끌 +]로 수조에 티끌을 넣고 같은 필터로 다시 재면 소광량 = −2.5 log(I ÷ I₀)이 그래프에 찍혀요. 스크린의 빛 색도 보세요.',
-  '<b>심화</b>: B~K 필터 버튼으로 암흑 성운 버나드 68을 관측해요. [짙은 곳 표시]를 누르고 티끌이 가장 짙은 곳을 눌러요.',
+  '<b>심화</b>: 파장 손잡이(B~K)로 암흑 성운 버나드 68을 관측해요. [짙은 곳 표시]를 누르고 티끌이 가장 짙은 곳을 눌러요.',
   '노란 원의 별 S를 B·V·K 필터에서 각각 눌러 등급을 재고 [소광 보정]으로 거리를 비교해요. 되돌리기: Ctrl+Z'
 ];
 dux.snapshot = () => ({ recs: dux.recs.slice(), cAns: { ...dux.cAns }, meas: { ...dux.meas }, lvl0: dux.lvl0, sm: { ...dux.sm }, corr: dux.corr, coreOk: dux.coreOk, coreMark: dux.coreMark });
 dux.restore = s => { Object.assign(dux, { recs: s.recs.slice(), cAns: { ...s.cAns }, meas: { ...s.meas }, lvl0: s.lvl0, sm: { ...s.sm }, corr: s.corr, coreOk: s.coreOk, coreMark: s.coreMark }); duPose(); dux.vsig = performance.now(); duDrawCard(); markScreens(); renderBar(); drawerDirty = true; };
 dux.onTidy = () => {};
 dux.howto = {
-  hand: [{ i: 'poke', t: '필터·티끌·측정', d: '앞의 버튼을 손끝으로 눌러요' }, { i: 'poke', t: '성운 사진 (심화)', d: '별 S나 짙은 곳을 손끝으로 눌러요' }],
+  hand: [{ i: 'pinch', t: '필터·티끌 손잡이', d: '집고 옆으로 밀어요' }, { i: 'poke', t: '측정', d: '버튼을 손끝으로 눌러요' }, { i: 'poke', t: '성운 사진 (심화)', d: '별 S나 짙은 곳을 손끝으로 눌러요' }],
   ctrl: [{ i: 'ray', t: '버튼·사진 누르기', d: '광선으로 가리키고 트리거' }],
   mouse: [{ i: 'click', t: '버튼', d: '앞의 버튼이나 화면 아래 버튼' }, { i: 'click', t: '성운 사진 (심화)', d: '별 S나 짙은 곳을 눌러요' }]
 };
@@ -4405,7 +4467,7 @@ function roSteps() {
     ['은하 버튼으로 회전 속도 곡선 겹치기', rox.shown.size >= 4, `${rox.shown.size}/6`],
     ['중심 가까운 곳의 공통점 (강체 회전)', rox.shown.size >= 4, ''],
     ['외곽의 공통점 (거의 일정한 속도)', rox.shown.size >= 4, ''],
-    ['[암흑 물질 ±]로 예측 곡선 맞추기', !!rox.fitOk, rox.Mh ? `${(rox.Mh / 1e12).toFixed(1)}×10¹²` : ''],
+    ['암흑 물질 손잡이로 예측 곡선 맞추기', !!rox.fitOk, rox.Mh ? `${(rox.Mh / 1e12).toFixed(1)}×10¹²` : ''],
     ['빛나는 물질과 암흑 물질의 양 비교', !!rox.fitOk, ''],
     ['결론 빈칸 채우기', conclState(rox).correct, '']
   ];
@@ -4452,8 +4514,7 @@ function buildRot() {
   roBtn(rox.G0, '다음 구름', V3(0.0, 0.012, z), 0x4a3f7a, () => rox.barAction('next'), 0.07);
   roBtn(rox.G0, '은하 질량 계산', V3(0.11, 0.012, z), 0xc0562a, roMass, 0.095);
   RO_GX.forEach((gx, i) => roBtn(rox.G1, gx.n, V3(-0.36 + i * 0.068, 0.012, z), 0x3a3f4a, () => rox.barAction('gx:' + gx.k), 0.062));
-  roBtn(rox.G1, '암흑 물질 −', V3(0.1, 0.012, z), 0x5a3fa0, () => rox.barAction('hm'), 0.075); roBtn(rox.G1, '암흑 물질 +', V3(0.185, 0.012, z), 0x7a4aff, () => rox.barAction('hp'), 0.075);
-  csFlat(rox.G1, '우리은하 예측 = 빛나는 물질 + 암흑 물질', '보라색 곡선을 노란 관측 곡선에 맞춰요', 0.14, z + 0.045, 0.14);
+  csFlat(rox.G1, '우리은하 예측 = 빛나는 물질 + 암흑 물질', '보라색 곡선을 노란 관측 곡선에 맞춰요', -0.12, z + 0.045, 0.14);
 }
 rox.setLevel = function (lv) {
   rox.lvl = lv; rox.G0.visible = lv === 0; rox.G1.visible = lv === 1;
@@ -4521,13 +4582,13 @@ rox.help = [
   '<b>기본</b>: 은하 모형의 분홍 점(기체 구름)이나 노란 점(태양)을 누르면 오른쪽 뒤 분광기에 Hα 선이 나와요.',
   '관측된 밝은 선의 가운데를 누르면 실험실 파장(656.28 nm)과의 차이로 회전 속도 v = c × Δλ ÷ λ를 재요.',
   '[예측 곡선]으로 빛나는 물질만의 예측과 비교하고, [빛나는 물질만]·[회전 보기]로 모형이 어떻게 돌지 봐요. [은하 질량 계산]은 태양을 잰 뒤에.',
-  '<b>심화</b>: 은하 버튼으로 회전 속도 곡선을 겹쳐 공통점을 찾고, [암흑 물질 ±]로 보라색 예측 곡선을 노란 관측 곡선에 맞춰요.'
+  '<b>심화</b>: 은하 버튼으로 회전 속도 곡선을 겹쳐 공통점을 찾고, 암흑 물질 손잡이를 밀어 보라색 예측 곡선을 노란 관측 곡선에 맞춰요.'
 ];
 rox.snapshot = () => ({ recs: rox.recs.slice(), cAns: { ...rox.cAns }, meas: JSON.parse(JSON.stringify(rox.meas)), mass: rox.mass, cmp: rox.cmp, shown: [...rox.shown], Mh: rox.Mh, fitOk: rox.fitOk });
 rox.restore = s => { Object.assign(rox, { recs: s.recs.slice(), cAns: { ...s.cAns }, meas: JSON.parse(JSON.stringify(s.meas)), mass: s.mass, cmp: s.cmp, shown: new Set(s.shown), fitOk: s.fitOk }); roSetMh(s.Mh); rox.vsig = performance.now(); roDrawCard(); markScreens(); renderBar(); drawerDirty = true; };
 rox.onTidy = () => {};
 rox.howto = {
-  hand: [{ i: 'poke', t: '기체 구름 고르기', d: '은하 모형의 점을 손끝으로 눌러요' }, { i: 'poke', t: '스펙트럼선 누르기', d: '분광기 화면의 밝은 선을 눌러요' }, { i: 'poke', t: '버튼', d: '은하·암흑 물질 버튼을 눌러요' }],
+  hand: [{ i: 'poke', t: '기체 구름 고르기', d: '은하 모형의 점을 손끝으로 눌러요' }, { i: 'poke', t: '스펙트럼선 누르기', d: '분광기 화면의 밝은 선을 눌러요' }, { i: 'poke', t: '버튼', d: '은하 버튼을 눌러요. 암흑 물질 손잡이는 집고 밀어요' }],
   ctrl: [{ i: 'ray', t: '점·화면·버튼', d: '광선으로 가리키고 트리거' }],
   mouse: [{ i: 'click', t: '기체 구름·스펙트럼', d: '점을 누른 뒤 분광기의 밝은 선을 눌러요' }, { i: 'click', t: '버튼', d: '앞의 버튼이나 화면 아래 버튼' }]
 };
@@ -4731,7 +4792,7 @@ function kpDrawView(force) {
     row('공전 주기 T', pred ? `? 년 (예측: ${kpx.guess.toFixed(1)}년)` : `${b.T}년`, 208, pred ? '#6fe3ff' : '#ffd166');
     row('근일점 거리 · 원일점 거리', `${(b.a * (1 - b.e)).toFixed(2)} · ${(b.a * (1 + b.e)).toFixed(2)} AU`, 242, '#e9efed');
     g.strokeStyle = '#2a3446'; g.beginPath(); g.moveTo(20, 264); g.lineTo(W - 20, 264); g.stroke();
-    if (pred) { row('조화 법칙: T² = a³ → T = a^1.5', kpx.predOk ? `${Math.pow(b.a, 1.5).toFixed(2)}년` : '? 년', 304, kpx.predOk ? '#6fe3aa' : '#8a96a0'); g.fillStyle = '#9fb3ad'; g.font = `600 16px ${FONT}`; g.fillText('주기 버튼으로 예측값을 맞춘 뒤 [주기 확인]을 눌러요', 24, 344); }
+    if (pred) { row('조화 법칙: T² = a³ → T = a^1.5', kpx.predOk ? `${Math.pow(b.a, 1.5).toFixed(2)}년` : '? 년', 304, kpx.predOk ? '#6fe3aa' : '#8a96a0'); g.fillStyle = '#9fb3ad'; g.font = `600 16px ${FONT}`; g.fillText('손잡이로 예측값을 맞춘 뒤 [주기 확인]을 눌러요', 24, 344); }
     else if (rec) { row('a³', `${Math.pow(b.a, 3).toPrecision(4)}`, 304, '#e9efed'); row('T²', `${Math.pow(b.T, 2).toPrecision(4)}`, 338, '#e9efed'); row('a³ ÷ T²', rec.ratio.toFixed(3), 384, '#6fe3aa'); }
     else { g.fillStyle = '#8a96a0'; g.font = `700 19px ${FONT}`; g.fillText('[계산·기록]을 누르면 a³, T², a³÷T²을 계산해요', 24, 314); }
     const groups = Object.keys(KP_GRP), y0 = 430; g.font = `700 16px ${FONT}`;
@@ -4858,8 +4919,6 @@ function buildKep() {
   kpx.B = kpBuildBasic(kpx.G0); kpx.A = kpBuildAdv(kpx.G1);
   kpx.V = kpPanel(KPG, V3(0.44, 0, -0.33), 0.23, 0.3, KPV.cw, KPV.ch);
   const z = 0.215; kpx.btn = {};
-  kpBtn(kpx.G0, '초점 멀게 ◀', V3(-0.36, 0.012, z), 0x4a5a6a, () => kpx.barAction('cp'), 0.07);
-  kpBtn(kpx.G0, '초점 가깝게 ▶', V3(-0.285, 0.012, z), 0x4a5a6a, () => kpx.barAction('cm'), 0.07);
   kpBtn(kpx.G0, '그림 지우기', V3(-0.205, 0.012, z), 0x6a5a4a, () => kpx.barAction('clr'), 0.07);
   kpx.btn.run = kpBtn(kpx.G0, '행성 돌리기', V3(-0.12, 0.012, z), 0x0e7a66, kpRunToggle, 0.08);
   kpx.btn.ar = kpBtn(kpx.G0, '면적 표시', V3(-0.035, 0.012, z), 0xb08a1a, kpAreasToggle, 0.075);
@@ -4871,7 +4930,7 @@ function buildKep() {
   kpBtn(kpx.G1, '계산·기록', V3(0.13, 0.012, z1), 0xc0562a, kpCalc, 0.08);
   kpBtn(kpx.G1, '예측 혜성', V3(0.22, 0.012, z1), 0x2a7a6a, () => kpSelBody('pred'), 0.08);
   kpBtn(kpx.G1, '주기 확인', V3(0.31, 0.012, z1), 0x0e7a66, kpCheck, 0.075);
-  [['−1년', -1, 0.115], ['−0.1', -0.1, 0.175], ['+0.1', 0.1, 0.235], ['+1년', 1, 0.295]].forEach(([l, d, x]) => kpBtn(kpx.G1, l, V3(x, 0.012, z2), 0x4a5a6a, () => kpGuess(d), 0.055));
+  [['−0.1년', -0.1, 0.4], ['+0.1년', 0.1, 0.46]].forEach(([l, d, x]) => kpBtn(kpx.G1, l, V3(x, 0.012, 0.25), 0x4a5a6a, () => kpGuess(d), 0.055));
   csFlat(kpx.G1, '천체 카드 (27쪽 자료)', '행성 · 왜소 행성 · 소행성 · 혜성', -0.18, 0.125, 0.12);
 }
 kpx.setLevel = function (lv) {
@@ -4951,7 +5010,7 @@ kpx.help = [
   '회색 초점 핀을 끌거나 [초점 멀게]·[초점 가깝게]로 두 초점 사이 거리를 바꿔요. 실 길이(2a)는 그대로라 이심률 e = c/a만 바뀌어요. 두 초점을 겹치면 원이에요.',
   '타원을 다 그리면 [행성 돌리기]로 그 궤도를 따라 행성이 돌아요. [면적 표시]를 켜면 같은 시간(주기의 1/12)마다 쓸고 지나간 부분이 번갈아 칠해지고, 오른쪽 화면에 넓이와 이동 거리가 나와요.',
   '[근일점으로]·[원일점으로] 행성을 옮긴 뒤 [속력 재기]로 두 곳의 속력을 비교해요.',
-  '<b>심화</b>: 앞의 천체 카드(색 = 집단)를 누르면 가운데 판에 궤도가 나와요. [계산·기록]으로 a³/T²을 구하고, [예측 혜성]의 주기를 ±버튼으로 맞춘 뒤 [주기 확인]을 눌러요. 되돌리기: Ctrl+Z'
+  '<b>심화</b>: 앞의 천체 카드(색 = 집단)를 누르면 가운데 판에 궤도가 나와요. [계산·기록]으로 a³/T²을 구하고, [예측 혜성]의 주기를 [예측 주기] 손잡이로 맞춘 뒤 [주기 확인]을 눌러요. 되돌리기: Ctrl+Z'
 ];
 kpx.snapshot = () => ({ recs: kpx.recs.slice(), cAns: { ...kpx.cAns }, f: [kpx.circle, kpx.flat, kpx.ran, kpx.areaDone, kpx.vq, kpx.vQ, kpx.predOk], ell: kpx.ell, shown: new Set(kpx.shown), guess: kpx.guess });
 kpx.restore = s => { Object.assign(kpx, { recs: s.recs.slice(), cAns: { ...s.cAns }, ell: s.ell, shown: new Set(s.shown), guess: s.guess }); [kpx.circle, kpx.flat, kpx.ran, kpx.areaDone, kpx.vq, kpx.vQ, kpx.predOk] = s.f; kpx.vsig = performance.now(); kpPose(); kpDrawCard(); markScreens(); renderBar(); drawerDirty = true; };
@@ -5131,9 +5190,7 @@ function gyBuildStage(G) {
   const rl = csLabel('손잡이 링', '잡고 돌려요', 0.05); rl.position.set(GYS.C.x + 0.13, 0.05, GYS.C.z + 0.05); G.add(rl);
   S.P = new THREE.Group(); S.P.position.copy(GYS.C); G.add(S.P); S.Y = new THREE.Group(); S.P.add(S.Y);
   S.mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshStandardMaterial()); S.mesh.castShadow = true; S.Y.add(S.mesh);
-  S.mo = { kind: 'btn', root: S.mesh, onClick: p => gyClickModel(p) }; own(S.mo, [S.mesh], gyx.pickables);
   S.cloud = new THREE.Mesh(new THREE.SphereGeometry(1.035, 64, 40), new THREE.MeshStandardMaterial({ map: canvasTex(512, 256, g => { const R = snRand(5); g.fillStyle = '#e8d9a8'; g.fillRect(0, 0, 512, 256); for (let i = 0; i < 260; i++) { const x = R() * 512, y = R() * 256; g.fillStyle = `rgba(${R() < 0.5 ? '255,248,220' : '190,160,100'},.22)`; g.beginPath(); g.ellipse(x, y, 30 + R() * 60, 4 + R() * 8, (R() - 0.5) * 0.4, 0, 7); g.fill(); } }), transparent: true, opacity: 0.95, roughness: 1, depthWrite: false })); S.cloud.visible = false; S.cloud.renderOrder = 3; S.Y.add(S.cloud);
-  S.co = { kind: 'btn', root: S.cloud, onClick: p => gyClickCloud(p) }; own(S.co, [S.cloud], gyx.pickables);
   S.pins = new THREE.Group(); S.Y.add(S.pins);
   // comet jets
   S.jet = { n: 90, pos: new Float32Array(90 * 3), p: [] }; const jg = new THREE.BufferGeometry(); jg.setAttribute('position', new THREE.BufferAttribute(S.jet.pos, 3));
@@ -5350,10 +5407,6 @@ function buildGeo() {
     const o = { kind: 'btn', root: m, onClick: () => gyLoad(B.k) }; own(o, [m, st], gyx.pickables);
   });
   const z2 = 0.225; gyx.btn = {};
-  gyBtn(GYG, '◀ 돌리기', V3(-0.365, 0.012, z2), 0x4a5a6a, () => gyx.barAction('yl'), 0.056);
-  gyBtn(GYG, '돌리기 ▶', V3(-0.305, 0.012, z2), 0x4a5a6a, () => gyx.barAction('yr'), 0.056);
-  gyBtn(GYG, '▲ 기울이기', V3(-0.245, 0.012, z2), 0x4a5a6a, () => gyx.barAction('pu'), 0.056);
-  gyBtn(GYG, '▼ 기울이기', V3(-0.185, 0.012, z2), 0x4a5a6a, () => gyx.barAction('pd'), 0.056);
   gyx.btn.auto = gyBtn(GYG, '자동 회전 켜기', V3(-0.115, 0.012, z2), 0x0e7a66, () => gyx.barAction('auto'), 0.075);
   gyx.btn.cl = gyBtn(GYG, '구름 벗기기', V3(-0.035, 0.012, z2), 0xb08a1a, () => gyx.barAction('cloud'), 0.075);
     // 심화 classification
@@ -5426,7 +5479,7 @@ gyx.barAction = id => {
 };
 gyx.hold = () => {};
 gyx.help = [
-  '<b>기본</b>: 앞의 표본 선반에서 천체 모형을 누르면 가운데 관측대에 크게 올라가요. 금색 손잡이 링을 잡고 돌리거나 [돌리기]·[기울이기] 버튼으로 방향을 바꿔요.',
+  '<b>기본</b>: 앞의 표본 선반에서 천체 모형을 누르면 가운데 관측대에 크게 올라가요. 금색 손잡이 링을 잡고 돌리거나 천체를 직접 잡고 밀어 방향을 바꿔요.',
   '관측대의 천체 표면에서 눈에 띄는 곳(큰 구덩이, 산, 협곡, 밝거나 어두운 지역, 줄무늬)을 누르면 지형 이름과 설명이 나오고 깃발이 꽂혀요. 금성은 [구름 벗기기]로 레이더 영상을 봐요.',
   '오른쪽 탐사선 자료 화면에서 탐사선·크기·표면 물질과 찾은 지형을 확인해요. 모형의 크기는 실제 비율이 아니에요.',
   '<b>심화</b>: 천체마다 모양·주성분·지질 활동 흔적 버튼을 고르고 [판정]을 눌러요. 자료 화면의 [충돌구 세기] 탭에서 구역을 고르고 충돌구를 하나씩 눌러 센 뒤 [다 셌어요]를 눌러요. 되돌리기: Ctrl+Z'
@@ -5710,8 +5763,6 @@ function buildHz() {
   hzx.V = hzPanel(HZG, V3(0.44, 0, -0.33), 0.23, 0.3, HZV.cw, HZV.ch);
   const z1 = 0.19, z2 = 0.245; hzx.sbtn = {}; hzx.ebtn = {};
   HZ_ST.forEach((s, i) => { const c = hzColor(s.T), col = new THREE.Color(0x141a26).lerp(c, 0.2).getHex(); hzx.sbtn[s.k] = hzBtn(HZG, s.k === 'G' ? 'G형 (태양)' : `${s.k}형`, V3(-0.37 + i * 0.066, 0.012, z1), col, () => hzPickStar(s.k), 0.06); });
-  hzBtn(hzx.G0, '◀ 별 쪽으로', V3(0.04, 0.012, z1), 0x4a5a6a, () => hzMove(1 / 1.08), 0.07);
-  hzBtn(hzx.G0, '바깥쪽으로 ▶', V3(0.115, 0.012, z1), 0x4a5a6a, () => hzMove(1.08), 0.07);
   hzBtn(hzx.G0, '◁ 조금', V3(0.19, 0.012, z1), 0x4a5a6a, () => hzMove(1 / 1.02), 0.05);
   hzBtn(hzx.G0, '조금 ▷', V3(0.245, 0.012, z1), 0x4a5a6a, () => hzMove(1.02), 0.05);
   hzBtn(hzx.G0, '안쪽 경계 기록', V3(-0.3, 0.012, z2), 0xc0562a, () => hzEdge('in'), 0.1);
@@ -5782,7 +5833,7 @@ hzx.barAction = id => {
 hzx.hold = () => {};
 hzx.help = [
   '<b>기본</b>: 아래 별 버튼으로 중심별(M·K·G·F·A·B형 주계열성)을 바꾸면 오른쪽 H-R도에서 질량·표면 온도·광도가 함께 보여요.',
-  '파란 행성을 잡고(마우스는 누른 채 끌기) 중심별에서 멀리·가까이 옮기거나 [별 쪽으로]·[바깥쪽으로]·[조금] 버튼을 써요. 판은 로그 눈금이라 눈금 하나마다 거리가 10배예요.',
+  '파란 행성을 잡고(마우스는 누른 채 끌기) 중심별에서 멀리·가까이 옮겨요. 아주 조금씩은 [조금] 버튼을 써요. 판은 로그 눈금이라 눈금 하나마다 거리가 10배예요.',
   '행성이 받는 에너지(지구=1)가 1.1보다 크면 바다가 증발하고, 0.35보다 작으면 얼어요. 물의 상태가 바뀌는 두 곳에서 [안쪽 경계 기록]·[바깥쪽 경계 기록]을 누르면 초록색 생명 가능 지대가 그려져요.',
   '<b>심화</b>: 별을 고르고 [수명 기록]을 눌러 별의 수명을 지구 생명의 역사와 비교해요. 앞줄 외계 행성 카드를 골라 [생명 가능 지대 그리기] 후 [안에 있음]/[밖에 있음]으로 판정해요. 되돌리기: Ctrl+Z'
 ];
@@ -6074,6 +6125,53 @@ csx.help.push('<b>VR 몰입 보기</b>: [별자리 속으로 날아가기]로 �
 pxx.help.push('<b>VR 몰입 보기</b>: [지구에서 1년 보기]는 시간이 흐르며 가까운 별이 먼 별들 앞에서 작은 원(타원)을 그리는 모습을, [우주에서 보기]는 지구 궤도와 시선이 이루는 각(2p)을 보여 줘요. 움직임은 크게 과장했어요.');
 glx.help.push('<b>VR 몰입 보기</b>: [우리은하 속에서 보기]는 태양 자리에 서서 은하수 띠와 구상 성단을 둘러보고, 은하 밖으로 날아올라 원반 전체를 내려다봐요.');
 
+/* ================= parts moved by hand (instead of ± buttons) ================= */
+function buildHands() {
+  const ghost = (parent, geo, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ visible: false })); m.position.set(x, y, z); m.userData.noRest = true; parent.add(m); return m; };
+  const z = 0.24;
+  /* 입체 별자리: spin the turntable by its rim, wind time with a knob */
+  { const T = csx.T, C = CS.C, rim = new THREE.Mesh(new THREE.TorusGeometry(0.345, 0.006, 10, 96), new THREE.MeshStandardMaterial({ color: 0xc0a060, roughness: 0.35, metalness: 0.6 })); rim.rotation.x = Math.PI / 2; rim.position.set(C.x, 0.009, C.z); CSG.add(rim);
+    const band = ghost(rim, new THREE.TorusGeometry(0.345, 0.016, 6, 64)); let sum = 0;
+    turnPart(csx, [rim, band], { root: rim, c: () => V3(C.x, 0.01, C.z), msg: '턴테이블 테두리를 잡았어요. 둥글게 밀면 별자리 모형이 돌아가요', dist: p => Math.hypot(Math.hypot(p.x - C.x, p.z - C.z) - 0.345, p.y - 0.01) * 1.3,
+      turn(d) { csx.ttT += d; csx.tt = csx.ttT; T.tt.rotation.y = csx.tt; sum += d; if (Math.abs(sum) > 0.5) csx.sideSeen[csx.set] = true; }, done() { sum = 0; csChanged(); } });
+    railKnob(csx, csx.G1, { a: V3(-0.42, 0, 0.245), b: V3(-0.235, 0, 0.245), n: 201, names: null, ticks: [0, 0.5, 1], label: '시간: 10만 년 전 ~ 현재 ~ 10만 년 뒤', sub: '손잡이를 밀면 별이 움직여요', w: 0.15, col: 0x2b54c9, get: () => (csx.t + 1e5) / 1000, set: i => { csx.t = csx.tGo = (i - 100) * 1000; if (i < 10) csx.pastSeen = true; }, done: () => csChanged() });
+  }
+  /* 망원경: slow-motion knobs */
+  { const mk = (x, col, name, turn) => { const g = new THREE.Group(); g.position.set(x, 0, 0.205); snx.G0.add(g);
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.022, 0.008, 28), M.dark); base.position.y = 0.004; g.add(base); const k = new THREE.Group(); k.position.y = 0.008; g.add(k);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.016, 0.018, 28), new THREE.MeshStandardMaterial({ color: col, roughness: 0.4 })); cap.position.y = 0.009; cap.castShadow = true; k.add(cap); const mark = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.001, 0.003), new THREE.MeshBasicMaterial({ color: 0xffffff })); mark.position.set(0.007, 0.0185, 0); k.add(mark); const hit = ghost(k, new THREE.CylinderGeometry(0.022, 0.022, 0.03, 16), 0, 0.012, 0);
+      csFlat(snx.G0, name, null, x, 0.234, 0.045);
+      turnPart(snx, [cap, base, hit], { root: k, c: () => V3(x, 0.02, 0.205), knob: true, rMin: 0.005, seg: [V3(), V3(0, 0.02, 0)], msg: `${name} 나사를 잡았어요. 돌리면 경통이 아주 조금씩 움직여요`, turn(d) { k.rotation.y += d; turn(-d); }, done: () => snAfterAim() }); };
+    mk(0.14, 0x4a7ac0, '좌우 미동', d => snSetAim(snx.az + d * 0.35, snx.el)); mk(0.205, 0xc0803a, '상하 미동', d => snSetAim(snx.az, snx.el + d * 0.35));
+    railKnob(snx, snx.G1, { a: V3(-0.36, 0, 0.215), b: V3(-0.2, 0, 0.215), n: 27, ticks: [0, 0.25, 0.5, 0.75, 1], label: '시작일', sub: '밀어서 날짜를 정해요', col: 0x4a5a6a, get: () => snx.t1, set: i => snSetT1(i - snx.t1) });
+    railKnob(snx, snx.G1, { a: V3(0.03, 0, 0.215), b: V3(0.27, 0, 0.215), n: 121, ticks: [0, 0.25, 0.5, 0.75, 1], label: '격자 그래프 돌리기', sub: '흑점이 위도선을 따라 움직이게 밀어요', w: 0.11, col: 0x2b54c9, get: () => clamp((30 - snx.gRot) * 2, 0, 120), set: i => snGrid(30 - i / 2 - snx.gRot) }); }
+  /* 쌍성: pull a star along its orbit */
+  bnx.B.s.forEach((q, i) => { const hit = ghost(q.m, new THREE.SphereGeometry(2, 12, 8));
+    dragPart(bnx, [q.m, hit], { root: q.m, plane: 'y', msg: '별을 잡았어요. 궤도를 따라 끌면 시간이 흘러 짝별도 함께 돌아요', move(p, dt, first) { if (first && bnx.play) { bnx.play = false; bnx.btn.play.userData.setText('재생'); } const s = bnSys(); let d = (Math.atan2(-(p.z - BNB.O.z), p.x - BNB.O.x) + (i ? Math.PI : 0) - bnPos(s, bnx.t).th) / (2 * Math.PI); d -= Math.round(d); bnx.t = Math.max(0, bnx.t + d * s.P); bnPoseModel(); bnx.vsig = performance.now(); }, done: () => bnChanged() }); });
+  /* 우리은하: turn the model by its foot, size the sphere with a knob */
+  { const S = glx.S, O = GLS.O, ring = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.007, 12, 64), new THREE.MeshStandardMaterial({ color: 0xc0a060, roughness: 0.35, metalness: 0.6 })); ring.rotation.x = Math.PI / 2; ring.position.set(O.x, 0.012, O.z); glx.G1.add(ring); const q = new THREE.Quaternion(); let sum = 0;
+    turnPart(glx, [ring, ghost(ring, new THREE.TorusGeometry(0.085, 0.018, 6, 48))], { root: ring, c: () => V3(O.x, 0.012, O.z), msg: '손잡이 링을 잡았어요. 둥글게 돌리면 구상 성단 모형이 돌아가요', dist: p => Math.hypot(Math.hypot(p.x - O.x, p.z - O.z) - 0.085, p.y - 0.012),
+      turn(d) { S.g.quaternion.premultiply(q.setFromAxisAngle(UP, d)); glx.qT = S.g.quaternion.clone(); ring.rotation.z += d; sum += Math.abs(d); if (sum > 0.8) { sum = 0; glx.views.add('hand' + glx.views.size); } }, done: () => glChanged() });
+    const rl = csLabel('손잡이 링', '잡고 돌려요', 0.05); rl.position.set(O.x + 0.13, 0.04, O.z + 0.05); glx.G1.add(rl);
+    railKnob(glx, glx.G1, { a: V3(0.03, 0, 0.2), b: V3(0.17, 0, 0.2), n: 39, ticks: [0, 0.25, 0.5, 0.75, 1], label: '구의 크기', col: 0x2b7a9a, get: () => glx.R - 2, set: i => { glx.R = i + 2; glPoseC(); tick(0.6); }, done: () => glChanged() }); }
+  /* 성간 소광 */
+  railKnob(dux, dux.G0, { a: V3(-0.36, 0, 0.2), b: V3(-0.04, 0, 0.2), n: DU_F.length, names: DU_F.map(f => `${f.lam}`), nw: 0.032, label: '필터 (nm)', sub: '손잡이를 밀어 광도계 앞 필터를 바꿔요', w: 0.1, col: 0x3a3f4a, get: () => DU_F.findIndex(f => f.k === dux.flt), set: i => { dux.flt = DU_F[i].k; tick(0.7); duPose(); duChanged(); } });
+  railKnob(dux, dux.G0, { a: V3(0.03, 0, 0.2), b: V3(0.15, 0, 0.2), n: 5, names: ['0', '1', '2', '3', '4'], nw: 0.02, label: '티끌의 양', col: 0x8a6a3a, get: () => dux.lvl0, set: i => { const up = i > dux.lvl0; dux.lvl0 = i + (up ? -1 : 1); dux.barAction(up ? 'dp' : 'dm'); } });
+  railKnob(dux, dux.G1, { a: V3(-0.36, 0, 0.2), b: V3(0.02, 0, 0.2), n: DU_B.length, names: DU_B.map(b => `${b.k} ${b.lam}`), nw: 0.04, label: '관측 파장 (nm)', sub: '손잡이를 밀어 파장을 바꿔요', w: 0.1, col: 0x2b4a8a, get: () => DU_B.findIndex(b => b.k === dux.band), set: i => duSetBand(DU_B[i].k) });
+  /* 암흑 물질 */
+  railKnob(rox, rox.G1, { a: V3(0.06, 0, 0.205), b: V3(0.24, 0, 0.205), n: 31, ticks: [0, 0.25, 0.5, 0.75, 1], label: '암흑 물질의 양', col: 0x7a4aff, get: () => rox.Mh / 1e11, set: i => { roSetMh(i * 1e11); tick(0.6); }, done: () => roChanged() });
+  /* 케플러: pull the planet along the ellipse; slide the predicted period */
+  { const B = kpx.B, hit = ghost(B.planet, new THREE.SphereGeometry(0.02, 12, 8));
+    dragPart(kpx, [B.planet, hit], { root: B.planet, plane: 'y', msg: '행성을 잡았어요. 타원 궤도를 따라 끌어요', move(p, dt, first) { if (first) { kpx.run = false; if (kpx.areas) { kpx.areas = false; kpClearSec(); kpx.sectors = []; } } const E = Math.atan2(-(p.z - KP.S.z) / kpB(), (p.x - (KP.S.x - kpx.c)) / KP.a); kpx.Mn = E - kpEcc() * Math.sin(E); }, done: () => kpChanged() });
+    const T0 = 0.5, T1 = 40, u = i => Math.log((T0 + i / 10) / T0) / Math.log(T1 / T0);
+    railKnob(kpx, kpx.G1, { a: V3(0.12, 0, 0.25), b: V3(0.36, 0, 0.25), n: 396, us: u, ticks: [u(5), u(15), u(45), u(95), u(195), 1], label: '예측 주기 (0.5~40년)', col: 0x2a7a6a, get: () => (kpx.guess - T0) * 10, set: i => kpGuess(T0 + i / 10 - kpx.guess) }); }
+  /* 태양계 천체: the globe follows the hand both ways; a short press still points at a landform */
+  { const S = gyx.S; let lp = null, hp = null; const C = GYS.C;
+    for (const [m, click] of [[S.mesh, p => gyClickModel(p)], [S.cloud, p => gyClickCloud(p)]]) {
+      const o = dragPart(gyx, [m], { root: m, raw: true, at: () => V3(C.x, C.y, C.z), msg: '천체를 잡았어요. 옆으로 밀면 돌고, 위아래로 밀면 기울어져요', dist: p => Math.max(0, Math.hypot(p.x - C.x, p.y - C.y, p.z - C.z) - GYS.R) * 1.5,
+        move(p, dt, first, o2) { if (first || !lp) { lp = p.clone(); hp = o2.held && o2.held.rayD ? p.clone() : o2.held ? p.clone() : null; if (!o2.held) { raycaster.setFromCamera(mouse, camera); const h = raycaster.intersectObject(m, false)[0]; hp = h ? h.point.clone().applyMatrix4(labInv) : null; } return; } const dx = p.x - lp.x, dy = p.y - lp.y; lp.copy(p); if (o2.far < 0.006) return; gyx.auto = false; gyx.yaw += dx / GYS.R; gyx.pitch = clamp(gyx.pitch - dy / GYS.R, -1.4, 1.4); },
+        done() { lp = null; }, tap() { if (hp) click(hp); } }); o.kind = 'pull'; } }
+}
 const EXPS = { cons: csx, sun: snx, parx: pxx, bin: bnx, msfit: mfx, gal: glx, dust: dux, rot: rox, kep: kpx, geo: gyx, hz: hzx };
 const LVMAP = { cons: CS_LV, sun: SN_LV, parx: PX_LV, bin: BN_LV, msfit: MF_LV, gal: GL_LV, dust: DU_LV, rot: RO_LV, kep: KP_LV, geo: GY_LV, hz: HZ_LV };
 
@@ -6158,6 +6256,7 @@ function handFrame(st) {
   return st.frame.copy((st.hasGrip ? st.grip : st.ctrl).matrixWorld);
 }
 function distToSeg(p, o) {
+  if (o.dist) return o.dist(p.clone().applyMatrix4(labInv));
   const a = o.seg[0].clone().applyMatrix4(o.root.matrixWorld), b = o.seg[1].clone().applyMatrix4(o.root.matrixWorld);
   const ab = b.sub(a), t = Math.max(0, Math.min(1, p.clone().sub(a).dot(ab) / (ab.lengthSq() || 1)));
   return a.addScaledVector(ab, t).distanceTo(p);
@@ -6182,7 +6281,7 @@ function press(st, b) {
   if (st.isHand && (st.nearScr || st.nearBtn) && !(h && h.obj && !h.obj.onClick)) return;
   if (h && h.button) return clickScreen(h.screen, h.button);
   if (h && h.obj && h.obj.onClick) { glideArm(); h.obj.onClick(h.point.clone().applyMatrix4(labInv)); haptic(st, 0.4, 25); return; }
-  if (h && h.obj && !(h.obj.held && h.obj.held !== st)) return grab(st, h.obj, f, true, b);
+  if (h && h.obj && !(h.obj.held && h.obj.held !== st)) { st.hitD = h.dist; return grab(st, h.obj, f, true, b); }
   const other = inputs[1 - st.i];
   if (other.holding && other.holding.kind === 'dropper') { setSqueeze(other.holding, true); st.squeezingOther = other.holding; }
 }
@@ -6192,6 +6291,7 @@ function grab(st, o, f, viaRay, b) {
   if (o.desk) deskDrop(false);
   o.anim = null; o.held = st; if (o.kind === 'thermo') o.well = -1;
   if (o.onHeld) o.lastAng = null;
+  holdStart(st, o, f, viaRay);
   const far = viaRay && !o.onHeld ? { t: 0, p: o.root.position.clone(), q: o.root.quaternion.clone() } : null;
   if (viaRay && !o.onHeld) {
     const p = labLocal(V3().setFromMatrixPosition(f)), q = o.kind === 'thermo' ? yawFacing(p) : o.kind === 'magnet' ? o.root.quaternion.clone() : new THREE.Quaternion();
@@ -6331,7 +6431,12 @@ function updateHeld(dt) {
   for (const st of inputs) {
     const o = st.holding; if (!o) continue;
     const f = handFrame(st); if (!f) continue;
-    if (o.onHeld) { o.onHeld(_tp.setFromMatrixPosition(f).applyMatrix4(labInv), dt); continue; }
+    if (o.onHeld) {
+      const G = o.grip; if (!G) { o.onHeld(_tp.setFromMatrixPosition(f).applyMatrix4(labInv), dt); continue; }
+      holdPoint(st, f, _tp);
+      if (!G.f) { G.f = _tp.clone(); G.v = 0; } else if (st.isHand || st.rayD) { const h = Math.max(dt, 1e-3); G.v += (_tp.distanceTo(G.f) / h - G.v) * lpK(4, h); G.f.lerp(_tp, lpK(2.5 + 45 * G.v, h)); } else G.f.copy(_tp);
+      o.onHeld(_tp.copy(G.f).add(G.off), dt); continue;
+    }
     _m.multiplyMatrices(f, st.offset); _m2.multiplyMatrices(labInv, _m); _m2.decompose(_tp, _tq, _s);
     const F = o.filt || (o.filt = { p: V3(), q: new THREE.Quaternion(), v: 0, w: 0, lp: V3(), lq: new THREE.Quaternion() });
     if (!o.smoothed) { o.smoothed = true; F.p.copy(_tp); F.lp.copy(_tp); F.q.copy(_tq); F.lq.copy(_tq); F.v = F.w = 0; }
@@ -6570,7 +6675,8 @@ function tone(f0, f1, dur, vol, type = 'sine', delay = 0) {
   o.connect(g).connect(actx.destination); o.start(t); o.stop(t + dur + 0.02);
 }
 function plink(k = 1) { tone(1500 * k, 430 * k, 0.17, 0.16); }
-function tick(k = 1) { tone(900 * k, 700 * k, 0.05, 0.05, 'triangle'); }
+var tickT = 0;
+function tick(k = 1) { if (hist.drag) { const n = performance.now(); if (n - tickT < 60) return; tickT = n; } tone(900 * k, 700 * k, 0.05, 0.05, 'triangle'); }
 function chime() { tone(880, 880, 0.25, 0.08, 'sine'); tone(1320, 1320, 0.35, 0.07, 'sine', 0.12); }
 
 /* ================= XR session ================= */
@@ -6650,7 +6756,7 @@ function loop(t, frame) {
   updateAnims(dt);
   { const bt = arMode ? 0 : blackoutT; if (Math.abs(blackout - bt) > 0.002) applyBlackout(Math.abs(blackout - bt) < 0.01 ? bt : blackout + (bt - blackout) * Math.min(1, dt * 1.5)); }
   if (!diag.noShadow && (shadowDirty || deskObj || inputs.some(s => s.holding) || allGrabs.some(o => o.anim) || (EXP && EXP.needShadow && EXP.needShadow())) && (!xr || shadowDirty || ++perf.sh % [2, 5, 8][perf.lvl] === 0)) { renderer.shadowMap.needsUpdate = true; shadowDirty = false; }
-  if (EXP) try { EXP.update(dt, now); } catch (e) { if (now - loopErrT > 2000) { loopErrT = now; console.error('update', EXP.key, e); } }
+  if (EXP) try { EXP.update(dt, now); railTick(EXP); } catch (e) { if (now - loopErrT > 2000) { loopErrT = now; console.error('update', EXP.key, e); } }
   if (IMM.on) IMM.on.update(dt);
   updateScreens(now);
   if (!xr && drawerDirty && now - drawerLast > 300) renderDrawer();
@@ -6696,6 +6802,7 @@ async function boot() {
   if (Q_EXP) { stSel.exp = Q_EXP; stSel.level = Math.max(0, Math.min(2, parseInt(QP.get('lv'), 10) || 0)); startEl.hidden = true; }
   renderStart(); setQuality(true);
   startExp(stSel.exp, stSel.level);
+  try { buildHands(); railHowto(); } catch (e) { console.error('buildHands', e); }
   buildHowto();
   $('#btnHowto').addEventListener('click', () => howtoOpen(true));
   $('#htOk').addEventListener('click', howtoClose);

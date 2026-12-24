@@ -262,6 +262,95 @@ controls.minDistance = 0.15; controls.maxDistance = 1.8; controls.maxPolarAngle 
 
 let xrDev = false; // this browser can open a VR/AR session
 /* ================= helpers ================= */
+/* ---- moving a part of the apparatus by hand ----
+   A part that slides or turns keeps the spot where it was taken hold of: near, it follows the hand; taken from afar with the ray, it follows
+   the point the ray had touched. (Handing the bare hand position over made a far knob leap to the hand, so it felt like a click.) */
+const HOLD = { on: true, carry: new Set(['crball', 'gfbuoy', 'tsppl', 'wvpiece']), delta: new Set(['stageTurn', 'focus', 'tsglobe', 'scope', 'turn', 'dial', 'gate', 'sheet']) };
+function holdPoint(st, f, out) {
+  if (st.rayD) { out.set(0, 0, -1).transformDirection(st.ctrl.matrixWorld).multiplyScalar(st.rayD); out.x += st.ctrl.matrixWorld.elements[12]; out.y += st.ctrl.matrixWorld.elements[13]; out.z += st.ctrl.matrixWorld.elements[14]; }
+  else out.setFromMatrixPosition(f);
+  return out.applyMatrix4(labInv);
+}
+function holdStart(st, o, f, viaRay) {
+  o.grip = null; st.rayD = 0; if (!HOLD.on || !o.onHeld || HOLD.carry.has(o.kind)) return;
+  st.rayD = viaRay ? st.hitD || 0 : 0; const h = holdPoint(st, f, V3()), raw = o.raw || HOLD.delta.has(o.kind);
+  o.root.updateMatrixWorld(true);
+  o.grip = { off: raw ? V3() : (o.at ? o.at() : o.anchor.clone().applyMatrix4(o.root.matrixWorld).applyMatrix4(labInv)).sub(h), f: null, v: 0 };
+}
+/* where the mouse is, on a plane through the held part (facing the viewer, or level with opt.plane = 'y') */
+function deskHold(o, plane) {
+  raycaster.setFromCamera(mouse, camera); const r = raycaster.ray.clone().applyMatrix4(labInv), a = o.at(), n = plane === 'y' ? V3(0, 1, 0) : camera.getWorldDirection(V3()).transformDirection(labInv);
+  if (!o.dg) o.dg = { a: a.clone(), n, off: null }; const D = o.dg, k = r.direction.dot(D.n); if (Math.abs(k) < 1e-4) return null;
+  const t = D.a.clone().sub(r.origin).dot(D.n) / k; if (t < 0) return null;
+  const h = r.origin.addScaledVector(r.direction, t); if (!D.off) D.off = o.raw ? V3() : a.clone().sub(h); return h.add(D.off);
+}
+/* opt: root, at() = the held spot in lab space, move(p, dt, first), done(), tap() = a short press without moving, plane, raw, seg, dist(p), msg */
+function dragPart(X, meshes, opt) {
+  const root = opt.root || meshes[0];
+  const o = { kind: opt.kind || 'pull', root, held: null, desk: false, deskMode: 'drag', anim: null, tip: V3(), seg: opt.seg || [V3(), V3()], anchor: V3(), homeP: V3(), homeQ: new THREE.Quaternion(), pickMsg: opt.msg, raw: opt.raw, dist: opt.dist };
+  o.at = opt.at || (() => root.getWorldPosition(V3()).applyMatrix4(labInv));
+  const step = (p, dt) => {
+    const now = performance.now(), first = !o.on; if (first) { o.on = true; o.und = { done: false }; o.p0 = p.clone(); o.t0 = now; o.far = 0; }
+    o.far = Math.max(o.far, p.distanceTo(o.p0)); hist.drag = o.und; try { opt.move(p, dt, first, o); } finally { hist.drag = null; }
+  };
+  o.onHeld = step;
+  o.deskMoveFn = () => { const p = deskHold(o, opt.plane), n = performance.now(), dt = o.dgT ? Math.min(0.1, (n - o.dgT) / 1000) : 0.016; o.dgT = n; if (p) step(p, dt); };
+  o.settle = () => { const tap = o.on && opt.tap && o.far < 0.012 && performance.now() - o.t0 < 450; o.on = false; o.anim = null; o.dg = null; o.dgT = 0; if (opt.done) opt.done(o); if (tap) opt.tap(); };
+  own(o, meshes, X.pickables); X.grabs.push(o); allGrabs.push(o); return o;
+}
+/* turned by hand around an axis through c() (lab space). A small knob also follows the twist of the wrist. turn(angle, dt, o) */
+function turnPart(X, meshes, opt) {
+  const ax = opt.axis || 'y', _q0 = new THREE.Quaternion(), _q1 = new THREE.Quaternion();
+  const ang = p => { const c = opt.c(), dx = p.x - c.x, dy = p.y - c.y, dz = p.z - c.z, [u, v] = ax === 'y' ? [dx, -dz] : ax === 'z' ? [dx, dy] : [dz, -dy]; return Math.hypot(u, v) < (opt.rMin || 0.012) ? null : Math.atan2(v, u); };
+  const o = dragPart(X, meshes, {
+    ...opt, raw: true, plane: ax === 'y' ? 'y' : undefined, at: opt.c,
+    move(p, dt, first) {
+      const a = ang(p); let d = a == null || first || o.a0 == null ? 0 : Math.atan2(Math.sin(a - o.a0), Math.cos(a - o.a0)); o.a0 = a;
+      if (opt.knob && o.held && !o.held.rayD) { _q1.setFromRotationMatrix(_m2.extractRotation(o.held.frame)); if (!first) { const r = _q0.invert().premultiply(_q1), t = 2 * Math.atan2(r[ax], r.w), tw = Math.atan2(Math.sin(t), Math.cos(t)); if (Math.abs(tw) > Math.abs(d)) d = tw; } _q0.copy(_q1); }
+      if (first) { o.w = 0; o.sum = 0; } o.sum += d; o.w += (d / Math.max(dt, 1e-3) - o.w) * Math.min(1, dt * 9); o.mvT = performance.now(); if (!first) opt.turn(d, dt, o);
+    }
+  });
+  return o;
+}
+/* a knob on a rail. a, b: ends (in G); n steps; get() → step (may be fractional, null = parked); set(step). N: which way the knob sticks out */
+function railKnob(X, G, c) {
+  const N = c.N || V3(0, 1, 0), L = c.a.distanceTo(c.b), d = c.b.clone().sub(c.a).divideScalar(L), g = new THREE.Group(), R = { c, L, u: 0 };
+  g.position.copy(c.a); g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(d, N, d.clone().cross(N))); G.add(g); R.g = g;
+  const cnt = () => typeof c.n === 'function' ? c.n() : c.n, us = c.us || (i => cnt() > 1 ? i / (cnt() - 1) : 0), col = c.col || 0x1a9ab8, sz = c.size || 1;
+  const box = (w, h, dp, m, x, y) => { const q = new THREE.Mesh(new THREE.BoxGeometry(w, h, dp), m); q.position.set(x, y, 0); g.add(q); return q; };
+  if (!c.bare) {
+    const tr = new THREE.Mesh(new RoundedBoxGeometry(L + 0.026, 0.006, 0.016 * sz, 2, 0.003), new THREE.MeshStandardMaterial({ color: 0x23282d, roughness: 0.5, metalness: 0.3 })); tr.position.set(L / 2, 0.003, 0); tr.receiveShadow = true; g.add(tr);
+    box(L, 0.0006, 0.003, new THREE.MeshBasicMaterial({ color: 0x0a0d10 }), L / 2, 0.0062); const tm = new THREE.MeshBasicMaterial({ color: 0xcfd6d8 });
+    const T = c.ticks || (cnt() <= 14 ? Array.from({ length: cnt() }, (_, i) => us(i)) : [0, 0.25, 0.5, 0.75, 1]); for (const u of T) box(0.0014, 0.0008, 0.015 * sz, tm, u * L, 0.0063);
+  }
+  const k = R.k = new THREE.Group(); g.add(k); k.position.y = 0.006;
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.0045 * sz, 0.0065 * sz, 0.01 * sz, 16), new THREE.MeshStandardMaterial({ color: 0xb8bec4, roughness: 0.3, metalness: 0.8 })); stem.position.y = 0.005 * sz; k.add(stem);
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.0105 * sz, 0.0115 * sz, 0.014 * sz, 24), new THREE.MeshStandardMaterial({ color: col, roughness: 0.4 })); cap.position.y = 0.017 * sz; cap.castShadow = true; k.add(cap);
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.009 * sz, 0.0105 * sz, 0.002 * sz, 24), new THREE.MeshStandardMaterial({ color: 0xf0f6f8, roughness: 0.5 })); top.position.y = 0.025 * sz; k.add(top);
+  const hit = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.036, 0.03), new THREE.MeshBasicMaterial({ visible: false })); hit.position.y = 0.014; hit.userData.noRest = true; k.add(hit);
+  const flat = N.y > 0.9; if (flat) {
+    (c.names || []).forEach((t, i) => t && csFlat(g, t, null, us(i) * L, 0.0235, c.nw || 0.03).position.setY(0.0009));
+    if (c.label) csFlat(g, c.label, c.sub || '손잡이를 잡고 밀어요', L / 2, c.lz || (c.names ? -0.038 : 0.031), c.w || 0.085);
+  }
+  const near = u => { let b = 0, bd = 9; for (let i = 0, m = cnt(); i < m; i++) { const e = Math.abs(us(i) - u); if (e < bd) { bd = e; b = i; } } return b; };
+  const cur = () => { const i = c.get(); if (i == null) return 0; const f = Math.floor(i), m = cnt() - 1; return f >= m ? us(m) : f < 0 ? 0 : us(f) + (us(f + 1) - us(f)) * (i - f); };
+  R.o = dragPart(X, [cap, top, stem, hit], {
+    root: k, seg: [V3(0, 0.006, 0), V3(0, 0.024, 0)], msg: c.msg || `${c.label || ''} 손잡이를 잡았어요. 누른 채 밀어요`, plane: flat ? 'y' : undefined,
+    at: () => { k.updateWorldMatrix(true, false); return V3(0, 0.017 * sz, 0).applyMatrix4(k.matrixWorld).applyMatrix4(labInv); },
+    move(p, dt, first) { g.updateWorldMatrix(true, false); const l = g.worldToLocal(p.applyMatrix4(labRoot.matrixWorld)); R.u = clamp(l.x / L, 0, 1); k.position.x = R.u * L; const i = near(R.u); if (first) { R.i = c.get() == null ? -1 : Math.round(c.get()); if (c.start) c.start(); } if (i !== R.i) { R.i = i; c.set(i); shadowDirty = true; } },
+    done() { if (c.done) c.done(); }
+  });
+  R.pose = () => { if (R.o.held || R.o.desk) return; const u = cur(); if (Math.abs(u - R.u) > 1e-5 || k.position.x !== u * L) { R.u = u; k.position.x = u * L; } };
+  (X.rails || (X.rails = [])).push(R); return R;
+}
+/* experiments with rail knobs say so in their how-to window, unless a card already does */
+function railHowto() {
+  const T = { hand: ['pinch', '집고 옆으로 밀어요. 숫자가 손을 따라 바뀌어요'], ctrl: ['trigger', '트리거로 잡은 채 옆으로 밀어요'], mouse: ['drag', '손잡이를 누른 채 옆으로 끌어요'] };
+  for (const X of Object.values(EXPS)) { if (!X.howto || !(X.rails || []).some(r => r.c && r.c.label)) continue;
+    for (const k in T) { const L = X.howto[k]; if (L && L.length < 6 && !L.some(q => /손잡이|레버|탐침 내리기/.test(q.t + q.d))) L.push({ i: T[k][0], t: '앞의 손잡이 밀기', d: T[k][1] }); } }
+}
+const heldBy = o => !!o && !!(o.held || o.desk);
+function railTick(X) { if (X.rails) for (const r of X.rails) r.pose(); }
 function canvasTex(w, h, draw, opt = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const g = c.getContext('2d'); draw(g, w, h);
@@ -696,7 +785,7 @@ function checkMissions(silent = false) {
   EXP.mPrev = ms.map(m => m.done); if (changed) markScreens();
 }
 const hist = { past: [], future: [] };
-function recordUndo(label) { hist.past.push({ label, s: EXP.snapshot() }); if (hist.past.length > 150) hist.past.shift(); hist.future.length = 0; markScreens(); }
+function recordUndo(label) { if (hist.drag) { if (hist.drag.done) return; hist.drag.done = true; } /* one entry for one drag */ hist.past.push({ label, s: EXP.snapshot() }); if (hist.past.length > 150) hist.past.shift(); hist.future.length = 0; markScreens(); }
 function undo() { glideArm(); const h = hist.past.pop(); if (!h) { log('되돌릴 동작이 없어요'); return; } hist.future.push({ label: h.label, s: EXP.snapshot() }); EXP.restore(h.s); checkMissions(true); log(`되돌렸어요: ${h.label}`, true); renderBar(); }
 function redo() { glideArm(); const h = hist.future.pop(); if (!h) { log('다시 실행할 동작이 없어요'); return; } hist.past.push({ label: h.label, s: EXP.snapshot() }); EXP.restore(h.s); checkMissions(true); log(`다시 실행했어요: ${h.label}`, true); renderBar(); }
 const logs = [];
@@ -909,13 +998,14 @@ function recenter() { if (renderer.xr.isPresenting) placed = false; else { camer
    drops frames, quality steps down during the session, and the next session starts a little lower. */
 /* a button that sets something to a new place used to make it blink over there. The old pose is remembered when a button is pressed;
    whatever has jumped by the next frame is drawn sliding over in a fraction of a second. Only the drawing is eased: the experiment's
-   own values are back in place right after every render, so readings and logic never see the in-between poses. */
+   own values are back in place right after every render, so readings and logic never see the in-between poses. The rotation goes back as
+   Euler angles: from a quaternion three.js may return (π, y, π) past 90°, and `rotation.y += …` would then turn the thing backwards. */
 const glide = { pre: null, wait: 0, run: new Map(), exp: null, imm: null };
 const immNow = () => (typeof IMM !== 'undefined' && IMM.on) || null;
-const poseOf = o => ({ p: o.position.clone(), q: o.quaternion.clone(), s: o.scale.clone() });
+const poseOf = o => ({ p: o.position.clone(), q: o.quaternion.clone(), e: o.rotation.clone(), s: o.scale.clone() });
 function glideArm() {
   if (!EXP) return; if (glide.exp !== EXP || glide.imm !== immNow()) glide.run.clear();
-  glide.exp = EXP; glide.imm = immNow(); glide.wait = 2; glide.pre = new Map();
+  glide.exp = EXP; glide.imm = immNow(); glide.wait = 2; glide.at = performance.now(); glide.pre = new Map();
   (glide.imm && glide.imm.G ? glide.imm.G : EXP.g).traverseVisible(o => { if (!o.matrixAutoUpdate || o.isInstancedMesh || o.isLight || o.userData.magBtn) return; const r = glide.run.get(o); glide.pre.set(o, r ? r.now : poseOf(o)); });
 }
 function glideBegin(dt) {
@@ -923,11 +1013,12 @@ function glideBegin(dt) {
   if (glide.exp !== EXP || glide.imm !== immNow()) { glide.pre = null; glide.run.clear(); return; }
   const busy = new Set(); for (const g of EXP.grabs) if (g.held || g.desk || g.anim) busy.add(g.root);
   if (glide.pre) {
+    const el = (performance.now() - glide.at) / 1000 + dt; // something that turns or drifts on its own covers this much in the meantime: not a jump
     for (const [o, a] of glide.pre) {
       if (busy.has(o)) { glide.pre.delete(o); continue; }
       const d = a.p.distanceTo(o.position), sc = Math.abs(o.scale.x / (a.s.x || 1e-6) - 1) + Math.abs(o.scale.y / (a.s.y || 1e-6) - 1) + Math.abs(o.scale.z / (a.s.z || 1e-6) - 1), an = a.q.angleTo(o.quaternion);
       const far = d > 0.6 || Math.min(a.s.x, a.s.y, a.s.z, o.scale.x, o.scale.y, o.scale.z) < 1e-4 || sc > 12;
-      if (!far && (d > 0.005 || an > 0.04 || sc > 0.04)) { glide.run.set(o, { a, t: 0, dur: clamp(0.2 + d * 0.8 + an * 0.08, 0.22, 0.5), now: a }); glide.pre.delete(o); }
+      if (!far && (d > 0.005 + 0.3 * el || an > 0.04 + 2 * el || sc > 0.04)) { glide.run.set(o, { a, t: 0, dur: clamp(0.2 + d * 0.8 + an * 0.08, 0.22, 0.5), now: a }); glide.pre.delete(o); }
       else if (far) glide.pre.delete(o);
     }
     if (--glide.wait <= 0) glide.pre = null;
@@ -939,7 +1030,7 @@ function glideBegin(dt) {
   }
   if (glide.run.size) shadowDirty = true;
 }
-function glideEnd() { for (const [o, r] of glide.run) if (r.to) { o.position.copy(r.to.p); o.quaternion.copy(r.to.q); o.scale.copy(r.to.s); } }
+function glideEnd() { for (const [o, r] of glide.run) if (r.to) { o.position.copy(r.to.p); o.rotation.copy(r.to.e); o.scale.copy(r.to.s); } }
 /* ---- things that keep VR frames even ---- */
 /* resolution: when the headset cannot hold its frame rate, draw into a smaller part of the eye buffer within the same session, and
    grow back once there is room */
@@ -1490,7 +1581,7 @@ function crDone() {
   else { const was = crx.lres[crx.lat] != null; crx.lres[crx.lat] = ang; crx.trs.push({ w, col: r.col }); if (crx.trs.length > 8) crx.trs.shift(); crx.recs.push({ c: crLatN(crx.lat), ang }); log(`${crLatN(crx.lat)}: 자국이 진행 방향의 ${Math.abs(ang) < 0.5 ? '어느 쪽으로도 휘지 않았어요' : `${ang > 0 ? '오른쪽' : '왼쪽'}으로 ${Math.abs(ang).toFixed(1)}° 휘었어요`}`, true); if (!was) chime(); }
   crx.changed();
 }
-function crCond(i) { if (crx.lvl !== 0 || crx.roll) { if (crx.roll) sxWarn(crx, '구슬이 다 굴러간 뒤에 바꿔요'); return; } recordUndo('회전 조건'); crx.ci = i; plink(); log(`원판: ${CR_C[i].n}${CR_C[i].w ? ' 회전' : ''}. [구슬 굴리기]를 눌러요`, true); crx.selBtns(); crx.changed(); }
+function crCond(i) { if (crx.lvl !== 0 || crx.roll) { if (crx.roll) sxWarn(crx, '구슬이 다 굴러간 뒤에 바꿔요'); return; } recordUndo('회전 조건'); crx.ci = i; plink(); log(`원판: ${CR_C[i].n}${CR_C[i].w ? ' 회전' : ''}. 쇠구슬을 경사면에 놓거나 [구슬 굴리기]를 눌러요`, true); crx.selBtns(); crx.changed(); }
 function crLat(l) { if (crx.lvl !== 1 || crx.roll) { if (crx.roll) sxWarn(crx, '구슬이 다 굴러간 뒤에 바꿔요'); return; } recordUndo('위도'); crx.lat = l; crPlaceMarker(); shadowDirty = true; plink(); const w = crW(); log(`${crLatN(l)}의 지평면은 ${Math.abs(w) < 1e-6 ? '회전하지 않아요 (sin 0° = 0)' : `${w > 0 ? '시계 반대 방향' : '시계 방향'}으로 회전해요 (Ω sin φ)`}`, true); crx.selBtns(); crx.changed(); }
 function crClear() { recordUndo('종이 바꾸기'); crPaperBase(); crx.trs = []; plink(); crx.changed(); }
 /* ---------- 심화: 지구본 ---------- */
@@ -1563,8 +1654,7 @@ function buildCor() {
   crx.ci = 0; crx.lat = 30; crx.res = {}; crx.jd = {}; crx.lres = {}; crx.trs = []; crx.roll = null;
   crx.T = crBuildTable(CRG); crx.E = crBuildGlobe(crx.G1); crx.B = sxBoard(crx, CRG, {}, crBoardClick);
   const z1 = 0.205, z2 = 0.255, b = {};
-  b.c = CR_C.map((c, i) => sxBtn(crx, crx.G0, c.w === 0.8 ? '반시계 빠르게' : c.w > 0 ? '반시계 방향' : c.w < 0 ? '시계 방향' : '정지', V3(-0.36 + i * 0.08, 0.012, z1), 0x5a4a7a, () => crCond(i), 0.074));
-  b.l = CR_LAT.map((l, i) => sxBtn(crx, crx.G1, crLatN(l), V3(-0.36 + i * 0.07, 0.012, z1), 0x4a6a8a, () => crLat(l), 0.064));
+  b.c = []; b.l = []; /* now a lever and the marker on the globe */
   sxBtn(crx, CRG, '구슬 굴리기', V3(-0.36, 0.012, z2), 0xb0502a, () => crRoll(), 0.09); sxBtn(crx, CRG, '종이 바꾸기', V3(-0.26, 0.012, z2), 0x4a5a6a, () => crClear(), 0.08);
   crx.btn = b; crx.selBtns = () => { b.c.forEach((m, i) => m.userData.sel(i === crx.ci)); b.l.forEach((m, i) => m.userData.sel(CR_LAT[i] === crx.lat)); };
 }
@@ -1576,7 +1666,7 @@ crx.setLevel = function (lv) {
   setTimeout(() => { if (EXP === crx) log(lv ? '위도 버튼을 누르면 원판이 그 위도의 지평면처럼 회전해요. [구슬 굴리기]로 휘는 정도를 재요' : '먼저 원판이 정지한 상태에서 [구슬 굴리기]를 눌러 봐요. 쇠구슬을 직접 잡아 경사면 꼭대기에 놓아도 돼요', true); }, 300);
 };
 crx.update = function (dt) {
-  dt = Math.min(dt, 0.05); const w = crW(), T = crx.T; T.plat.rotation.y += w * dt;
+  dt = Math.min(dt, 0.05); const w = crW(), T = crx.T; if (!heldBy(T.hand)) T.plat.rotation.y += w * dt;
   if (crx.lvl === 1) { crx.E.spin.rotation.y += dt * 0.6; crx.E.sd.rotation.y += w * dt; }
   const key = `${crx.lvl}|${crx.ci}|${crx.lat}`; if (T.lk !== key) { T.lk = key; csSetLabel(T.lab, crx.lvl === 0 ? (CR_C[crx.ci].w ? `${CR_C[crx.ci].n} 회전` : '원판 정지') : `${crLatN(crx.lat)}의 지평면`, crx.lvl === 0 ? `${Math.abs(CR_C[crx.ci].w).toFixed(1)} rad/s` : `${Math.abs(w).toFixed(2)} rad/s = ${CRT.W0} × sin ${Math.abs(crx.lat)}°`); }
   crStepBall(dt); crDrawBoard(false);
@@ -1607,7 +1697,7 @@ crx.help = ['<b>기본</b>: 원판 회전 조건을 고르고 [구슬 굴리기]
 crx.snapshot = () => ({ recs: crx.recs.slice(), cAns: { ...crx.cAns }, res: { ...crx.res }, jd: { ...crx.jd }, lres: { ...crx.lres }, ci: crx.ci, lat: crx.lat, trs: crx.trs.slice() });
 crx.restore = s => { Object.assign(crx, { recs: s.recs.slice(), cAns: { ...s.cAns }, res: { ...s.res }, jd: { ...s.jd }, lres: { ...s.lres }, ci: s.ci, lat: s.lat, trs: s.trs.slice() }); crPlaceMarker(); crx.selBtns(); crx.vsig = performance.now(); crx.drawCard(); markScreens(); renderBar(); drawerDirty = true; };
 crx.onTidy = () => { if (!crx.roll) crx.T.ball.position.copy(crx.T.r0); };
-crx.howto = { hand: [{ i: 'pinch', t: '쇠구슬 놓기', d: '쇠구슬을 집어 경사면 꼭대기에 놓으면 굴러가요' }, { i: 'poke', t: '버튼·분석판', d: '손가락으로 눌러요' }], ctrl: [{ i: 'ray', t: '잡기·누르기', d: '광선으로 가리키고 그립(잡기)·트리거(누르기)' }], mouse: [{ i: 'click', t: '버튼·분석판', d: '버튼이나 분석판의 칸을 클릭' }, { i: 'drag', t: '쇠구슬', d: '쇠구슬을 끌어 경사면 꼭대기에 놓기' }] };
+crx.howto = { hand: [{ i: 'pinch', t: '회전 레버·원판', d: '레버를 집고 밀거나, 원판을 직접 잡아 돌렸다가 놓아요' }, { i: 'pinch', t: '쇠구슬 놓기', d: '쇠구슬을 집어 경사면 꼭대기에 놓으면 굴러가요' }, { i: 'poke', t: '버튼·분석판', d: '손가락으로 눌러요' }], ctrl: [{ i: 'ray', t: '잡기·누르기', d: '광선으로 가리키고 그립(잡기)·트리거(누르기)' }], mouse: [{ i: 'click', t: '버튼·분석판', d: '버튼이나 분석판의 칸을 클릭' }, { i: 'drag', t: '레버·원판·쇠구슬', d: '누른 채 끌어요. 쇠구슬은 경사면 꼭대기에 놓기' }] };
 
 /* ===================================================================
    수평 방향의 물 흐름과 지형류 (지구시스템과학 54~61쪽)
@@ -1671,8 +1761,7 @@ function gfBuildTanks(G) {
   const wh = new THREE.Mesh(new THREE.TorusGeometry(0.017, 0.0035, 10, 28), new THREE.MeshStandardMaterial({ color: 0xc0362a, roughness: 0.4 })); wh.rotation.x = Math.PI / 2; T.wheel.add(wh);
   for (let k = 0; k < 3; k++) { const sp = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.003, 0.003), wh.material); sp.rotation.y = k * Math.PI / 3; T.wheel.add(sp); }
   const hit = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.016, 16), new THREE.MeshBasicMaterial({ visible: false })); T.wheel.add(hit);
-  const vo = { kind: 'btn', root: T.wheel, onClick: () => gfValve() }; own(vo, [wh, hit], gfx.pickables);
-  T.vLab = csLabel('밸브 (닫힘)', '눌러서 열기', 0.07); T.vLab.position.set(px, py + 0.075, GFT.z + 0.01); G.add(T.vLab);
+  T.vLab = csLabel('밸브 (닫힘)', '돌려서 열기', 0.07); T.vLab.position.set(px, py + 0.075, GFT.z + 0.01); G.add(T.vLab);
   T.dots = []; for (let i = 0; i < 9; i++) { const d = new THREE.Mesh(new THREE.SphereGeometry(0.0022, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false })); d.position.set(px, py, GFT.z + 0.008); d.userData.u = i / 9; G.add(d); T.dots.push(d); }
   T.px = px; T.pl = pl; T.py = py;
   return T;
@@ -1710,7 +1799,7 @@ function gfValve() {
     gfx.runs.push(gfx.run); gfx.series = gfx.run;
     log(Math.abs(dP) < 50 ? '밸브를 열었어요. 두 수조 바닥의 수압이 같아서 물이 움직이지 않아요' : `밸브를 열었어요. 바닥 수압 차 ${(Math.abs(dP) / 100).toFixed(0)} hPa — 수압이 높은 ${dP > 0 ? 'A' : 'B'}에서 ${dP > 0 ? 'B' : 'A'}로 흘러요`, true);
   } else { log('밸브를 잠갔어요', true); }
-  gfx.T.vLab && csSetLabel(gfx.T.vLab, gfx.open ? '밸브 (열림)' : '밸브 (닫힘)', gfx.open ? '눌러서 잠그기' : '눌러서 열기');
+  gfx.T.vLab && csSetLabel(gfx.T.vLab, gfx.open ? '밸브 (열림)' : '밸브 (닫힘)', gfx.open ? '돌려서 잠그기' : '돌려서 열기');
   gfChanged();
 }
 function gfLevel(i, d) {
@@ -1941,11 +2030,7 @@ function buildGflow() {
   gfx.tk = [{ s: 0, w: 2.5 }, { s: 0, w: 1.5 }]; gfx.runs = []; gfx.recs2 = {}; gfx.hemi = 'N'; gfx.q = 0; gfx.tt = 0;
   gfx.T = gfBuildTanks(gfx.G0); gfx.O = gfBuildOcean(gfx.G1); gfx.B = gfBuildBoard(GFG);
   const z1 = 0.205, z2 = 0.255;
-  gfBtn(gfx.G0, 'A 물 ▲', V3(-0.36, 0.012, z1), 0x2b6ab9, () => gfLevel(0, 0.25), 0.06);
-  gfBtn(gfx.G0, 'A 물 ▼', V3(-0.29, 0.012, z1), 0x2b6ab9, () => gfLevel(0, -0.25), 0.06);
-  gfBtn(gfx.G0, 'B 물 ▲', V3(-0.21, 0.012, z1), 0xc0702a, () => gfLevel(1, 0.25), 0.06);
-  gfBtn(gfx.G0, 'B 물 ▼', V3(-0.14, 0.012, z1), 0xc0702a, () => gfLevel(1, -0.25), 0.06);
-  gfx.vBtn = gfBtn(gfx.G0, '밸브 열기', V3(-0.055, 0.012, z1), 0xc0362a, gfValve, 0.08);
+  gfx.vBtn = ({ userData: { sel() {}, setText() {} } });
   gfBtn(gfx.G0, 'A 물↔소금물', V3(-0.34, 0.012, z2), 0x6a4a8a, () => gfLiquid(0), 0.09);
   gfBtn(gfx.G0, 'B 물↔소금물', V3(-0.24, 0.012, z2), 0x6a4a8a, () => gfLiquid(1), 0.09);
   gfBtn(gfx.G0, '다시 채우기', V3(-0.145, 0.012, z2), 0x4a5a6a, gfRefill, 0.08);
@@ -1956,9 +2041,9 @@ gfx.setLevel = function (lv) {
   gfx.lvl = lv; gfx.G0.visible = lv === 0; gfx.G1.visible = lv === 1;
   gfx.recs = []; gfx.cAns = {}; gfx.tk = [{ s: 0, w: 2.5 }, { s: 0, w: 1.5 }]; gfx.open = false; gfx.q = 0; gfx.tt = 0; gfx.runs = []; gfx.run = null; gfx.series = null;
   gfx.recs2 = {}; gfx.hemi = 'N'; gfx.sim = null; gfx.O.buoy.position.copy(gfx.O.home); gfx.O.trailCount = 0; gfx.O.trail.geometry.setDrawRange(0, 0);
-  csSetLabel(gfx.T.vLab, '밸브 (닫힘)', '눌러서 열기'); gfx.vBtn.userData.setText('밸브 열기'); gfx.hBtn.userData.setText('남반구로'); gfSetHemiLabels();
+  csSetLabel(gfx.T.vLab, '밸브 (닫힘)', '돌려서 열기'); gfx.vBtn.userData.setText('밸브 열기'); gfx.hBtn.userData.setText('남반구로'); gfSetHemiLabels();
   gfPoseTanks(); gfPoseBuoy(); gfDrawCard(); gfDrawBoard(true);
-  setTimeout(() => { if (EXP === gfx) log(lv ? '노란 부표를 잡아 해수면 언덕 위에 놓거나 [A에 띄우기]~[D에 띄우기]를 눌러요' : '두 수조의 높이 차는 1 m예요. 바닥 수압계를 읽고 밸브(빨간 손잡이)를 눌러 열어요', true); }, 300);
+  setTimeout(() => { if (EXP === gfx) log(lv ? '노란 부표를 잡아 해수면 언덕 위에 놓거나 [A에 띄우기]~[D에 띄우기]를 눌러요' : '두 수조의 높이 차는 1 m예요. 바닥 수압계를 읽고 빨간 밸브를 잡고 돌려 열어요', true); }, 300);
 };
 gfx.update = function (dt) {
   if (gfx.lvl === 0) {
@@ -1966,8 +2051,8 @@ gfx.update = function (dt) {
     if (gfx.open) { const sub = 4, h = Math.min(dt, 0.05) / sub; for (let k = 0; k < sub; k++) { const q = GF_K * gfDP(); gfx.q = q; const amt = Math.abs(q) * h; if (q > 0) gfTransfer(gfx.tk[0], gfx.tk[1], amt); else gfTransfer(gfx.tk[1], gfx.tk[0], amt); }
       gfx.tt += Math.min(dt, 0.05); const r = gfx.run; if (r && r.t <= 12) { r.t = gfx.tt; if (!r.sA.length || r.t - r.sA[r.sA.length - 1][0] > 0.1) { r.sA.push([r.t, gfH(gfx.tk[0])]); r.sB.push([r.t, gfH(gfx.tk[1])]); } }
       if (r && !r.done && (Math.abs(gfx.q) < 0.002 || gfx.tt > 10)) { r.done = true; const k = gfRunKind(r); log(k === 'rho' ? '수면 높이가 같았는데도 밀도가 큰 소금물 쪽 바닥 수압이 커서 소금물이 바닥으로 흘러 들어갔어요. 바닥 수압이 같아지면 멈춰요 — 이제 수면 높이는 달라요' : Math.abs(r.dP) < 50 ? '바닥 수압이 같아서 흐름이 없어요' : '두 수조 바닥의 수압이 같아져 흐름이 멈췄어요', true); gfChanged(); }
-      gfPoseTanks(); T.wheel.rotation.y = Math.min(T.wheel.rotation.y + dt * 6, Math.PI / 2); }
-    else { gfx.q = 0; T.wheel.rotation.y = Math.max(T.wheel.rotation.y - dt * 6, 0); }
+      gfPoseTanks(); if (!heldBy(T.wheelHand)) T.wheel.rotation.y = Math.min(T.wheel.rotation.y + dt * 6, Math.PI / 2); }
+    else { gfx.q = 0; if (!heldBy(T.wheelHand)) T.wheel.rotation.y = Math.max(T.wheel.rotation.y - dt * 6, 0); }
     const spd = clamp(gfx.q * 0.5, -0.4, 0.4); T.dots.forEach(d => { d.userData.u = ((d.userData.u + spd * dt) % 1 + 1) % 1; d.position.x = T.px - T.pl / 2 + d.userData.u * T.pl; d.visible = gfx.open && Math.abs(gfx.q) > 0.002; });
     gfx.vBtn.userData.setText(gfx.open ? '밸브 잠그기' : '밸브 열기');
   } else { if (gfx.sim && !gfx.O.bo.held && deskObj !== gfx.O.bo) gfStep(Math.min(dt, 0.05)); gfPoseBuoy(); }
@@ -2012,20 +2097,20 @@ gfx.barAction = id => {
 };
 gfx.hold = () => {};
 gfx.help = [
-  '<b>기본</b>: [A 물 ▲▼] [B 물 ▲▼]로 수면 높이를 0.25 m씩 바꿔요. 수조 앞 수압계가 바닥 수압(hPa)을 보여 줘요. 물 1 m 깊이마다 100 hPa씩 커져요.',
-  '빨간 밸브 손잡이(또는 [밸브 열기])를 누르면 아래 관으로 물이 흘러요. 분석판에 수면 높이 변화와 처음 유량이 기록돼요. 높이를 바꾸려면 밸브를 잠가요.',
+  '<b>기본</b>: 수조 앞 손잡이를 위아래로 밀어 수면 높이를 0.25 m씩 바꿔요. 수조 앞 수압계가 바닥 수압(hPa)을 보여 줘요. 물 1 m 깊이마다 100 hPa씩 커져요.',
+  '빨간 밸브 손잡이를 시계 반대 방향으로 돌리면 아래 관으로 물이 흘러요. 분석판에 수면 높이 변화와 처음 유량이 기록돼요. 높이를 바꾸려면 밸브를 잠가요.',
   '[A 물↔소금물]로 한쪽을 소금물(밀도 1200 kg/m³)로 바꾸고 높이를 같게 맞춘 뒤 열어 봐요.',
   '<b>심화</b>: 노란 부표를 잡아 해수면 언덕 위에 놓거나 [A에 띄우기]~[D에 띄우기]를 눌러요. 파랑 = 수압 경도력, 빨강 = 전향력, 초록 = 흐름. 처음 6일은 확대 그림으로, 그 뒤는 등고선을 따라 흐르는 모습을 봐요.',
   '[남반구로]를 누르면 같은 해수면 모양에서 남반구 흐름을 비교해요. 되돌리기: Ctrl+Z'
 ];
 gfx.snapshot = () => ({ recs: gfx.recs.slice(), cAns: { ...gfx.cAns }, tk: gfx.tk.map(t => ({ ...t })), runs: gfx.runs.map(r => ({ ...r, sA: r.sA.slice(), sB: r.sB.slice() })), recs2: JSON.parse(JSON.stringify(gfx.recs2)), hemi: gfx.hemi });
 gfx.restore = s => { Object.assign(gfx, { recs: s.recs.slice(), cAns: { ...s.cAns }, tk: s.tk.map(t => ({ ...t })), runs: s.runs, recs2: s.recs2, hemi: s.hemi }); gfx.open = false; gfx.q = 0; gfx.run = null; gfx.series = gfx.runs[gfx.runs.length - 1] || null; gfx.sim = null; gfx.O.buoy.position.copy(gfx.O.home); gfx.O.trailCount = 0; gfx.O.trail.geometry.setDrawRange(0, 0);
-  csSetLabel(gfx.T.vLab, '밸브 (닫힘)', '눌러서 열기'); gfx.hBtn.userData.setText(gfx.hemi === 'S' ? '북반구로' : '남반구로'); gfSetHemiLabels(); gfPoseTanks(); gfx.vsig = performance.now(); gfDrawCard(); markScreens(); renderBar(); drawerDirty = true; };
+  csSetLabel(gfx.T.vLab, '밸브 (닫힘)', '돌려서 열기'); gfx.hBtn.userData.setText(gfx.hemi === 'S' ? '북반구로' : '남반구로'); gfSetHemiLabels(); gfPoseTanks(); gfx.vsig = performance.now(); gfDrawCard(); markScreens(); renderBar(); drawerDirty = true; };
 gfx.onTidy = () => {};
 gfx.howto = {
-  hand: [{ i: 'poke', t: '밸브·버튼', d: '빨간 밸브 손잡이와 앞의 버튼을 손가락으로 눌러요' }, { i: 'pinch', t: '부표 띄우기 (심화)', d: '노란 부표를 집어 해수면 위에 놓아요' }],
+  hand: [{ i: 'pinch', t: '물 높이·밸브', d: '수조 앞 손잡이는 위아래로 밀고, 빨간 밸브는 집어서 돌려요' }, { i: 'pinch', t: '부표 띄우기 (심화)', d: '노란 부표를 집어 해수면 위에 놓아요' }],
   ctrl: [{ i: 'ray', t: '누르기·잡기', d: '광선으로 가리키고 트리거, 부표는 잡은 채 옮겨요' }],
-  mouse: [{ i: 'click', t: '밸브·버튼', d: '밸브 손잡이나 앞의 버튼을 클릭' }, { i: 'drag', t: '부표 띄우기 (심화)', d: '노란 부표를 끌어 해수면 위에 놓아요' }]
+  mouse: [{ i: 'drag', t: '물 높이·밸브', d: '손잡이를 끌어 옮기고, 밸브는 둥글게 끌어요' }, { i: 'drag', t: '부표 띄우기 (심화)', d: '노란 부표를 끌어 해수면 위에 놓아요' }]
 };
 
 /* ===================================================================
@@ -2082,7 +2167,7 @@ function htStepBudget(dt) {
 }
 function htLabels() { HT_F.forEach((f, i) => { const v = htV(f.k), key = `${f.n}|${v}|${htx.sel}`; if (htx.T.labs[i].userData.k === key) return; htx.T.labs[i].userData.k = key; csSetLabel(htx.T.labs[i], f.n, f.q ? (v ? `${v}` : '?') + (htx.sel === f.q ? ' ◀' : '') : `${v}`); }); }
 function htSet(d) { if (htx.lvl !== 0) return; const q = htx.sel; recordUndo('값 바꾸기'); htx.val[q] = clamp(htx.val[q] + d, 0, 200); tick(0.4); const was = htx.solved; htx.solved = htSolved(); if (htx.solved && !was) { chime(); log('우주·대기·지표 모두 흡수한 만큼 방출해요 — 복사 평형! 지표가 대기로 보내는 133 = 복사 104 + 숨은열(잠열) 24 + 대류·전도 5', true); } htLabels(); htx.changed(); }
-function htSel(q) { htx.sel = q || ({ A: 'B', B: 'C', C: 'A' })[htx.sel]; plink(); const f = HT_F.find(z => z.q === htx.sel); log(`빈칸 '${f.n}'을 골랐어요. [−10] [−1] [+1] [+10]으로 값을 바꿔요`, true); htLabels(); htx.changed(); }
+function htSel(q) { htx.sel = q || ({ A: 'B', B: 'C', C: 'A' })[htx.sel]; plink(); const f = HT_F.find(z => z.q === htx.sel); log(`빈칸 '${f.n}'을 골랐어요. 손잡이를 밀어 값을 정해요`, true); htLabels(); htx.changed(); }
 /* ---------- 심화: 온실 효과 ---------- */
 const HT_GH = [{ n: '온실 기체 없음', ppm: 0, T: -18, m: 0 }, { n: '빙하기 수준 (180 ppm)', ppm: 180, T: 11.8, m: 10 }, { n: '산업 혁명 전 (280 ppm)', ppm: 280, T: 13.7, m: 16 }, { n: '오늘날 (420 ppm)', ppm: 420, T: 15.4, m: 24 }, { n: '오늘날의 2배 (840 ppm)', ppm: 840, T: 18.4, m: 40 }];
 const HTC = { x0: -0.33, x1: -0.03, z0: -0.22, z1: -0.1, yg: 0.04, ya0: 0.08, ya1: 0.26, top: 0.33 };
@@ -2145,7 +2230,7 @@ function htDrawBoard(force) {
     const bal = htBal(); g.fillStyle = '#16231f'; g.font = `800 22px ${FONT}`; g.fillText('흡수 = 방출?', 900, 100);
     bal.forEach((b, i) => { const y = 140 + i * 150, ok = b.i === b.o; g.fillStyle = ok ? '#e6f4ec' : '#f8ece8'; rr(g, 890, y, 480, 130, 14); g.fill(); g.fillStyle = '#16231f'; g.font = `800 21px ${FONT}`; g.fillText(b.n, 910, y + 32); g.font = `700 17px ${FONT}`; g.fillStyle = '#56635f'; g.fillText(`흡수 ${b.iT} = ${b.i}`, 910, y + 64); g.fillText(`방출 ${b.oT} = ${b.o}`, 910, y + 92); g.fillStyle = ok ? '#1f8f5f' : '#c0362a'; g.font = `900 30px ${FONT}`; g.textAlign = 'right'; g.fillText(ok ? '✓' : '✗', 1350, y + 40); g.textAlign = 'left'; });
     if (htx.solved) { g.fillStyle = '#16231f'; g.font = `700 18px ${FONT}`; ['지표 → 대기 133 = 복사 104 + 잠열 24 + 대류·전도 5', '지표의 순수한 에너지 이동: 133 − 98 = 35', '(잠열 24 + 복사 6 + 대류·전도 5)'].forEach((t, i) => g.fillText(t, 900, 610 + i * 28)); }
-    g.fillStyle = '#56635f'; g.font = `600 17px ${FONT}`; g.fillText('빨간 테두리 = 구해야 할 빈칸 · 눌러서 고르고 아래 버튼으로 값을 바꿔요', 30, 640);
+    g.fillStyle = '#56635f'; g.font = `600 17px ${FONT}`; g.fillText('빨간 테두리 = 구해야 할 빈칸 · 눌러서 고르고 손잡이를 밀어 값을 정해요', 30, 640);
     sxHint(g, W, H, htx.solved ? '결론 빈칸을 채워요' : '세 상자가 모두 ✓가 되도록 빈칸의 값을 맞춰요 (지구 전체 → 대기 → 지표 순서로 생각해 봐요)');
   } else {
     const lvd = HT_GH[htx.gh]; g.fillStyle = '#16231f'; g.font = `800 30px ${FONT}`; g.fillText('온실 효과 시뮬레이션', 30, 50);
@@ -2160,7 +2245,7 @@ function htDrawBoard(force) {
     const Y = T => y0 + h - (T + 25) / 50 * h; for (let T = -20; T <= 20; T += 10) { g.strokeStyle = '#d5dcd9'; g.beginPath(); g.moveTo(x0, Y(T)); g.lineTo(x0 + w, Y(T)); g.stroke(); g.fillStyle = '#56635f'; g.font = `600 15px ${FONT}`; g.textAlign = 'right'; g.fillText(`${T}℃`, x0 - 6, Y(T) + 5); g.textAlign = 'left'; }
     const bw = w / HT_GH.length; HT_GH.forEach((L, i) => { const r = htx.recs2[i], bx = x0 + i * bw + 14; if (r != null) { g.fillStyle = r < 0 ? '#2b8ac9' : '#d0542c'; const y = Y(Math.max(r, 0)), yb = Y(Math.min(r, 0)); g.fillRect(bx, y, bw - 28, yb - y); g.fillStyle = '#16231f'; g.font = `800 17px ${FONT}`; g.fillText(`${r.toFixed(1)}`, bx + 6, r < 0 ? yb + 22 : y - 8); } g.fillStyle = '#56635f'; g.font = `700 14px ${FONT}`; g.textAlign = 'center'; g.fillText(L.ppm ? `${L.ppm} ppm` : '없음', bx + (bw - 28) / 2, y0 + h + 20); g.textAlign = 'left'; });
     g.fillStyle = '#56635f'; g.font = `600 15px ${FONT}`; g.fillText('온실 기체 농도만 바꾼 단순 모형 값이에요 (실제로는 수증기·구름 등이 함께 변해요)', x0, y0 + h + 52);
-    sxHint(g, W, H, Object.keys(htx.recs2).length < 4 ? '아래 버튼으로 온실 기체 양을 바꾸고, 지표 온도가 멈출 때까지 기다려 기록해요 (4가지 이상)' : '결론 빈칸을 채워요');
+    sxHint(g, W, H, Object.keys(htx.recs2).length < 4 ? '손잡이를 밀어 온실 기체 양을 바꾸고, 지표 온도가 멈출 때까지 기다려 기록해요 (4가지 이상)' : '결론 빈칸을 채워요');
   }
   B.tex.needsUpdate = true;
 }
@@ -2173,9 +2258,9 @@ function buildHeat() {
   htx.val = { A: 0, B: 0, C: 0 }; htx.sel = 'A'; htx.gh = 2; htx.T1 = 13.7; htx.recs2 = {}; htx.reemit = 0;
   htx.T = htBuildBudget(htx.G0); htx.C = htBuildCol(htx.G1); htx.B = sxBoard(htx, HTG, {}, htBoardClick);
   const z1 = 0.205, z2 = 0.255;
-  [['−10', -10], ['−1', -1], ['+1', 1], ['+10', 10]].forEach(([l, d], i) => sxBtn(htx, htx.G0, `값 ${l}`, V3(-0.36 + i * 0.07, 0.012, z1), d < 0 ? 0x4a5a6a : 0xb0502a, () => htSet(d), 0.062));
-  sxBtn(htx, htx.G0, '다음 빈칸', V3(-0.07, 0.012, z1), 0x3a5a7a, () => htSel(null), 0.075);
-  htx.gbtn = HT_GH.map((L, i) => sxBtn(htx, htx.G1, L.ppm ? `${L.ppm} ppm` : '없음', V3(-0.36 + i * 0.07, 0.012, z1), 0x3a7a5a, () => htGH(i), 0.064));
+  [['−1', -1], ['+1', 1]].forEach(([l, d], i) => sxBtn(htx, htx.G0, `값 ${l}`, V3(-0.36 + i * 0.07, 0.012, z1), d < 0 ? 0x4a5a6a : 0xb0502a, () => htSet(d), 0.062));
+  sxBtn(htx, htx.G0, '다음 빈칸', V3(-0.21, 0.012, z1), 0x3a5a7a, () => htSel(null), 0.075);
+  htx.gbtn = HT_GH.map(() => ({ userData: { sel() {}, setText() {} } }));
   sxBtn(htx, htx.G1, '적외선 수 초기화', V3(-0.36, 0.012, z2), 0x4a5a6a, () => { htx.reemit = 0; htx.changed(); }, 0.09);
 }
 htx.setLevel = function (lv) {
@@ -2183,7 +2268,7 @@ htx.setLevel = function (lv) {
   htx.lvl = lv; htx.G0.visible = lv === 0; htx.G1.visible = lv === 1; htx.recs = []; htx.cAns = {};
   htx.val = { A: 0, B: 0, C: 0 }; htx.sel = 'A'; htx.solved = false; htx.recs2 = {}; htx.reemit = 0; htx.T1 = 13.7; htx.gh = 2; htx.recT = false; htx.C.mol.forEach((m, k) => { m.visible = k < HT_GH[2].m; }); for (let k = 0; k < HT_GH.length; k++) htx.gbtn[k].userData.sel(k === 2);
   htLabels(); htx.drawCard(); htDrawBoard(true);
-  setTimeout(() => { if (EXP === htx) log(lv ? '노란 햇빛이 지표를 데우고, 지표는 빨간 적외선을 내보내요. 아래 버튼으로 온실 기체 양을 바꿔 봐요' : '분석판의 빨간 테두리 빈칸 3곳을 채워요. 값을 바꾸면 모형의 에너지 흐름도 바뀌어요', true); }, 300);
+  setTimeout(() => { if (EXP === htx) log(lv ? '노란 햇빛이 지표를 데우고, 지표는 빨간 적외선을 내보내요. 손잡이를 밀어 온실 기체 양을 바꿔 봐요' : '분석판의 빨간 테두리 빈칸 3곳을 채워요. 값을 바꾸면 모형의 에너지 흐름도 바뀌어요', true); }, 300);
 };
 htx.update = function (dt) { dt = Math.min(dt, 0.05); if (htx.lvl === 0) htStepBudget(dt); else htStepCol(dt); htDrawBoard(false); };
 htx.needShadow = () => false; htx.onLeave = () => {};
@@ -2209,7 +2294,7 @@ htx.actions = () => htx.lvl === 0 ? [{ id: 'h-n', label: '다음 빈칸', click:
 htx.bar = () => htx.lvl === 0 ? [{ id: 'm10', label: '값 −10' }, { id: 'm1', label: '값 −1' }, { id: 'p1', label: '값 +1' }, { id: 'p10', label: '값 +10' }, { id: 'nx', label: '다음 빈칸' }] : HT_GH.map((L, i) => ({ id: 'g' + i, label: L.ppm ? `${L.ppm} ppm` : '온실 기체 없음', primary: htx.recs2[i] == null && i === htx.gh }));
 htx.barAction = id => { const d = { m10: -10, m1: -1, p1: 1, p10: 10 }[id]; if (d) return htSet(d); if (id === 'nx') return htSel(null); if (/^g\d$/.test(id)) return htGH(+id[1]); };
 htx.hold = () => {};
-htx.help = ['<b>기본</b>: 분석판의 열수지 그림에서 빨간 테두리 빈칸을 눌러 고르고 [값 ±1·±10]으로 바꿔요. 오른쪽 세 상자(지구 전체·대기·지표)가 모두 ✓가 되면 성공이에요.', '3D 모형의 노란 점은 태양 복사, 빨간 점은 지구 복사예요. 값이 클수록 많이 흘러요.', '<b>심화</b>: 버튼으로 온실 기체 양을 바꿔요. 빨간 적외선이 초록 분자에 닿으면 잠시 흡수됐다가 아무 방향으로나 다시 나가요. 온도계가 멈추면 기록돼요.'];
+htx.help = ['<b>기본</b>: 분석판의 열수지 그림에서 빨간 테두리 빈칸을 눌러 고르고 손잡이를 밀어 값을 정해요. 오른쪽 세 상자(지구 전체·대기·지표)가 모두 ✓가 되면 성공이에요.', '3D 모형의 노란 점은 태양 복사, 빨간 점은 지구 복사예요. 값이 클수록 많이 흘러요.', '<b>심화</b>: 손잡이를 밀어 온실 기체 양을 바꿔요. 빨간 적외선이 초록 분자에 닿으면 잠시 흡수됐다가 아무 방향으로나 다시 나가요. 온도계가 멈추면 기록돼요.'];
 htx.snapshot = () => ({ recs: htx.recs.slice(), cAns: { ...htx.cAns }, val: { ...htx.val }, solved: htx.solved, recs2: { ...htx.recs2 } });
 htx.restore = s => { Object.assign(htx, { recs: s.recs.slice(), cAns: { ...s.cAns }, val: s.val, solved: s.solved, recs2: s.recs2 }); htLabels(); htx.vsig = performance.now(); htx.drawCard(); markScreens(); renderBar(); drawerDirty = true; };
 htx.onTidy = () => {};
@@ -2529,7 +2614,7 @@ function irSetDepth(d, jump) {
   d = clamp(d, 0, IR_RE); const a = Math.round(Math.min(d, irx.depth)), b = Math.round(Math.max(d, irx.depth));
   let newCov = false; for (let k = a; k <= b; k++) if (!irx.cov[k]) { irx.cov[k] = 1; newCov = true; }
   const t0 = Math.floor(irx.depth / 500), t1 = Math.floor(d / 500); if (t0 !== t1) tick(0.35);
-  irx.depth = d; irPoseProbe(); if (!irx.knob_held) irPoseKnob(); irTag();
+  irx.depth = d; irPoseProbe(); irPoseKnob(); irTag();
   if (newCov) { irx.faceDirty = true; if (irCoverage() >= 0.97 && !irx.covDone) { irx.covDone = true; chime(); log('지표에서 지구 중심까지 모두 탐사했어요. 그래프에서 속도가 갑자기 변하는 깊이를 찾아요', true); irChanged(); } }
   if (jump) irChanged(); else irx.vsig2 = performance.now();
 }
@@ -2867,7 +2952,7 @@ function mhDrawBoard(force) {
   // result
   const res = mhx.res[R.k]; g.fillStyle = '#16231f'; g.font = `700 20px ${FONT}`;
   if (!all) g.fillText(`관측소 ${S.size}/8 기록 · 모두 기록하면 구간을 나눠요`, x0, H - 40);
-  else if (sp == null) g.fillText('추세가 꺾이는 곳을 골라요: [꺾이는 곳 ◀▶] 또는 그래프를 눌러요', x0, H - 40);
+  else if (sp == null) g.fillText('주황 손잡이를 잡고 추세가 꺾이는 곳으로 옮겨요', x0, H - 40);
   else if (res) { g.fillStyle = '#1f8f5f'; g.font = `800 21px ${FONT}`; g.fillText(`V1 = ${res.v1.toFixed(2)} · V2 = ${res.v2.toFixed(2)} km/s · 교차 거리 ${res.l.toFixed(0)} km → 지각 두께 ${res.d.toFixed(1)} km`, x0 - 60, H - 40); }
   else g.fillText('[속도·두께 계산]을 눌러요', x0, H - 40);
   g.fillStyle = '#56635f'; g.font = `600 17px ${FONT}`; g.fillText('d = (l ÷ 2) × √((V2 − V1) ÷ (V2 + V1))', x0, H - 12);
@@ -2942,10 +3027,8 @@ function buildMoho() {
   const z1 = 0.205, z2 = 0.255;
   mhBtn(MHG, '지진 발생', V3(-0.36, 0.012, z1), 0xc0362a, mhQuake, 0.07);
   mhBtn(MHG, '도달 시각 읽기', V3(-0.27, 0.012, z1), 0x2b54c9, mhReadNext, 0.09);
-  mhBtn(MHG, '꺾이는 곳 ◀', V3(-0.17, 0.012, z1), 0x4a5a6a, () => mhMoveSplit(-1), 0.07);
-  mhBtn(MHG, '꺾이는 곳 ▶', V3(-0.095, 0.012, z1), 0x4a5a6a, () => mhMoveSplit(1), 0.07);
-  mhBtn(MHG, '속도·두께 계산', V3(-0.005, 0.012, z1), 0x1f8f5f, mhCompute, 0.09);
-  mhBtn(MHG, '모호면 확인', V3(0.09, 0.012, z1), 0x7a4a2a, mhReveal, 0.08);
+  mhBtn(MHG, '속도·두께 계산', V3(-0.17, 0.012, z1), 0x1f8f5f, mhCompute, 0.09);
+  mhBtn(MHG, '모호면 확인', V3(-0.075, 0.012, z1), 0x7a4a2a, mhReveal, 0.08);
   mhx.rbtn = {}; MH_REG.forEach((r, i) => { mhx.rbtn[r.k] = mhBtn(mhx.G1, r.n.split(' ')[0], V3(-0.33 + i * 0.075, 0.012, z2), 0x3a5a7a, () => mhPickReg(r.k), 0.068); });
   csFlat(mhx.G1, '지역 고르기', null, -0.255, z2 + 0.034, 0.06);
 }
@@ -3009,7 +3092,7 @@ mhx.hold = () => {};
 mhx.help = [
   '<b>기본</b>: [지진 발생]을 누르면 뒤쪽 단면 모형에서 진원으로부터 지진파가 퍼져 나가요. 파란 선은 지각만 지나온 직접파, 분홍 선은 모호면 아래 맨틀을 지나온 굴절파예요.',
   '관측소(단면 위의 지진계)를 누르거나 [도달 시각 읽기]를 누르면 앞의 분석판에 지진 기록이 나와요. P파 도달 시각 − 지진 발생 시각 = 이동 시간이 표와 주시 곡선에 기록돼요.',
-  '8곳을 모두 기록하면 [꺾이는 곳 ◀▶](또는 그래프를 눌러) 직접파 구간과 굴절파 구간을 나눠요. 스프레드시트처럼 추세선 식이 나오고, 첫 구간은 (0, 0)을 포함해요.',
+  '8곳을 모두 기록하면 그래프 위 주황 손잡이를 추세가 꺾이는 곳으로 옮겨(또는 그래프를 눌러) 직접파 구간과 굴절파 구간을 나눠요. 스프레드시트처럼 추세선 식이 나오고, 첫 구간은 (0, 0)을 포함해요.',
   '[속도·두께 계산]: V = 1 ÷ 기울기, 교차 거리 l은 두 추세선이 만나는 곳, d = (l ÷ 2) × √((V2 − V1) ÷ (V2 + V1)). [모호면 확인]으로 단면 모형과 비교해요.',
   '<b>심화</b>: 지역 버튼으로 해양·대륙·산맥을 바꿔 같은 방법으로 두께를 구하고 비교해요. 되돌리기: Ctrl+Z'
 ];
@@ -3017,9 +3100,9 @@ mhx.snapshot = () => ({ recs: mhx.recs.slice(), cAns: { ...mhx.cAns }, read: Obj
 mhx.restore = s => { Object.assign(mhx, { recs: s.recs.slice(), cAns: { ...s.cAns }, read: s.read, split: s.split, res: s.res, ok: s.ok, quaked: s.quaked, showMoho: s.showMoho, rays: s.rays }); mhx.vsig = performance.now(); mhDrawCard(); markScreens(); renderBar(); drawerDirty = true; };
 mhx.onTidy = () => {};
 mhx.howto = {
-  hand: [{ i: 'poke', t: '지진 발생·관측소', d: '버튼과 단면 위 지진계를 손가락으로 눌러요' }, { i: 'poke', t: '구간 나누기', d: '분석판 그래프를 누르거나 [꺾이는 곳] 버튼' }],
+  hand: [{ i: 'poke', t: '지진 발생·관측소', d: '버튼과 단면 위 지진계를 손가락으로 눌러요' }, { i: 'pinch', t: '구간 나누기', d: '그래프 위 주황 손잡이를 집어 옮겨요' }],
   ctrl: [{ i: 'ray', t: '누르기', d: '광선으로 가리키고 트리거' }],
-  mouse: [{ i: 'click', t: '관측소 읽기', d: '단면 위 지진계를 클릭' }, { i: 'click', t: '구간 나누기', d: '그래프에서 꺾이는 곳 근처를 클릭' }, { i: 'click', t: '버튼', d: '앞의 버튼이나 화면 아래 버튼' }]
+  mouse: [{ i: 'click', t: '관측소 읽기', d: '단면 위 지진계를 클릭' }, { i: 'drag', t: '구간 나누기', d: '그래프 위 주황 손잡이를 끌어요' }, { i: 'click', t: '버튼', d: '앞의 버튼이나 화면 아래 버튼' }]
 };
 
 /* ===================================================================
@@ -3192,14 +3275,12 @@ function poBuildScope(G) {
   S.rev = new THREE.Group(); S.rev.position.set(C.x, 0.185, C.z - 0.012); G.add(S.rev);
   const rv = mk(new THREE.CylinderGeometry(0.026, 0.03, 0.014, 32), 0xd8dce2, 0.3, 0.6); S.rev.add(rv);
   S.obj = []; [['4×', 0.016, 0x2e9a5a], ['10×', 0.024, 0xd9b42a]].forEach(([n, L, c], i) => { const g = new THREE.Group(); const body = mk(new THREE.CylinderGeometry(0.008, 0.009, 0.03 + L * 0.3, 20), 0xd8dce2, 0.3, 0.7); body.position.y = -0.02; g.add(body); const ring = mk(new THREE.CylinderGeometry(0.0092, 0.0092, 0.003, 20), c, 0.4); ring.position.y = -0.014; g.add(ring); const tip = mk(new THREE.CylinderGeometry(0.005, 0.006, 0.006, 16), 0x9aa0a8, 0.3, 0.7); tip.position.y = -0.038 - L * 0.15; g.add(tip); g.userData.tipY = -0.041 - L * 0.15; g.position.z = i === 0 ? 0.012 : -0.012; S.rev.add(g); S.obj.push(g); g.userData.n = n; });
-  S.ro = { kind: 'btn', root: rv, onClick: () => poMag(pox.mag === 0 ? 1 : 0) }; own(S.ro, [rv, ...S.obj.flatMap(g => g.children)], pox.pickables);
   // tube, upper polarizer slot, eyepiece
   const tube = mk(new THREE.CylinderGeometry(0.014, 0.014, 0.07, 24), 0xe9ebee, 0.4); tube.position.set(C.x, 0.225, C.z - 0.012); G.add(tube);
   const slot = mk(new THREE.BoxGeometry(0.036, 0.012, 0.03), 0xd0d4da, 0.4); slot.position.set(C.x, 0.212, C.z - 0.012); G.add(slot);
   S.upPol = new THREE.Group(); G.add(S.upPol);
   const upB = mk(new THREE.BoxGeometry(0.05, 0.007, 0.022), 0x3a3f48, 0.4); S.upPol.add(upB);
   const knob = mk(new THREE.SphereGeometry(0.006, 16, 12), 0xc0562a, 0.4); knob.position.x = 0.028; S.upPol.add(knob);
-  S.uo = { kind: 'btn', root: S.upPol, onClick: () => poNicol(!pox.xpl) }; own(S.uo, [upB, knob], pox.pickables);
   S.eye = new THREE.Group(); S.eye.position.set(C.x, 0.262, C.z - 0.012); S.eye.rotation.x = 0.6; G.add(S.eye);
   const eb = mk(new THREE.CylinderGeometry(0.012, 0.012, 0.07, 24), 0xe9ebee, 0.4); eb.position.y = 0.035; S.eye.add(eb);
   const ec = mk(new THREE.CylinderGeometry(0.014, 0.013, 0.018, 24), 0x22252a, 0.6); ec.position.y = 0.075; S.eye.add(ec);
@@ -3384,23 +3465,18 @@ function buildPol() {
   pox.S = poBuildScope(POG); pox.V = poBuildPanel(POG);
   // slide box
   const box = new THREE.Mesh(new RoundedBoxGeometry(0.12, 0.012, 0.15, 2, 0.004), new THREE.MeshStandardMaterial({ color: 0x5a4030, roughness: 0.7 })); box.position.set(0.0, 0.006, 0.03); POG.add(box);
-  const bl = csLabel('박편 상자', '눌러서 재물대에 올려요', 0.07); bl.rotation.x = -Math.PI / 2; bl.position.set(0.0, 0.0125, 0.125); POG.add(bl);
+  const bl = csLabel('박편 상자', '집어서 재물대에 올려요', 0.07); bl.rotation.x = -Math.PI / 2; bl.position.set(0.0, 0.0125, 0.125); POG.add(bl);
   pox.sl = {};
-  PO_ROCK.forEach((r, i) => { const m = poSlideMesh(r); m.position.set(0.0, 0.0135, -0.025 + i * 0.034); POG.add(m); pox.sl[r.k] = m; const o = { kind: 'btn', root: m, onClick: () => poPlace(r.k) }; own(o, m.children.slice(0, 2), pox.pickables); });
+  PO_ROCK.forEach((r, i) => { const m = poSlideMesh(r); m.position.set(0.0, 0.0135, -0.025 + i * 0.034); POG.add(m); pox.sl[r.k] = m; });
   const z1 = 0.19, z2 = 0.245; pox.btn = {};
-  poBtn(POG, '초점: 재물대 ▲', V3(-0.37, 0.012, z1), 0x4a5a6a, () => poFocus(0.08), 0.07);
-  poBtn(POG, '재물대 ▼', V3(-0.295, 0.012, z1), 0x4a5a6a, () => poFocus(-0.08), 0.06);
-  poBtn(POG, '미세 ▲', V3(-0.23, 0.012, z1), 0x4a5a6a, () => poFocus(0.02), 0.05);
-  poBtn(POG, '미세 ▼', V3(-0.175, 0.012, z1), 0x4a5a6a, () => poFocus(-0.02), 0.05);
-  pox.btn.pol = poBtn(POG, '상부 편광판 넣기', V3(-0.095, 0.012, z1), 0xc0562a, () => poNicol(!pox.xpl), 0.09);
-  pox.btn.m4 = poBtn(POG, '대물 4배', V3(-0.012, 0.012, z1), 0x2e7a4a, () => poMag(0), 0.06);
-  pox.btn.m10 = poBtn(POG, '대물 10배', V3(0.054, 0.012, z1), 0x8a7a1a, () => poMag(1), 0.06);
-  poBtn(POG, '↺ 15°', V3(0.115, 0.012, z1), 0x4a5a6a, () => { poRotate(-Math.PI / 12); tick(0.5); }, 0.05);
-  poBtn(POG, '↻ 15°', V3(0.17, 0.012, z1), 0x4a5a6a, () => { poRotate(Math.PI / 12); tick(0.5); }, 0.05);
+  poBtn(POG, '초점 미세 ▲', V3(-0.36, 0.012, z1), 0x4a5a6a, () => poFocus(0.02), 0.07);
+  poBtn(POG, '초점 미세 ▼', V3(-0.285, 0.012, z1), 0x4a5a6a, () => poFocus(-0.02), 0.07);
+  csFlat(POG, '현미경 조작', '초점 나사·재물대·편광판·대물렌즈·박편을 직접 잡고 움직여요', -0.13, z1, 0.15);
+  pox.btn.pol = ({ userData: { sel() {}, setText() {} } });
+  pox.btn.m4 = ({ userData: { sel() {}, setText() {} } });
+  pox.btn.m10 = ({ userData: { sel() {}, setText() {} } });
   pox.tbtn = {}; PO_TEX.forEach((t, i) => { pox.tbtn[t] = poBtn(POG, t, V3(-0.37 + i * 0.07, 0.012, z2), 0x7a4a2a, () => poTexture(t), 0.064); });
   csFlat(POG, '조직 판정', null, -0.265, z2 + 0.034, 0.06);
-  [['◀ 박편', -1, 0], ['박편 ▶', 1, 0], ['▲ 박편', 0, -1], ['박편 ▼', 0, 1]].forEach(([l, dx, dy], i) => poBtn(pox.G1, l, V3(-0.07 + i * 0.062, 0.012, z2), 0x3a4a5a, () => poPan(dx, dy), 0.056));
-  csFlat(pox.G1, '박편 옮기기 (십자선 맞추기)', null, 0.02, z2 + 0.034, 0.1);
 }
 pox.setLevel = function (lv) {
   pox.lvl = lv; pox.G0.visible = lv === 0; pox.G1.visible = lv === 1;
@@ -3465,18 +3541,18 @@ pox.barAction = id => {
 };
 pox.hold = () => {};
 pox.help = [
-  '<b>기본</b>: 오른쪽 박편 상자에서 박편을 누르면 회전 재물대에 올라가요. 초점 조절 나사를 잡고 돌리거나 [재물대 ▲▼]·[미세 ▲▼]로 초점을 맞춰요. 너무 올리면 박편이 대물렌즈에 닿는다는 경고가 나와요.',
-  '빨간 손잡이(상부 편광판)를 누르면 넣었다 뺐다 할 수 있어요. 뺀 상태가 개방 니콜, 넣은 상태가 직교 니콜이에요. 뒤쪽 큰 화면에 접안렌즈로 본 모습이 나와요.',
-  '회전 재물대를 잡고 돌리거나 [↺ 15°]·[↻ 15°]를 눌러요. 직교 니콜에서는 광물마다 간섭색과 밝기가 바뀌어요. 관찰한 뒤 아래의 조직 버튼(세립질·조립질·반상 조직·유리질)을 골라요.',
+  '<b>기본</b>: 오른쪽 박편 상자에서 박편을 집어 회전 재물대에 올려요. 초점 조절 나사를 잡고 돌리고 [초점 미세 ▲▼]로 다듬어 초점을 맞춰요. 너무 올리면 박편이 대물렌즈에 닿는다는 경고가 나와요.',
+  '빨간 손잡이(상부 편광판)를 잡고 밀면 넣고, 당기면 뺄 수 있어요. 대물렌즈는 회전판을 잡고 돌려 바꿔요. 뺀 상태가 개방 니콜, 넣은 상태가 직교 니콜이에요. 뒤쪽 큰 화면에 접안렌즈로 본 모습이 나와요.',
+  '회전 재물대를 잡고 돌려요. 직교 니콜에서는 광물마다 간섭색과 밝기가 바뀌어요. 관찰한 뒤 아래의 조직 버튼(세립질·조립질·반상 조직·유리질)을 골라요.',
   '<b>심화</b>: 화면의 원 안에서 결정의 양 끝을 차례로 누르면 길이가 재져요. [박편 ◀▶▲▼]로 박편을 옮겨 십자선 가운데에 광물을 맞추고, 화면 오른쪽 감별표에서 광물 이름을 눌러요. 되돌리기: Ctrl+Z'
 ];
 pox.snapshot = () => ({ recs: pox.recs.slice(), cAns: { ...pox.cAns }, seen: JSON.parse(JSON.stringify(pox.seen)), texOk: { ...pox.texOk }, found: new Set(pox.found) });
 pox.restore = s => { Object.assign(pox, { recs: s.recs.slice(), cAns: { ...s.cAns }, seen: s.seen, texOk: s.texOk, found: s.found }); pox.vsig = performance.now(); poDrawCard(); markScreens(); renderBar(); drawerDirty = true; };
 pox.onTidy = () => {};
 pox.howto = {
-  hand: [{ i: 'poke', t: '박편 올리기', d: '박편 상자의 박편을 눌러요' }, { i: 'pinch', t: '초점·재물대', d: '초점 나사를 집고 위아래로, 재물대는 둥글게 돌려요' }, { i: 'poke', t: '상부 편광판', d: '빨간 손잡이를 눌러 넣고 빼요' }],
+  hand: [{ i: 'pinch', t: '박편 올리기', d: '박편을 집어 재물대에 올려요' }, { i: 'pinch', t: '초점·재물대', d: '초점 나사를 집고 위아래로, 재물대는 둥글게 돌려요' }, { i: 'pinch', t: '편광판·대물렌즈', d: '빨간 손잡이는 밀고 당기고, 대물렌즈는 돌려요' }],
   ctrl: [{ i: 'trigger', t: '나사·재물대 잡기', d: '트리거로 잡고 돌려요' }, { i: 'ray', t: '버튼·박편', d: '광선으로 가리키고 트리거' }],
-  mouse: [{ i: 'click', t: '박편·편광판', d: '박편이나 빨간 손잡이를 클릭' }, { i: 'drag', t: '나사·재물대', d: '누른 채 끌어서 돌려요' }, { i: 'click', t: '버튼', d: '앞의 버튼이나 화면 아래 버튼' }]
+  mouse: [{ i: 'drag', t: '박편·편광판', d: '박편은 재물대로, 빨간 손잡이는 좌우로 끌어요' }, { i: 'drag', t: '나사·재물대', d: '누른 채 끌어서 돌려요' }, { i: 'click', t: '버튼', d: '앞의 버튼이나 화면 아래 버튼' }]
 };
 
 /* ===================================================================
@@ -3590,7 +3666,7 @@ function rbPlaceMarks() {
     M.cv[0].position.copy(M.at('j', uH, 0.55, 0.02)); M.cv[1].position.copy(M.at('j', uL, 0.55, 0.02)); M.cv[2].position.copy(M.at('s', uH, -0.7, 0.015)); csSetLabel(M.cv[2], '발산', '', '#2b8ac9'); M.cv[3].position.copy(M.at('s', uL, -0.7, 0.015)); csSetLabel(M.cv[3], '수렴', '', '#e07a3a'); }
 }
 const rbStep = () => !rbx.mk.trough ? 'trough' : !rbx.mk.ridge ? 'ridge' : !rbx.mk.jet ? 'jet' : rbx.mk.H == null ? 'H' : rbx.mk.L == null ? 'L' : 'move';
-const RB_STEP = { trough: '500 hPa 일기도에서 기압골(등고선이 남쪽으로 처진 곳)의 축을 눌러요', ridge: '500 hPa 일기도에서 기압 마루(등고선이 북쪽으로 솟은 곳)의 축을 눌러요', jet: '300 hPa 일기도에서 제트류(등고선 간격이 가장 좁은 곳)를 눌러요', H: '지상 일기도에서 고기압(H)이 생길 곳을 눌러요 (기압골의 서쪽? 동쪽?)', L: '지상 일기도에서 저기압(L)이 생길 곳을 눌러요', move: '[편서풍 파동 이동]을 눌러 며칠 동안의 변화를 봐요' };
+const RB_STEP = { trough: '500 hPa 일기도에서 기압골(등고선이 남쪽으로 처진 곳)의 축을 눌러요', ridge: '500 hPa 일기도에서 기압 마루(등고선이 북쪽으로 솟은 곳)의 축을 눌러요', jet: '300 hPa 일기도에서 제트류(등고선 간격이 가장 좁은 곳)를 눌러요', H: '지상 일기도에서 고기압(H)이 생길 곳을 눌러요 (기압골의 서쪽? 동쪽?)', L: '지상 일기도에서 저기압(L)이 생길 곳을 눌러요', move: '시간 손잡이를 밀어 며칠 동안의 변화를 봐요' };
 function rbMapClick(id, u, v) {
   if (rbx.lvl !== 1) return; if (rbx.anim) return; const st = rbStep(), u0 = rbWrap(u - rbx.ph), dTr = Math.min(Math.abs(rbWrap(u0 - 0.5)), Math.abs(rbWrap(u0 + 0.5))), dRi = Math.abs(rbWrap(u0)) > 0.5 ? 1 - Math.abs(rbWrap(u0)) : Math.abs(rbWrap(u0));
   const need = { trough: 'm', ridge: 'm', jet: 'j', H: 's', L: 's' }[st]; if (!need) return;
@@ -3658,8 +3734,8 @@ function buildRossby() {
   rbx.ci = 0; rbx.tt = 0; rbx.done = false; rbx.obs = {}; rbx.jd = {}; rbx.mk = {}; rbx.ph = 0; rbx.day = 0; rbx.anim = null; rbx.moved = false;
   rbx.T = rbBuildTank(rbx.G0); rbx.M = rbBuildMaps(rbx.G1); rbx.sRev = rbMapTex('s', true); rbx.sHid = rbx.M.pl.s.m.material.map; rbx.B = sxBoard(rbx, RBG, {}, rbBoardClick);
   const z1 = 0.205, z2 = 0.255, b = {};
-  b.c = RB_C.map((c, i) => sxBtn(rbx, rbx.G0, c.sn, V3(-0.36 + i * 0.085, 0.012, z1), 0x3a6a8a, () => rbCond(i), 0.08));
-  sxBtn(rbx, rbx.G1, '편서풍 파동 이동', V3(-0.36, 0.012, z2), 0x1f8f5f, () => rbMove(), 0.1); sxBtn(rbx, rbx.G1, '표시 지우기', V3(-0.25, 0.012, z2), 0x4a5a6a, () => { if (rbx.anim) return; recordUndo('지우기'); rbx.mk = {}; rbx.M.pl.s.m.material.map = rbx.sHid; rbx.M.pl.s.m.material.needsUpdate = true; rbPlaceMarks(); rbx.changed(); }, 0.09);
+  b.c = [];
+   sxBtn(rbx, rbx.G1, '표시 지우기', V3(-0.25, 0.012, z2), 0x4a5a6a, () => { if (rbx.anim) return; recordUndo('지우기'); rbx.mk = {}; rbx.M.pl.s.m.material.map = rbx.sHid; rbx.M.pl.s.m.material.needsUpdate = true; rbPlaceMarks(); rbx.changed(); }, 0.09);
   rbx.btn = b; rbx.selBtns = () => b.c.forEach((m, i) => m.userData.sel(i === rbx.ci));
 }
 rbx.setLevel = function (lv) {
@@ -3667,7 +3743,7 @@ rbx.setLevel = function (lv) {
   rbx.lvl = lv; rbx.G0.visible = lv === 0; rbx.G1.visible = lv === 1; rbx.recs = []; rbx.cAns = {};
   rbx.obs = {}; rbx.jd = {}; rbx.mk = {}; rbx.ph = 0; rbx.day = 0; rbx.anim = null; rbx.moved = false; rbx.M.pl.s.m.material.map = rbx.sHid; rbx.M.pl.s.m.material.needsUpdate = true; Object.values(rbx.M.pl).forEach(P => { P.tex.offset.x = 0; }); rbx.sRev.offset.x = 0; rbPlaceMarks();
   rbx.ci = 0; rbx.tt = 0; rbx.done = false; csSetLabel(rbx.T.lab, RB_C[0].n, '온도 차 보통'); rbx.selBtns(); rbx.drawCard(); rbDrawBoard(true);
-  setTimeout(() => { if (EXP === rbx) log(lv ? '아래부터 지상 · 500 hPa · 300 hPa 일기도예요. 먼저 500 hPa 일기도에서 기압골을 찾아 눌러요' : '원통이 정지한 상태에서 송홧가루의 움직임부터 봐요. 아래 버튼으로 회전 빠르기를 바꿔요', true); }, 300);
+  setTimeout(() => { if (EXP === rbx) log(lv ? '아래부터 지상 · 500 hPa · 300 hPa 일기도예요. 먼저 500 hPa 일기도에서 기압골을 찾아 눌러요' : '원통이 정지한 상태에서 송홧가루의 움직임부터 봐요. 회전 레버를 밀어 빠르기를 바꿔요', true); }, 300);
 };
 rbx.update = function (dt) { dt = Math.min(dt, 0.05); if (rbx.lvl === 0) rbStepTank(dt); else rbStepMaps(dt); rbDrawBoard(false); };
 rbx.needShadow = () => false; rbx.onLeave = () => { rbx.anim = null; };
@@ -3693,7 +3769,7 @@ rbx.actions = () => rbx.lvl === 0 ? [{ id: 'r-n', label: '다음 조건', click:
 rbx.bar = () => rbx.lvl === 0 ? RB_C.map((c, i) => ({ id: 'c' + i, label: c.sn, primary: !rbx.obs[i] && i === rbx.ci })) : [{ id: 'mv', label: '편서풍 파동 이동', primary: rbStep() === 'move' }];
 rbx.barAction = id => { if (/^c\d$/.test(id)) return rbCond(+id[1]); if (id === 'mv') return rbMove(); };
 rbx.hold = () => {};
-rbx.help = ['<b>기본</b>: 아래 버튼으로 회전 조건을 바꾸고 6초 동안 송홧가루(노랑)와 잉크(파랑)의 흐름을 관찰해요. 분석판에 원통과 함께 돌며 위에서 본 무늬가 그려져요.', '분석판 오른쪽 표에서 흐름 무늬(파동 없음 / 굽이 수)를 골라요.', '<b>심화</b>: 층층이 선 일기도에서 500 hPa 기압골·기압 마루, 300 hPa 제트류를 차례로 누르고, 지상 일기도에 고기압·저기압이 생길 곳을 예상해요. 그다음 [편서풍 파동 이동]으로 며칠 동안의 변화를 봐요.'];
+rbx.help = ['<b>기본</b>: 회전 레버를 밀어 조건을 바꾸고 6초 동안 송홧가루(노랑)와 잉크(파랑)의 흐름을 관찰해요. 분석판에 원통과 함께 돌며 위에서 본 무늬가 그려져요.', '분석판 오른쪽 표에서 흐름 무늬(파동 없음 / 굽이 수)를 골라요.', '<b>심화</b>: 층층이 선 일기도에서 500 hPa 기압골·기압 마루, 300 hPa 제트류를 차례로 누르고, 지상 일기도에 고기압·저기압이 생길 곳을 예상해요. 그다음 [편서풍 파동 이동]으로 며칠 동안의 변화를 봐요.'];
 rbx.snapshot = () => ({ recs: rbx.recs.slice(), cAns: { ...rbx.cAns }, obs: { ...rbx.obs }, jd: { ...rbx.jd }, mk: { ...rbx.mk }, moved: rbx.moved });
 rbx.restore = s => { Object.assign(rbx, { recs: s.recs.slice(), cAns: { ...s.cAns }, obs: { ...s.obs }, jd: { ...s.jd }, mk: { ...s.mk }, moved: s.moved }); rbx.M.pl.s.m.material.map = rbx.mk.L != null ? rbx.sRev : rbx.sHid; rbx.M.pl.s.m.material.needsUpdate = true; rbPlaceMarks(); rbx.selBtns(); rbx.vsig = performance.now(); rbx.drawCard(); markScreens(); renderBar(); drawerDirty = true; };
 rbx.onTidy = () => {};
@@ -3924,12 +4000,11 @@ function buildStab() {
   const z1 = 0.205, z2 = 0.255, b = {};
   b.ga = sxBtn(asx, asx.G0, '기온 (가)', V3(-0.36, 0.012, z1), 0x2b6fc9, () => stProf('ga'), 0.064); b.na = sxBtn(asx, asx.G0, '기온 (나)', V3(-0.29, 0.012, z1), 0x1f8f5f, () => stProf('na'), 0.064);
   b.dry = sxBtn(asx, asx.G0, '불포화 공기', V3(-0.205, 0.012, z1), 0x6a7a8a, () => stType('dry'), 0.076); b.wet = sxBtn(asx, asx.G0, '포화 공기', V3(-0.125, 0.012, z1), 0x6a7a8a, () => stType('wet'), 0.076);
-  sxBtn(asx, asx.G0, '50 m 올렸다 놓기', V3(-0.03, 0.012, z1), 0xb0502a, () => stPush(50), 0.1); sxBtn(asx, asx.G0, '50 m 내렸다 놓기', V3(0.08, 0.012, z1), 0x3a5a7a, () => stPush(-50), 0.1);
-  sxBtn(asx, asx.G0, '놓는 높이 ▲', V3(-0.36, 0.012, z2), 0x4a5a6a, () => stMove(50), 0.08); sxBtn(asx, asx.G0, '놓는 높이 ▼', V3(-0.27, 0.012, z2), 0x4a5a6a, () => stMove(-50), 0.08);
+  csFlat(asx.G0, '공기 덩어리', '잡아서 위나 아래로 옮긴 뒤 놓아요', -0.02, z1, 0.11);
   b.ms = sxBtn(asx, asx.G1, '연기 퍼짐', V3(-0.36, 0.012, z1), 0x5a5e64, () => stMode('smoke'), 0.08); b.mc = sxBtn(asx, asx.G1, '구름 생성', V3(-0.27, 0.012, z1), 0x4a8ad0, () => stMode('cloud'), 0.08);
   const sS = new THREE.Group(), sC = new THREE.Group(); asx.G1.add(sS, sC); asx.sub = { smoke: sS, cloud: sC };
   b.sga = sxBtn(asx, sS, '기온 (가)', V3(-0.36, 0.012, z2), 0x2b6fc9, () => stProf('ga'), 0.064); b.sna = sxBtn(asx, sS, '기온 (나)', V3(-0.29, 0.012, z2), 0x1f8f5f, () => stProf('na'), 0.064);
-  b.h100 = sxBtn(asx, sS, '굴뚝 100 m', V3(-0.205, 0.012, z2), 0xb04a3a, () => stHs(100), 0.076); b.h300 = sxBtn(asx, sS, '굴뚝 300 m', V3(-0.125, 0.012, z2), 0xb04a3a, () => stHs(300), 0.076);
+  b.h100 = b.h300 = ({ userData: { sel() {}, setText() {} } });
   b.c = ST_CC.map((c, i) => sxBtn(asx, sC, c.n, V3(-0.36 + i * 0.07, 0.012, z2), 0x4a6a8a, () => stCase(i), 0.064)); b.wind = sxBtn(asx, sC, '바람 불기', V3(-0.135, 0.012, z2), 0x3a8a5a, () => stWind(), 0.08);
   asx.btn = b;
   asx.selBtns = () => { b.ga.userData.sel(asx.prof === 'ga'); b.na.userData.sel(asx.prof === 'na'); b.dry.userData.sel(asx.P.typ === 'dry'); b.wet.userData.sel(asx.P.typ === 'wet'); b.ms.userData.sel(asx.mode === 'smoke'); b.mc.userData.sel(asx.mode === 'cloud'); b.sga.userData.sel(asx.sm.prof === 'ga'); b.sna.userData.sel(asx.sm.prof === 'na'); b.h100.userData.sel(asx.sm.hs === 100); b.h300.userData.sel(asx.sm.hs === 300); b.c.forEach((m, i) => m.userData.sel(asx.cl.i === i)); b.wind.userData.setText(asx.cl.run ? '바람 멈추기' : '바람 불기'); };
@@ -4261,11 +4336,9 @@ function buildTide() {
   tdx.T = tdBuildFlat(tdx.G0); tdx.S = tdBuildSky(tdx.G1); tdx.B = tdBuildBoard(TDG);
   const z1 = 0.205, z2 = 0.255;
   tdx.runBtn = tdBtn(tdx.G0, '▶ 시간 흐르기', V3(-0.35, 0.012, z1), 0x1a6ab0, () => { tdx.run = !tdx.run; tdChanged(); }, 0.085);
-  tdBtn(tdx.G0, '+1시간', V3(-0.265, 0.012, z1), 0x4a5a6a, () => tdJump(1), 0.06);
   tdBtn(tdx.G0, '만조 기록', V3(-0.19, 0.012, z1), 0x1a6ab0, () => tdMarkAt(tdx.t, true), 0.075);
   tdBtn(tdx.G0, '간조 기록', V3(-0.11, 0.012, z1), 0xc0562a, () => tdMarkAt(tdx.t, false), 0.075);
-  tdBtn(tdx.G0, '예측 −10분', V3(-0.35, 0.012, z2), 0x1f8f5f, () => tdPredMove(-1 / 6), 0.075); tdBtn(tdx.G0, '예측 +10분', V3(-0.27, 0.012, z2), 0x1f8f5f, () => tdPredMove(1 / 6), 0.075);
-  tdBtn(tdx.G0, '예측 +1시간', V3(-0.19, 0.012, z2), 0x1f8f5f, () => tdPredMove(1), 0.075); tdBtn(tdx.G0, '예측 확인', V3(-0.11, 0.012, z2), 0xc0861a, tdPredCheck, 0.075);
+  tdBtn(tdx.G0, '예측 확인', V3(-0.11, 0.012, z2), 0xc0861a, tdPredCheck, 0.075);
   tdx.runBtn1 = tdBtn(tdx.G1, '▶ 날짜 흐르기', V3(-0.35, 0.012, z1), 0x1a6ab0, () => { tdx.run = !tdx.run; tdChanged(); }, 0.085);
   tdBtn(tdx.G1, '◀ 하루', V3(-0.265, 0.012, z1), 0x4a5a6a, () => tdDay(-1), 0.06); tdBtn(tdx.G1, '하루 ▶', V3(-0.2, 0.012, z1), 0x4a5a6a, () => tdDay(1), 0.06);
   tdx.sbtn = {}; TD_ST.forEach((s, i) => { tdx.sbtn[s.k] = tdBtn(tdx.G1, s.n, V3(-0.35 + i * 0.075, 0.012, z2), 0x3a5a7a, () => tdPickSt(s.k), 0.068); });
@@ -4278,7 +4351,7 @@ tdx.setLevel = function (lv) {
   tdx.t = lv ? 60 : TD_DAY0 + 1; tdx.tMax = tdx.t; for (const s of TD_ST) tdx.sbtn[s.k].userData.sel(s.k === 'inc');
   if (lv === 0) tdPoseFlat(tdLevel(TD_ST[0], tdx.t)); else tdPoseSky(tdx.t);
   tdDrawCard(); tdDrawBoard(true);
-  setTimeout(() => { if (EXP === tdx) log(lv ? '[▶ 날짜 흐르기]로 한 달을 넘기며 지구의 물 부풀음과 달의 위상을 보고, 그래프에서 사리와 조금을 눌러요' : '[▶ 시간 흐르기]를 눌러 갯벌의 물이 들어오고 나가는 모습을 봐요. 1초에 20분씩 흘러요', true); }, 300);
+  setTimeout(() => { if (EXP === tdx) log(lv ? '달을 잡아 궤도를 따라 끌거나 [▶ 날짜 흐르기]로 한 달을 넘기며 지구의 물 부풀음과 달의 위상을 보고, 그래프에서 사리와 조금을 눌러요' : '시간 손잡이를 밀거나 [▶ 시간 흐르기]를 눌러 갯벌의 물이 들어오고 나가는 모습을 봐요. 1초에 20분씩 흘러요', true); }, 300);
 };
 tdx.update = function (dt) {
   dt = Math.min(dt, 0.05);
@@ -4332,7 +4405,7 @@ tdx.hold = () => {};
 tdx.help = [
   '<b>기본</b>: [▶ 시간 흐르기]를 누르면 1초에 20분씩 흘러요. 갯벌 모형에 바닷물이 들어오고(밀물) 빠지는(썰물) 모습과 조위 관측소 그래프가 함께 움직여요.',
   '물이 가장 높을 때 [만조 기록], 가장 낮을 때 [간조 기록]을 눌러요. 분석판 그래프의 꼭대기나 바닥을 눌러도 돼요.',
-  '만조를 2번 기록하면 조석 주기가 나와요. [예측 ±10분·+1시간]으로 내일 첫 만조 시각을 맞추고 [예측 확인]을 눌러요.',
+  '만조를 2번 기록하면 조석 주기가 나와요. 예측 손잡이를 밀어 내일 첫 만조 시각을 맞추고 [예측 확인]을 눌러요.',
   '<b>심화</b>: [▶ 날짜 흐르기]로 한 달을 넘기면 지구의 물 부풀음(과장)과 달의 위치·위상이 바뀌어요. 분석판 그래프에서 조차가 가장 큰 때(사리)와 가장 작은 때(조금)를 눌러요.',
   '[인천] [부산] [동해]로 지역별 조석 양상을 비교해요. 되돌리기: Ctrl+Z'
 ];
@@ -5186,11 +5259,8 @@ function buildWave() {
   wvx.G0 = new THREE.Group(); wvx.G1 = new THREE.Group(); WVG.add(wvx.G0, wvx.G1); wvx.GF = new THREE.Group(); wvx.GC = new THREE.Group(); wvx.G1.add(wvx.GF, wvx.GC);
   wvx.T = wvBuildTank(wvx.G0); wvx.F = wvBuildFan(wvx.G0); wvx.P = wvBuildPieces(wvx.G0); wvx.Fl = wvBuildFlume(wvx.GF); wvx.Co = wvBuildCoast(wvx.GC); wvx.B = wvBuildBoard(WVG);
   const z1 = 0.205, z2 = 0.255;
-  WV_WIND.forEach((w, i) => wvBtn(wvx.G0, i ? `바람 ${w.n}` : '바람 끄기', V3(-0.36 + i * 0.075, 0.012, z1), i ? [0, 0x5a9ac0, 0x2a7ab0, 0x1a5a90][i] : 0x6a6a6a, () => wvSetWind(i), 0.068));
   wvBtn(wvx.G0, '물 고요하게', V3(-0.05, 0.012, z1), 0x4a5a6a, () => { recordUndo('물 고요하게'); wvx.T.eta.fill(0); wvx.T.u.fill(0); wvx.T.v.fill(0); wvx.rec = []; wvSetWind(0); log('수면을 고요하게 했어요', true); wvChanged(); }, 0.075);
-  wvBtn(wvx.GF, '파장 ▼', V3(-0.36, 0.012, z1), 0x1f8f5f, () => wvSetLH(-1, 0), 0.06); wvBtn(wvx.GF, '파장 ▲', V3(-0.295, 0.012, z1), 0x1f8f5f, () => wvSetLH(1, 0), 0.06);
-  wvBtn(wvx.GF, '수심 ▼', V3(-0.22, 0.012, z1), 0x9a6a1a, () => wvSetLH(0, -1), 0.06); wvBtn(wvx.GF, '수심 ▲', V3(-0.155, 0.012, z1), 0x9a6a1a, () => wvSetLH(0, 1), 0.06);
-  wvBtn(wvx.GF, '속도 재기', V3(-0.075, 0.012, z1), 0xc0362a, wvMeasure, 0.075);
+  wvBtn(wvx.GF, '속도 재기', V3(-0.09, 0.012, z2), 0xc0362a, wvMeasure, 0.075);
   wvx.slBtn = wvBtn(wvx.G1, '해안으로', V3(-0.34, 0.012, z2), 0x3a5a7a, () => wvMode('slope'), 0.075);
   wvBtn(wvx.G1, '파도 수로', V3(-0.26, 0.012, z2), 0x3a5a7a, () => { wvx.slope = false; wvMode('flume'); }, 0.075);
   wvBtn(wvx.G1, '곶과 만', V3(-0.18, 0.012, z2), 0x7a4a2a, () => wvMode('coast'), 0.075);
@@ -5203,7 +5273,7 @@ wvx.setLevel = function (lv) {
   csSetLabel(wvx.F.lab, '손선풍기', '바람: 꺼짐');
   wvx.mode = 'flume'; wvx.slope = false; wvx.L = 100; wvx.h = 100; wvx.ft = 0; wvx.meas = null; wvx.mrec = []; wvx.shoreSeen = false; wvx.shoreT = 0; wvx.coastSeen = {}; wvx.cf = null; wvx.ct = 0; wvSetTfac();
   wvLayout(); wvPoseSurf(); wvDrawCard(); wvDrawBoard(true); if (lv === 1) wvDrawFlume();
-  setTimeout(() => { if (EXP === wvx) log(lv ? '[파장 ▲▼] [수심 ▲▼]으로 바꿔 가며 물 입자의 운동을 보고 [속도 재기]를 눌러요' : '손선풍기가 수조 왼쪽 끝에 있어요. [바람 약]을 눌러 바람을 불어요', true); }, 300);
+  setTimeout(() => { if (EXP === wvx) log(lv ? '파장·수심 손잡이를 밀어 바꿔 가며 물 입자의 운동을 보고 [속도 재기]를 눌러요' : '손선풍기가 수조 왼쪽 끝에 있어요. 바람 세기 손잡이를 [약]으로 밀어요', true); }, 300);
 };
 wvx.update = function (dt) {
   dt = Math.min(dt, 0.05);
@@ -5277,7 +5347,7 @@ wvx.help = [
   '<b>기본</b>: 손선풍기를 잡아 수조 가장자리 아무 곳에나 두면 수조 쪽을 향해요. [바람 약·중·강]을 누르면 바람이 수면을 스치며 해파가 생겨요.',
   '수조 오른쪽의 수면 높이 측정 자(주황 부표)와 분석판 그래프로 파고와 주기를 읽어요. 바람을 4초 이상 불면 기록돼요.',
   '흰 스타이로폼 조각을 집어 물 위에 띄우면 파도에 따라 움직여요. 분석판에 위에서 본 움직임이 10배 확대되어 그려져요.',
-  '<b>심화</b>: [파장 ▲▼] [수심 ▲▼]으로 파도 수로를 바꾸고 물 입자의 원·타원 운동을 봐요. [속도 재기]로 출발선에서 도착선(파장만큼)까지 걸린 시간으로 속도를 재요.',
+  '<b>심화</b>: 파장·수심 손잡이를 밀어 파도 수로를 바꾸고 물 입자의 원·타원 운동을 봐요. [속도 재기]로 출발선에서 도착선(파장만큼)까지 걸린 시간으로 속도를 재요.',
   '[해안으로]: 바닥이 얕아지는 해안에서 파도가 느려지고 높아지다 부서져요. [곶과 만]: 위에서 본 해안에서 파면이 휘어지는 모습을 봐요. 되돌리기: Ctrl+Z'
 ];
 wvx.snapshot = () => ({ recs: wvx.recs.slice(), cAns: { ...wvx.cAns }, wrec: JSON.parse(JSON.stringify(wvx.wrec)), pieceOk: wvx.pieceOk, swell: wvx.swell, wind: wvx.wind, mrec: wvx.mrec.map(r => ({ ...r })), shoreSeen: wvx.shoreSeen, coastSeen: { ...wvx.coastSeen }, L: wvx.L, h: wvx.h });
@@ -5348,7 +5418,6 @@ function wmBuildBasic(G) {
   for (const L of ['s', 'u']) { const tex = wmMapTex(L), m = new THREE.Mesh(new THREE.PlaneGeometry(WMP.W, WMP.W), new THREE.MeshBasicMaterial({ map: tex, transparent: L === 'u', opacity: L === 'u' ? 0.9 : 1, side: THREE.DoubleSide, toneMapped: false, depthWrite: L !== 'u' })); m.rotation.x = -Math.PI / 2; m.position.set(WMP.cx, L === 's' ? WMP.ys : WMP.yu, WMP.cz); m.renderOrder = L === 'u' ? 4 : 0; G.add(m);
     const P = { m, y: L === 's' ? WMP.ys : WMP.yu, ar: {}, live: {} }; T.pl[L] = P;
     WM_IT.filter(it => it.L === L).forEach(it => { const a = wmArrow(it.col); a.position.set(WMP.cx, P.y + 0.003 + Object.keys(P.ar).length * 0.0008, WMP.cz); a.visible = false; G.add(a); P.ar[it.id] = a; });
-    const o = { kind: 'btn', root: m, onClick: p => { if (!p) return; const wp = p.clone().applyMatrix4(labRoot.matrixWorld); m.updateMatrixWorld(true); const l = m.worldToLocal(wp); wmPlateClick(L, l.x / h, l.y / h); } }; own(o, [m], wmx.pickables);
     P.parc = new THREE.Mesh(new THREE.SphereGeometry(0.006, 16, 12), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x555555 })); P.parc.visible = false; G.add(P.parc);
     P.trail = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(600 * 3), 3)), new THREE.LineBasicMaterial({ color: L === 's' ? 0xffffff : 0x16231f })); P.trail.geometry.setDrawRange(0, 0); P.trail.frustumCulled = false; G.add(P.trail);
     for (const k of ['P', 'C', 'F']) { if (L === 'u' && k === 'F') continue; const a = wmArrow({ P: 0xd0342c, C: 0x2b6fc9, F: 0xc0861a }[k], 0.03); a.visible = false; G.add(a); P.live[k] = a; } }
@@ -5511,6 +5580,89 @@ wmx.restore = s => { Object.assign(wmx, { recs: s.recs.slice(), cAns: { ...s.cAn
 wmx.onTidy = () => {};
 wmx.howto = { hand: [{ i: 'poke', t: '화살표 놓기', d: '일기도의 A·A′ 주변을 손가락으로 누르면 그 방향으로 화살표가 놓여요' }, { i: 'poke', t: '버튼·분석판', d: '손가락으로 눌러요' }], ctrl: [{ i: 'ray', t: '누르기', d: '광선으로 일기도나 버튼을 가리키고 트리거' }], mouse: [{ i: 'click', t: '화살표 놓기', d: '일기도의 A·A′ 주변을 클릭' }, { i: 'click', t: '버튼·분석판', d: '버튼이나 분석판의 칸을 클릭' }] };
 
+/* ================= parts moved by hand (instead of ± buttons) ================= */
+function buildHands() {
+  const z1 = 0.205, z2 = 0.255;
+  /* 회전 원판: a speed lever on the motor, and the disc itself can be spun */
+  { const T = crx.T, ord = [2, 0, 1, 3], C = V3(CRT.cx, CRT.yd, CRT.cz), R = CRT.R + 0.008;
+    railKnob(crx, crx.G0, { a: V3(-0.35, 0, z1), b: V3(-0.17, 0, z1), n: 4, names: ['시계', '정지', '반시계', '빠르게'], nw: 0.04, label: '회전 레버', sub: '잡고 밀어 원판을 돌려요', col: 0x7a5ab0, get: () => ord.indexOf(crx.ci), set: i => { if (ord[i] !== crx.ci) crCond(ord[i]); }, msg: '회전 레버를 잡았어요. 밀어서 원판의 회전 방향과 빠르기를 정해요' });
+    T.hand = turnPart(crx, [...T.plat.children], { root: T.plat, c: () => C.clone(), rMin: 0.02, msg: '원판을 잡았어요. 돌리다가 놓으면 그 방향으로 계속 돌아요',
+      dist: p => Math.hypot(Math.max(0, Math.hypot(p.x - C.x, p.z - C.z) - R), Math.max(0, Math.abs(p.y - 0.025) - 0.004)) + (Math.hypot(p.x - C.x, p.z - C.z) < 0.05 ? 1 : 0),
+      turn(d) { if (!crx.roll) T.plat.rotation.y += d; },
+      done(o) { if (crx.roll || crx.lvl !== 0) return; const w = performance.now() - o.mvT > 150 ? 0 : o.w, i = Math.abs(w) < 0.2 ? 0 : w < 0 ? 2 : w > 1.6 ? 3 : 1; if (Math.abs(o.sum) > 0.15 && i !== crx.ci) crCond(i); } });
+    const E = crx.E, hit = new THREE.Mesh(new THREE.SphereGeometry(0.024, 12, 8), new THREE.MeshBasicMaterial({ visible: false })); hit.userData.noRest = true; E.mk.add(hit);
+    dragPart(crx, [...E.sd.children, hit], { root: E.mk, msg: '관측 지점을 잡았어요. 위아래로 옮겨 위도를 바꿔요', move(p) { const la = Math.atan2(p.y - E.c.y, Math.max(0.02, p.z - E.c.z)) * 180 / Math.PI, b = CR_LAT.reduce((q, l) => Math.abs(l - la) < Math.abs(q - la) ? l : q); if (b !== crx.lat && !crx.roll) crLat(b); } });
+    csFlat(crx.G1, '위도 바꾸기', '지구본의 흰 지점을 잡고 위아래로 옮겨요', -0.26, z1, 0.12);
+  }
+  /* 수조: water level knobs, valve wheel */
+  { const T = gfx.T;
+    [0, 1].forEach(i => { const x = (i ? GFT.xB : GFT.xA) + GFT.w / 2 - 0.01, z = GFT.z + GFT.d / 2 + 0.002, y = h => GFT.y0 + h * GFT.sc;
+      railKnob(gfx, gfx.G0, { a: V3(x, y(0.25), z), b: V3(x, y(3.5), z), N: V3(0, 0, 1), n: 14, size: 0.85, col: i ? 0xc0702a : 0x2b6ab9, get: () => (gfH(gfx.tk[i]) - 0.25) * 4, set: k => gfLevel(i, 0.25 + k / 4 - gfH(gfx.tk[i])), msg: `수조 ${i ? 'B' : 'A'}의 수면 손잡이를 잡았어요. 위아래로 밀어 물 높이를 바꿔요` }); });
+    const c = T.wheel.position.clone(); let acc = 0;
+    const o = turnPart(gfx, T.wheel.children.filter(m => m.geometry.type !== 'BoxGeometry'), { root: T.wheel, c: () => c.clone(), knob: true, rMin: 0.006, msg: '밸브 손잡이를 잡았어요. 시계 반대 방향으로 돌리면 열리고, 시계 방향으로 돌리면 잠겨요',
+      turn(d) { T.wheel.rotation.y += d; acc = clamp(acc + d, -1, 1); if (!gfx.open && acc > 0.8) { acc = 0; gfValve(); } else if (gfx.open && acc < -0.8) { acc = 0; gfValve(); } }, done() { acc = 0; }, tap: () => gfValve() });
+    T.wheelHand = o;
+    csFlat(gfx.G0, '물 높이 · 밸브', '수조 앞 손잡이는 위아래로 밀고, 밸브는 돌려요', -0.25, z1, 0.13);
+  }
+  /* 해파 */
+  railKnob(wvx, wvx.G0, { a: V3(-0.36, 0, z1), b: V3(-0.2, 0, z1), n: 4, names: ['끔', '약', '중', '강'], nw: 0.026, label: '바람 세기', col: 0x2a7ab0, get: () => wvx.wind, set: i => wvSetWind(i) });
+  railKnob(wvx, wvx.GF, { a: V3(-0.38, 0, z1), b: V3(-0.2, 0, z1), n: WV_LS.length, names: WV_LS.map(String), nw: 0.026, label: '파장 (m)', col: 0x1f8f5f, get: () => WV_LS.indexOf(wvx.L), set: i => wvSetLH(i - WV_LS.indexOf(wvx.L), 0) });
+  railKnob(wvx, wvx.GF, { a: V3(-0.13, 0, z1), b: V3(0.07, 0, z1), n: WV_HS.length, names: WV_HS.map(String), nw: 0.026, label: '수심 (m)', col: 0x9a6a1a, get: () => WV_HS.indexOf(wvx.h), set: i => wvSetLH(0, i - WV_HS.indexOf(wvx.h)) });
+  /* 조석 */
+  { const lim = () => tdx.tom ? 48 : 24;
+    railKnob(tdx, tdx.G0, { a: V3(-0.37, 0, 0.155), b: V3(-0.05, 0, 0.155), n: () => lim() * 12 + 1, ticks: [0, 0.25, 0.5, 0.75, 1], label: '시간', lz: -0.034, sub: '밀면 바닷물이 들어오고 나가요', col: 0x1a6ab0, start: () => { tdx.run = false; }, get: () => (tdx.t - TD_DAY0) * 12, set: i => { tdx.t = TD_DAY0 + i / 12; tdx.tMax = Math.max(tdx.tMax, tdx.t); }, done: () => tdChanged() });
+    railKnob(tdx, tdx.G0, { a: V3(-0.35, 0, z2), b: V3(-0.17, 0, z2), n: 144, label: '내일 만조 예측', sub: '밀어서 시각을 정해요', col: 0x1f8f5f, get: () => tdx.pred == null ? null : (tdx.pred - TD_DAY0 - 24) * 6, set: i => tdPredMove(tdx.pred == null ? 0 : TD_DAY0 + 24 + i / 6 - tdx.pred) });
+    const S = tdx.S, hit = new THREE.Mesh(new THREE.SphereGeometry(0.026, 12, 8), new THREE.MeshBasicMaterial({ visible: false })); hit.userData.noRest = true; S.moon.add(hit);
+    dragPart(tdx, [S.moon, hit], { root: S.moon, plane: 'y', msg: '달을 잡았어요. 궤도를 따라 끌면 날짜와 물의 부풀음이 바뀌어요', move(p, dt, first) { if (first) tdx.run = false; let d = (Math.atan2(-(p.z - TDE.c.z), p.x - TDE.c.x) - Math.PI) / (2 * Math.PI) - tdAge(tdx.t); d -= Math.round(d); tdx.t = clamp(tdx.t + d * TD_SYN * 24, 0, 719); }, done: () => tdChanged() });
+    csFlat(tdx.G1, '달', '잡고 궤도를 따라 끌어요', -0.1, z1, 0.08);
+  }
+  /* 열수지·온실 */
+  railKnob(htx, htx.G0, { a: V3(-0.36, 0, z2), b: V3(-0.06, 0, z2), n: 201, ticks: [0, 0.25, 0.5, 0.75, 1], label: '고른 빈칸의 값', sub: '0부터 200까지 · 1씩은 위 버튼으로', w: 0.1, col: 0xb0502a, get: () => htx.val[htx.sel], set: i => htSet(i - htx.val[htx.sel]) });
+  railKnob(htx, htx.G1, { a: V3(-0.36, 0, z1), b: V3(-0.12, 0, z1), n: HT_GH.length, names: HT_GH.map(L => L.ppm ? `${L.ppm}` : '없음'), nw: 0.032, label: '온실 기체 양 (ppm)', col: 0x3a7a5a, get: () => htx.gh, set: i => htGH(i) });
+  /* 모호면: the divider on the travel-time graph */
+  { const B = mhx.B, px = MHB.W / MHB.cw, X = q => (q - MHB.cw / 2) * px, y = (MHB.ch / 2 - (MHG2.y0 + 40)) * px, n = () => mhReg().data.length - 3;
+    railKnob(mhx, B.g, { a: V3(X(MHG2.x0), y, 0.001), b: V3(X(MHG2.x0 + MHG2.w), y, 0.001), N: V3(0, 0, 1), bare: true, size: 0.7, col: 0xc0562a, n, us: i => { const R = mhReg(); return (R.data[i + 1][1] + R.data[i + 2][1]) / 2 / R.xmax; }, get: () => { const s = mhx.split[mhx.reg]; return s == null ? null : s - 2; }, set: i => mhSetSplit(i + 2), msg: '구간 손잡이를 잡았어요. 그래프에서 추세가 꺾이는 곳으로 옮겨요' }); }
+  /* 지구 내부: the probe itself */
+  { const A = irx.A, hit = new THREE.Mesh(new THREE.SphereGeometry(0.018, 12, 8), new THREE.MeshBasicMaterial({ visible: false })); hit.userData.noRest = true; A.probe.add(hit);
+    dragPart(irx, [A.probe, hit], { root: A.probe, msg: '탐침을 잡았어요. 지구 중심 쪽으로 밀어 넣어요', move(p, dt, first) { if (first) irx.sweep = false; irSetDepth(clamp(1 - p.sub(IRGL.c).dot(IR_DR) / IRGL.R, 0, 1) * IR_RE); }, done: () => irChanged() }); }
+  /* 편광 현미경 */
+  { const S = pox.S, C = POM.C, st = V3(C.x, POM.stY0, C.z), RS = 0.052;
+    S.so.dist = p => Math.hypot(Math.hypot(p.x - C.x, p.z - C.z) - RS, p.y - S.stage.position.y);
+    for (const r of PO_ROCK) { const m = pox.sl[r.k], home = m.position.clone();
+      const o = dragPart(pox, m.children.slice(0, 2), { root: m, seg: [V3(-0.03, 0, 0), V3(0.03, 0, 0)], plane: 'y', msg: `${r.n} 박편을 집었어요. 현미경의 회전 재물대에 올려요`, move(p) { m.position.copy(p); if (deskObj === o) m.position.y = Math.max(p.y, 0.1); },
+        done() { if (m.position.distanceTo(st) < 0.075) { m.position.copy(home); if (pox.slide !== r.k) { o.put = true; poPlace(r.k); } } else animTo(o, home.clone(), new THREE.Quaternion(), 0.4); }, tap() { if (!o.put && pox.slide !== r.k) poPlace(r.k); o.put = false; } }); }
+    const hs = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.008, 0.026), new THREE.MeshBasicMaterial({ visible: false })); hs.position.y = 0.007; hs.userData.noRest = true; S.stage.add(hs); let lp = null;
+    dragPart(pox, [hs], { root: hs, seg: [V3(-0.03, 0, 0), V3(0.03, 0, 0)], plane: 'y', msg: '재물대 위 박편을 잡았어요. 조금씩 밀어 볼 곳을 십자선에 맞춰요', at: () => hs.getWorldPosition(V3()).applyMatrix4(labInv),
+      move(p, dt, first) { if (first || !lp) { lp = p.clone(); return; } const a = -pox.rot, dx = p.x - lp.x, dz = p.z - lp.z; lp.copy(p); pox.pan.x -= (Math.cos(a) * dx + Math.sin(a) * dz) / 0.022 * 0.35; pox.pan.y -= (-Math.sin(a) * dx + Math.cos(a) * dz) / 0.018 * 0.35; poClampPan(); }, done() { lp = null; poChanged(); } });
+    (pox.rails || (pox.rails = [])).push({ pose() { hs.visible = !!pox.slide; S.slideHolder.position.set((0.5 - pox.pan.x) * 0.022, 0.0045, (0.5 - pox.pan.y) * 0.018); } });
+    const uh = new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.022, 0.034), new THREE.MeshBasicMaterial({ visible: false })); uh.userData.noRest = true; S.upPol.add(uh);
+    const x0 = C.x, x1 = C.x + 0.03;
+    dragPart(pox, [...S.upPol.children], { root: S.upPol, seg: [V3(0.018, 0, 0), V3(0.034, 0, 0)], msg: '상부 편광판을 잡았어요. 왼쪽으로 밀면 들어가고 오른쪽으로 빼요', move(p) { const x = clamp(p.x, x0, x1), on = x < (x0 + x1) / 2; if (on !== pox.xpl) poNicol(on); S.upPol.position.x = x; }, done() { poApply(); }, tap: () => poNicol(!pox.xpl) });
+    const rh = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.05, 20), new THREE.MeshBasicMaterial({ visible: false })); rh.position.y = -0.02; rh.userData.noRest = true; S.rev.add(rh); const rc = S.rev.position.clone(); let acc = 0;
+    turnPart(pox, [S.rev.children[0], rh, ...S.obj.flatMap(g => g.children)], { root: S.rev, c: () => rc.clone(), knob: true, rMin: 0.01, seg: [V3(0, -0.02, 0), V3(0, 0, 0)], msg: '대물렌즈 회전판을 잡았어요. 돌리면 배율이 바뀌어요', turn(d, dt, o) { if (o.flip) return; acc += d; S.rev.rotation.y = (pox.mag ? Math.PI : 0) + clamp(acc * 1.6, -1.5, 1.5); if (Math.abs(acc) > 0.7) { acc = 0; o.flip = true; poMag(pox.mag ? 0 : 1); } }, done(o) { acc = 0; o.flip = false; poApply(); }, tap: () => poMag(pox.mag ? 0 : 1) });
+  }
+  /* 대기 안정도: chimney */
+  { const S = asx.S, ring = new THREE.Mesh(new THREE.TorusGeometry(0.0115, 0.0032, 10, 28), new THREE.MeshStandardMaterial({ color: 0xf0c030, roughness: 0.4 })); ring.rotation.x = Math.PI / 2; ring.position.set(SMK.cx, 0.08, SMK.cz); S.g.add(ring);
+    const hit = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), new THREE.MeshBasicMaterial({ visible: false })); hit.userData.noRest = true; ring.add(hit);
+    const o = dragPart(asx, [ring, hit], { root: ring, msg: '굴뚝 끝 고리를 잡았어요. 위로 당기면 굴뚝이 300 m로 높아져요', move(p) { const y = clamp(p.y, stY(100), stY(300)); ring.position.y = y; const h = y > stY(200) ? 300 : 100; if (h !== asx.sm.hs) stHs(h); } });
+    (asx.rails || (asx.rails = [])).push({ pose() { if (!heldBy(o)) ring.position.y = stY(asx.sm.hs); } });
+    csFlat(asx.sub.smoke, '굴뚝 높이', '굴뚝 끝 노란 고리를 잡고 위아래로 당겨요', -0.14, z2, 0.12);
+  }
+  /* 일기도: aim the arrow by dragging on the map */
+  for (const L of ['s', 'u']) { const P = wmx.T.pl[L], h = WMP.W / 2; let id = null;
+    const uv = p => { P.m.updateMatrixWorld(true); const l = P.m.worldToLocal(p.clone().applyMatrix4(labRoot.matrixWorld)); return [l.x / h, l.y / h]; };
+    dragPart(wmx, [P.m], { root: P.m, raw: true, plane: 'y', at: () => V3(WMP.cx, P.y, WMP.cz), msg: '화살표의 방향을 정해요. 누른 채 돌리면 화살표가 따라와요', dist: p => Math.hypot(Math.max(0, Math.abs(p.x - WMP.cx) - h), Math.max(0, Math.abs(p.z - WMP.cz) - h), p.y - P.y) * 1.2,
+      move(p, dt, first) { if (wmx.lvl !== 0) return; const [u, v] = uv(p);
+        if (first) { const was = { ...wmx.dir }, s0 = wmx.sel; wmPlateClick(L, u, v); id = Object.keys(wmx.dir).find(k => wmx.dir[k] !== was[k]) || (WM_IT.find(q => q.id === s0).L === L && wmx.dir[s0] != null ? s0 : null); return; }
+        if (!id || wmx.run || Math.hypot(u, v) < 0.06) return; const b = Math.round(wmBear(u, v) / 22.5) * 22.5 % 360; if (b !== wmx.dir[id]) { recordUndo('화살표'); wmx.dir[id] = b; delete wmx.chk[id]; tick(0.6); wmArrowsSync(); wmx.changed(); } },
+      done() { if (id && wmx.dir[id] != null) { const it = WM_IT.find(q => q.id === id); log(`${it.n}: ${wmDirN(wmx.dir[id])} 방향`, true); } id = null; } }); }
+  /* 편서풍 파동 */
+  { const ord = [0, 1, 2, 3].slice(0, RB_C.length);
+    railKnob(rbx, rbx.G0, { a: V3(-0.36, 0, z1), b: V3(-0.12, 0, z1), n: ord.length, names: ['정지', '느리게', '빠르게', '빠르게+온도 차'], nw: 0.05, label: '회전 레버', sub: '잡고 밀어 원통을 돌려요', col: 0x3a6a8a, get: () => rbx.ci, set: i => { if (i !== rbx.ci) rbCond(i); } });
+    railKnob(rbx, rbx.G1, { a: V3(-0.36, 0, z1), b: V3(-0.12, 0, z1), n: 81, ticks: [0, 0.25, 0.5, 0.75, 1], label: '시간 (0~4일)', lz: -0.034, sub: '밀면 파동이 동쪽으로 옮겨 가요', w: 0.095, col: 0x1f8f5f, get: () => Math.min(80, rbx.ph / 0.4 * 80),
+      set: i => { if (rbx.anim) return; if (rbStep() !== 'move' && !rbx.moved) { sxWarn(rbx, RB_STEP[rbStep()]); return; } rbx.ph = i / 80 * 0.4; rbx.day = i / 20; Object.values(rbx.M.pl).forEach(P => { P.m.material.map.offset.x = -rbx.ph / 2; }); rbx.sRev.offset.x = -rbx.ph / 2; rbPlaceMarks(); shadowDirty = true; if (i >= 78 && !rbx.moved) { rbx.moved = true; chime(); log('약 4일 동안 편서풍 파동과 지상 고기압·저기압이 함께 동쪽으로 이동했어요', true); } },
+      done: () => rbx.changed() }); }
+}
 const EXPS = { pol: pox, moho: mhx, intr: irx, gflow: gfx, wave: wvx, tsu: tsx, tide: tdx, heat: htx, stab: asx, cor: crx, wmap: wmx, rossby: rbx };
 const LVMAP = { pol: PO_LV, moho: MH_LV, intr: IR_LV, gflow: GF_LV, wave: WV_LV, tsu: TS_LV, tide: TD_LV, heat: HT_LV, stab: AS_LV, cor: CR_LV, wmap: WM_LV, rossby: RB_LV };
 
@@ -5595,6 +5747,7 @@ function handFrame(st) {
   return st.frame.copy((st.hasGrip ? st.grip : st.ctrl).matrixWorld);
 }
 function distToSeg(p, o) {
+  if (o.dist) return o.dist(p.clone().applyMatrix4(labInv));
   const a = o.seg[0].clone().applyMatrix4(o.root.matrixWorld), b = o.seg[1].clone().applyMatrix4(o.root.matrixWorld);
   const ab = b.sub(a), t = Math.max(0, Math.min(1, p.clone().sub(a).dot(ab) / (ab.lengthSq() || 1)));
   return a.addScaledVector(ab, t).distanceTo(p);
@@ -5619,7 +5772,7 @@ function press(st, b) {
   if (st.isHand && (st.nearScr || st.nearBtn) && !(h && h.obj && !h.obj.onClick)) return;
   if (h && h.button) return clickScreen(h.screen, h.button);
   if (h && h.obj && h.obj.onClick) { glideArm(); h.obj.onClick(h.point.clone().applyMatrix4(labInv)); haptic(st, 0.4, 25); return; }
-  if (h && h.obj && !(h.obj.held && h.obj.held !== st)) return grab(st, h.obj, f, true, b);
+  if (h && h.obj && !(h.obj.held && h.obj.held !== st)) { st.hitD = h.dist; return grab(st, h.obj, f, true, b); }
   const other = inputs[1 - st.i];
   if (other.holding && other.holding.kind === 'dropper') { setSqueeze(other.holding, true); st.squeezingOther = other.holding; }
 }
@@ -5629,6 +5782,7 @@ function grab(st, o, f, viaRay, b) {
   if (o.desk) deskDrop(false);
   o.anim = null; o.held = st; if (o.kind === 'thermo') o.well = -1;
   if (o.onHeld) o.lastAng = null;
+  holdStart(st, o, f, viaRay);
   const far = viaRay && !o.onHeld ? { t: 0, p: o.root.position.clone(), q: o.root.quaternion.clone() } : null;
   if (viaRay && !o.onHeld) {
     const p = labLocal(V3().setFromMatrixPosition(f)), q = o.kind === 'thermo' ? yawFacing(p) : o.kind === 'magnet' ? o.root.quaternion.clone() : new THREE.Quaternion();
@@ -5768,7 +5922,12 @@ function updateHeld(dt) {
   for (const st of inputs) {
     const o = st.holding; if (!o) continue;
     const f = handFrame(st); if (!f) continue;
-    if (o.onHeld) { o.onHeld(_tp.setFromMatrixPosition(f).applyMatrix4(labInv), dt); continue; }
+    if (o.onHeld) {
+      const G = o.grip; if (!G) { o.onHeld(_tp.setFromMatrixPosition(f).applyMatrix4(labInv), dt); continue; }
+      holdPoint(st, f, _tp);
+      if (!G.f) { G.f = _tp.clone(); G.v = 0; } else if (st.isHand || st.rayD) { const h = Math.max(dt, 1e-3); G.v += (_tp.distanceTo(G.f) / h - G.v) * lpK(4, h); G.f.lerp(_tp, lpK(2.5 + 45 * G.v, h)); } else G.f.copy(_tp);
+      o.onHeld(_tp.copy(G.f).add(G.off), dt); continue;
+    }
     _m.multiplyMatrices(f, st.offset); _m2.multiplyMatrices(labInv, _m); _m2.decompose(_tp, _tq, _s);
     const F = o.filt || (o.filt = { p: V3(), q: new THREE.Quaternion(), v: 0, w: 0, lp: V3(), lq: new THREE.Quaternion() });
     if (!o.smoothed) { o.smoothed = true; F.p.copy(_tp); F.lp.copy(_tp); F.q.copy(_tq); F.lq.copy(_tq); F.v = F.w = 0; }
@@ -6007,7 +6166,8 @@ function tone(f0, f1, dur, vol, type = 'sine', delay = 0) {
   o.connect(g).connect(actx.destination); o.start(t); o.stop(t + dur + 0.02);
 }
 function plink(k = 1) { tone(1500 * k, 430 * k, 0.17, 0.16); }
-function tick(k = 1) { tone(900 * k, 700 * k, 0.05, 0.05, 'triangle'); }
+var tickT = 0;
+function tick(k = 1) { if (hist.drag) { const n = performance.now(); if (n - tickT < 60) return; tickT = n; } tone(900 * k, 700 * k, 0.05, 0.05, 'triangle'); }
 function chime() { tone(880, 880, 0.25, 0.08, 'sine'); tone(1320, 1320, 0.35, 0.07, 'sine', 0.12); }
 
 /* ================= XR session ================= */
@@ -6087,7 +6247,7 @@ function loop(t, frame) {
   updateAnims(dt);
   { const bt = arMode ? 0 : blackoutT; if (Math.abs(blackout - bt) > 0.002) applyBlackout(Math.abs(blackout - bt) < 0.01 ? bt : blackout + (bt - blackout) * Math.min(1, dt * 1.5)); }
   if (!diag.noShadow && (shadowDirty || deskObj || inputs.some(s => s.holding) || allGrabs.some(o => o.anim) || (EXP && EXP.needShadow && EXP.needShadow())) && (!xr || shadowDirty || ++perf.sh % [2, 5, 8][perf.lvl] === 0)) { renderer.shadowMap.needsUpdate = true; shadowDirty = false; }
-  if (EXP) try { EXP.update(dt, now); } catch (e) { if (now - loopErrT > 2000) { loopErrT = now; console.error('update', EXP.key, e); } }
+  if (EXP) try { EXP.update(dt, now); railTick(EXP); } catch (e) { if (now - loopErrT > 2000) { loopErrT = now; console.error('update', EXP.key, e); } }
   if (IMM.on) IMM.on.update(dt);
   updateScreens(now);
   if (!xr && drawerDirty && now - drawerLast > 300) renderDrawer();
@@ -6134,6 +6294,7 @@ async function boot() {
   if (Q_EXP) { stSel.exp = Q_EXP; stSel.level = Math.max(0, Math.min(2, parseInt(QP.get('lv'), 10) || 0)); startEl.hidden = true; }
   renderStart(); setQuality(true);
   startExp(stSel.exp, stSel.level);
+  try { buildHands(); railHowto(); } catch (e) { console.error('buildHands', e); }
   buildHowto();
   $('#btnHowto').addEventListener('click', () => howtoOpen(true));
   $('#htOk').addEventListener('click', howtoClose);
