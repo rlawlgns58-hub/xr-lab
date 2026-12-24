@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>실험 보고서</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#13201c;--sub:#56635f;--line:#cbd5d1;--acc:#0e7a66}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#e3e8e6;color:var(--ink);font:15px/1.5 'Noto Sans KR',system-ui,'Apple SD Gothic Neo',sans-serif}
+.tools{position:sticky;top:0;z-index:2;background:#fff;border-bottom:1px solid var(--line);padding:10px 16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center}
+.tools p{margin:0;flex:1 1 220px;max-width:420px;color:var(--sub);font-size:13.5px}
+button{font:inherit;font-weight:700;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:#eef2f0;color:var(--ink);cursor:pointer}
+button.main{background:var(--acc);border-color:var(--acc);color:#fff}
+button:focus-visible,[contenteditable]:focus-visible{outline:3px solid #4cc3a8;outline-offset:1px}
+#sheet{width:min(210mm,100%);margin:16px auto;background:#fff;padding:12mm 13mm;box-shadow:0 4px 18px rgba(10,30,25,.14)}
+h1{margin:0;font-size:24px;font-weight:900;line-height:1.25}
+.top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;border-bottom:3px solid var(--acc);padding-bottom:8px}
+.top small{color:var(--sub);font-size:13px;text-align:right;white-space:nowrap}
+.who{display:grid;grid-template-columns:1fr 1fr 2fr;gap:0 14px;margin:8px 0 4px}
+.who label{display:flex;gap:6px;align-items:baseline;font-weight:700;font-size:13.5px;white-space:nowrap}
+.fill{border-bottom:1px solid #9fb0aa;flex:1;min-height:26px;font-weight:400;white-space:pre-wrap;overflow-wrap:anywhere;padding:1px 4px}
+h2{font-size:15px;font-weight:900;margin:12px 0 4px;color:#0b5c4c}
+.box{border:1px solid #9fb0aa;border-radius:6px;min-height:52px;padding:5px 8px;white-space:pre-wrap;overflow-wrap:anywhere}
+.box.big{min-height:84px}
+.fill:empty::before,.box:empty::before{content:attr(data-ph);color:#8b9894;font-weight:400}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th,td{border:1px solid var(--line);padding:4px 6px;text-align:center}
+th{background:#edf2f0;font-size:12.5px}
+.sw{display:inline-block;width:11px;height:11px;border-radius:50%;border:1px solid rgba(0,0,0,.3);margin-right:5px;vertical-align:-1px;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+.cols{display:grid;grid-template-columns:1.25fr 1fr;gap:16px;align-items:start}
+.cols.one{grid-template-columns:1fr}
+svg{width:100%;height:auto;display:block}
+ul{list-style:none;margin:0;padding:0;font-size:13.5px}
+li{margin:2px 0;padding-left:20px;position:relative}
+li::before{content:'□';position:absolute;left:0;font-weight:700;color:var(--sub)}
+li.ok::before{content:'✓';color:var(--acc)}
+.cl{margin:3px 0;font-size:14.5px}
+.cl b{border-bottom:2px solid var(--acc);padding:0 3px}
+.cl b.no{border-bottom-color:#c4412f}
+.cl b.no::after{content:' (다시 생각해 보기)';font-size:12px;color:#b23a28;font-weight:500}
+.note{color:var(--sub);font-size:13px;margin:3px 0}
+#msg{max-width:640px;margin:60px auto;padding:24px;background:#fff;border-radius:14px;text-align:center}
+@media(max-width:640px){#sheet{padding:16px;margin:0}.cols,.who{grid-template-columns:1fr}.top{flex-direction:column;align-items:flex-start}.top small{text-align:left;white-space:normal}.tools p{flex-basis:100%}}
+@page{size:A4;margin:11mm 12mm}
+@media print{body{background:#fff}.tools{display:none}#sheet{width:auto;margin:0;padding:0;box-shadow:none}.cols{grid-template-columns:1.25fr 1fr}.cols.one{grid-template-columns:1fr}.who{grid-template-columns:1fr 1fr 2fr}.top{flex-direction:row;align-items:flex-end}.fill:empty::before,.box:empty::before{content:''}.scroll{overflow:visible}h2,.cols,tr,.box{break-inside:avoid}h2{break-after:avoid}th{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<div class="tools" id="tools" hidden>
+  <p id="hint">빈칸을 눌러 쓰고, 인쇄하거나 링크로 제출하세요. 쓴 내용은 이 기기에만 저장돼요.</p>
+  <button id="bPrint" class="main">인쇄 · PDF로 저장</button>
+  <button id="bShare">제출용 링크 보내기</button>
+</div>
+<main id="sheet" hidden></main>
+<div id="msg">보고서를 여는 중이에요…</div>
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const color = c => /^(#[0-9a-f]{3,8}|rgba?\([\d.,\s%]+\))$/i.test(String(c)) ? c : '#0e7a66'; // the address can be written by anyone: only plain colours get through
+/* address after '#': decimal digits = 1 + bytes in hex; first byte 1 = deflated, 0 = plain JSON */
+async function unpack(d) {
+  const hex = BigInt(d).toString(16).slice(1), b = new Uint8Array(hex.length / 2); for (let i = 0; i < b.length; i++) b[i] = parseInt(hex.substr(i * 2, 2), 16);
+  let raw = b.slice(1); if (b[0] === 1) raw = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+  return JSON.parse(new TextDecoder().decode(raw));
+}
+async function pack(o) {
+  const raw = new TextEncoder().encode(JSON.stringify(o)); let b;
+  if (typeof CompressionStream === 'undefined') b = [0, ...raw]; else b = [1, ...new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer())];
+  let hex = '1'; for (const x of b) hex += x.toString(16).padStart(2, '0'); return BigInt('0x' + hex).toString();
+}
+function graph(g) {
+  if (!g || !g[5].length) return '';
+  const W = 460, H = 230, px = 52, py = 16, pw = W - 66, ph = H - 62, X = v => px + v / 500 * pw, Y = v => py + ph - v / 200 * ph; let s = '';
+  g[4].forEach((t, i) => { const y = Y(i * 50); s += `<line x1="${px}" x2="${px + pw}" y1="${y}" y2="${y}" stroke="#d5dedb"/><text x="${px - 6}" y="${y + 4}" font-size="11.5" text-anchor="end" fill="#56635f">${esc(t)}</text>`; });
+  g[3].forEach((t, i) => { s += `<text x="${X(i * 125)}" y="${py + ph + 16}" font-size="11.5" text-anchor="middle" fill="#56635f">${esc(t)}</text>`; });
+  if (g[7] >= 0) s += `<line x1="${px}" x2="${px + pw}" y1="${Y(g[7])}" y2="${Y(g[7])}" stroke="#7b8682"/>`;
+  let lx = px + 4; g[5].forEach(([c, lab, dash, d]) => { const P = []; let x = 0, y = 0; for (let i = 0; i + 1 < d.length; i += 2) { x += +d[i]; y += +d[i + 1]; P.push([X(x), Y(y)]); } const col = color(c);
+    s += `<polyline fill="none" stroke="${col}" stroke-width="2.4" stroke-linejoin="round"${dash ? ' stroke-dasharray="6 4"' : ''} points="${P.map(p => p.map(v => v.toFixed(1)).join(',')).join(' ')}"/>`; if (g[6] || P.length === 1) s += P.map(p => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.4" fill="${col}"/>`).join('');
+    if (lab) { s += `<text x="${lx}" y="12" font-size="11.5" font-weight="700" fill="${col}">${esc(lab)}</text>`; lx += 12 + [...String(lab)].reduce((a, ch) => a + (ch.charCodeAt(0) > 255 ? 11.5 : 7), 0); } });
+  s += `<text x="${px + pw / 2}" y="${H - 14}" font-size="12" text-anchor="middle" fill="#3b4a46">${esc(g[1])} · 세로: ${esc(g[2])}</text>`;
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(g[0])}">${s}</svg>`;
+}
+const FIELDS = ['cls', 'grp', 'nm', 'pre', 'why', 'safe']; let D = null, key = '';
+const field = (id, cls, ph, lab) => `<div class="${cls}" id="f-${id}" contenteditable="true" role="textbox" aria-multiline="true" aria-label="${esc(lab)}" data-ph="${esc(ph)}"></div>`;
+function render() {
+  const [, , name, lv, dt, cond, who, ms, cols, rows, more, gr, concl, safety, pred] = D, G = graph(gr), n = ms.filter(m => m[0]).length, named = ms.some(m => m[1]);
+  const table = rows.length ? `<div class="scroll"><table><thead><tr>${cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => Array.isArray(c) ? `<td><span class="sw" style="background:${color(c[1])}"></span>${esc(c[0])}</td>` : `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${more ? `<p class="note">이 밖에 ${+more}줄이 더 있어요. 전체 표는 실험실 화면에서 볼 수 있어요.</p>` : ''}` : '<p class="note">아직 기록된 결과가 없어요.</p>';
+  const mis = `<h2>실험 과정 (${n}/${ms.length})</h2>${named ? `<ul>${ms.map(m => `<li class="${m[0] ? 'ok' : ''}">${esc(m[1])}</li>`).join('')}</ul>` : `<p class="note">미션 ${ms.length}개 가운데 ${n}개를 마쳤어요.</p>`}`;
+  const saf = safety.length ? `<h2>안전사고 체험</h2><ul>${safety.map(a => `<li class="${a[1] >= 0 ? 'ok' : ''}">${esc(a[0])}${a[1] >= 0 ? `<br><span class="note">가장 먼저 할 일: ${esc(a[2])}${a[1] > 0 ? ` (${+a[1] + 1}번 만에 맞힘)` : ''}</span>` : ''}</li>`).join('')}</ul>` : '';
+  $('#sheet').innerHTML = `<div class="top"><h1>${esc(name)} 실험 보고서</h1><small>${esc(lv)} · ${dt.map(x => +x).join('. ')}.</small></div>
+<div class="who"><label>학년·반 ${field('cls', 'fill', '', '학년과 반')}</label><label>모둠 ${field('grp', 'fill', '', '모둠')}</label><label>이름 ${field('nm', 'fill', '모둠원 모두', '이름')}</label></div>
+<h2>1. 실험 전 예상</h2>${field('pre', 'box', '어떤 결과가 나올 것이라고 생각했나요? 까닭도 함께 써요.', '실험 전 예상')}
+<h2>2. 실험 결과</h2>${cond ? `<p class="note">조건: ${esc(cond)}</p>` : ''}${table}
+<div class="cols${G ? '' : ' one'}">${G ? `<div><h2>${esc(gr[0])}</h2>${G}</div>` : ''}<div>${mis}${saf}</div></div>
+<h2>3. 결론</h2>${concl.map(l => `<p class="cl">${l.map(p => typeof p === 'string' ? esc(p) : `<b class="${p[1] === 0 ? 'no' : ''}">${p[0] ? esc(p[0]) : '　　　　　'}</b>`).join('')}</p>`).join('')}
+<h2>4. 결과 해석과 알게 된 점</h2>${field('why', 'box big', '예상과 결과를 비교하고, 왜 그런 결과가 나왔는지 써요.', '결과 해석과 알게 된 점')}
+${safety.length ? `<h2>5. 실제 실험에서 지킬 안전 약속</h2>${field('safe', 'box', '안전사고 체험에서 알게 된 점을 떠올려 써요.', '안전 약속')}` : ''}`;
+  if (who) $('#f-nm').textContent = who; if (pred) $('#f-pre').textContent = pred;
+  let saved = D[15]; if (!saved) try { saved = JSON.parse(localStorage.getItem(key)); } catch (e) { /* storage off */ }
+  if (saved) for (const f of FIELDS) { const el = $('#f-' + f); if (el && typeof saved[f] === 'string') el.textContent = saved[f]; }
+  document.title = `${name} 실험 보고서`; $('#msg').hidden = true; $('#sheet').hidden = $('#tools').hidden = false;
+}
+const read = () => Object.fromEntries(FIELDS.map(f => { const el = $('#f-' + f); return [f, el ? el.innerText.replace(/\u00a0/g, ' ').trim() : '']; }));
+document.addEventListener('input', e => { const el = e.target; if (el.isContentEditable && !el.innerText.trim()) el.textContent = ''; try { localStorage.setItem(key, JSON.stringify(read())); } catch (err) { /* storage off */ } });
+document.addEventListener('paste', e => { if (!e.target.closest || !e.target.closest('[contenteditable]')) return; e.preventDefault(); document.execCommand('insertText', false, (e.clipboardData || window.clipboardData).getData('text/plain')); });
+/* one sheet of A4: shrink a little when the content is longer than the page */
+function fit() { const s = $('#sheet'); s.style.zoom = 1; const old = s.style.cssText; s.style.cssText = 'width:186mm;padding:0;margin:0'; document.body.classList.add('meas'); const h = s.getBoundingClientRect().height, max = 274 / 25.4 * 96; s.style.cssText = old; document.body.classList.remove('meas'); s.style.zoom = h > max ? Math.max(0.6, max / h * 0.985) : 1; }
+addEventListener('beforeprint', fit); addEventListener('afterprint', () => { $('#sheet').style.zoom = 1; });
+$('#bPrint').addEventListener('click', () => { fit(); print(); });
+function say(t) { $('#hint').textContent = t; }
+$('#bShare').addEventListener('click', async () => {
+  const o = D.slice(0, 15); while (o.length < 15) o.push(''); o.push(read()); const url = location.href.split('#')[0] + '#' + await pack(o);
+  if (navigator.share && matchMedia('(pointer:coarse)').matches) { try { await navigator.share({ title: document.title, url }); say('링크를 보냈어요. 링크를 열면 쓴 내용까지 그대로 보여요.'); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(url); say('제출용 링크를 복사했어요. 클래스룸이나 메신저에 붙여 넣으세요. 링크를 열면 쓴 내용까지 그대로 보여요.'); } catch (e) { say('링크를 복사하지 못했어요. PDF로 저장해 제출해 주세요.'); }
+});
+async function start() {
+  const d = location.hash.slice(1); if (!d) { $('#msg').textContent = '실험실의 [보고서] 버튼으로 열어 주세요. 실험을 마치면 결과가 이곳에 정리돼요.'; return; }
+  try { if (!/^\d+$/.test(d)) throw 0; D = await unpack(d); if (!Array.isArray(D) || D[0] !== 1) throw 0; let h = 5381; for (const c of d) h = (h * 33 + c.charCodeAt(0)) >>> 0; key = `xrlab.report.${h}`; render(); }
+  catch (e) { $('#sheet').hidden = $('#tools').hidden = true; $('#msg').hidden = false; $('#msg').textContent = typeof DecompressionStream === 'undefined' ? '이 브라우저는 오래되어 보고서를 열 수 없어요. 크롬이나 사파리를 최신으로 업데이트해 주세요.' : '보고서 주소가 잘렸거나 잘못되었어요. QR 코드를 다시 찍어 주세요.'; }
+}
+addEventListener('hashchange', () => location.reload()); start();
+</script>
+</body>
+</html>

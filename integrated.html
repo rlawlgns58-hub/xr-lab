@@ -132,7 +132,7 @@ label.nm input{flex:1;font:inherit;font-size:16px;min-height:40px;padding:0 10px
   <div class="dh"><h2>탐구 결과 기록</h2><div class="row"><button id="dUndo">되돌리기</button><button id="dRedo">다시 실행</button><button id="dClose">닫기</button></div></div>
   <label class="nm">이름 <input id="nameIn" maxlength="12" autocomplete="off" placeholder="기록지에 들어갈 이름"></label>
   <div id="dBody"></div>
-  <div class="row"><button id="btnCopy">표 복사</button><button id="btnCsv">CSV 저장</button></div>
+  <div class="row"><button id="btnReport" class="primary">보고서 만들기</button><button id="btnCopy">표 복사</button><button id="btnCsv">CSV 저장</button></div>
 </aside>
 <div id="howto" class="modal" hidden>
   <div class="card mcard" role="dialog" aria-labelledby="htTitle">
@@ -599,11 +599,12 @@ function drawGuideScreen(g, s) {
   const tw = g.measureText(EXP.name).width;
   g.font = `800 24px ${FONT}`; const lw = g.measureText(lvName(EXP.key, state.level)).width + 28;
   g.fillStyle = '#dff1ec'; rr(g, 52 + tw, 54, lw, 40, 20); g.fill(); g.fillStyle = '#0b6655'; g.fillText(lvName(EXP.key, state.level), 66 + tw, 82);
-  const tabs = [['guide', '안내']]; if (EXP.predict) tabs.push(['pred', '예측']); tabs.push(['menu', '메뉴']); if (EXP.howto) tabs.push(['howto', '조작법']);
+  const tabs = [['guide', '안내']]; if (EXP.predict) tabs.push(['pred', '예측']); tabs.push(['menu', '메뉴']); if (accFor().length) tabs.splice(tabs.length - 1, 0, ['safe', '안전']); if (EXP.howto) tabs.push(['howto', '조작법']);
   tabs.forEach(([id, label], i) => sbtn(s, g, 'tab-' + id, W - 40 - (tabs.length - i) * 136 + 6, 36, 130, 60, label, { on: s.page === id, size: 26, click: () => { if (id === 'howto') howtoOpen(true); else s.page = id; } }));
   g.fillStyle = '#e1e7e4'; g.fillRect(32, 118, W - 64, 2);
   if (s.page === 'menu') return drawMenu(g, s);
   if (s.page === 'pred' && EXP.predict) return EXP.drawPredict(g, s);
+  if (s.page === 'safe' && accFor().length) return drawSafety(g, s);
   const ms = EXP.missions();
   g.fillStyle = '#6a7773'; g.font = `700 24px ${FONT}`; g.fillText('미션', 44, 160);
   const nLoose = looseGrabs().length; sbtn(s, g, 'tidy', W - 32 - 200, 126, 200, 50, nLoose ? `정리 (${nLoose})` : '정리', { size: 24, disabled: !nLoose, click: tidyUp });
@@ -657,6 +658,7 @@ function drawResultScreen(g, s) {
   g.fillStyle = '#0e7a66'; rr(g, 0, 0, W, 12, 6); g.fill();
   g.fillStyle = '#13201c'; g.font = `900 46px ${FONT}`; g.fillText('탐구 결과 기록', 40, 80);
   g.fillStyle = '#56635f'; fitFont(g, `${EXP.name} · ${lvName(EXP.key, state.level)}  |  ${EXP.conditionText()}`, 500, 25, 780); g.fillText(`${EXP.name} · ${lvName(EXP.key, state.level)}  |  ${EXP.conditionText()}`, 42, 122);
+  sbtn(s, g, 'report', W - 40 - 3 * 176 - 24, 32, 176, 62, '보고서', { size: 28, primary: EXP.missions().every(m => m.done), on: true, click: () => { repOpen(); } });
   sbtn(s, g, 'undo', W - 40 - 2 * 176 - 12, 32, 176, 62, '되돌리기', { size: 26, disabled: !hist.past.length, click: undo });
   sbtn(s, g, 'redo', W - 40 - 176, 32, 176, 62, '다시 실행', { size: 26, disabled: !hist.future.length, click: redo });
   g.fillStyle = '#56635f'; g.font = `500 24px ${FONT}`; g.textAlign = 'right'; g.fillText(`이름 ${studentName || '______'}   ${TODAY}`, W - 42, 124); g.textAlign = 'left';
@@ -787,12 +789,13 @@ function checkMissions(silent = false) {
   if (!EXP.mPrev) EXP.mPrev = [];
   const ms = EXP.missions(), changed = ms.some((m, i) => m.done !== EXP.mPrev[i]);
   if (!silent) ms.forEach((m, i) => { if (m.done && !EXP.mPrev[i]) { log(`미션 완료: ${m.t}`, true); chime(); } });
+  if (!silent && changed && ms.length && ms.every(m => m.done)) setTimeout(() => log('미션을 모두 마쳤어요! [보고서]를 눌러 결과를 한 장으로 정리해요', true), 1200);
   EXP.mPrev = ms.map(m => m.done); if (changed) markScreens();
 }
 const hist = { past: [], future: [] };
 function recordUndo(label) { hist.past.push({ label, s: EXP.snapshot() }); if (hist.past.length > 150) hist.past.shift(); hist.future.length = 0; markScreens(); }
-function undo() { glideArm(); const h = hist.past.pop(); if (!h) { log('되돌릴 동작이 없어요'); return; } hist.future.push({ label: h.label, s: EXP.snapshot() }); EXP.restore(h.s); checkMissions(true); log(`되돌렸어요: ${h.label}`, true); renderBar(); }
-function redo() { glideArm(); const h = hist.future.pop(); if (!h) { log('다시 실행할 동작이 없어요'); return; } hist.past.push({ label: h.label, s: EXP.snapshot() }); EXP.restore(h.s); checkMissions(true); log(`다시 실행했어요: ${h.label}`, true); renderBar(); }
+function undo() { if (acc.open) return; glideArm(); const h = hist.past.pop(); if (!h) { log('되돌릴 동작이 없어요'); return; } hist.future.push({ label: h.label, s: EXP.snapshot() }); EXP.restore(h.s); checkMissions(true); log(`되돌렸어요: ${h.label}`, true); renderBar(); }
+function redo() { if (acc.open) return; glideArm(); const h = hist.future.pop(); if (!h) { log('다시 실행할 동작이 없어요'); return; } hist.past.push({ label: h.label, s: EXP.snapshot() }); EXP.restore(h.s); checkMissions(true); log(`다시 실행했어요: ${h.label}`, true); renderBar(); }
 const logs = [];
 let lastLogT = 0, lastLogText = '';
 function josa(t) { // picks 을/를, 이/가, 은/는, 으로/로 from the last syllable of the word (a note in brackets is skipped)
@@ -815,9 +818,9 @@ let EXP = null;
 const state = { exp: 'acid', level: 0 };
 const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _s = V3(), _q = new THREE.Quaternion(), labInv = new THREE.Matrix4();
 const camWorld = V3(), camLab = V3();
-function activeGrabs() { return EXP.grabs; }
+function activeGrabs() { return acc.open ? [] : EXP.grabs; }
 let pickCache = null, pickFor = null;
-function activePickables() { if (pickFor !== EXP) { pickFor = EXP; pickCache = [...(ZOOMV.open ? ZOOMV.open.picks : []), ...screens.filter(s => s.live()).map(s => s.mesh), ...EXP.pickables, ...ZOOMV.btns]; } return pickCache; }
+function activePickables() { if (acc.open) return acc.picks; if (pickFor !== EXP) { pickFor = EXP; pickCache = [...(ZOOMV.open ? ZOOMV.open.picks : []), ...screens.filter(s => s.live()).map(s => s.mesh), ...EXP.pickables, ...ZOOMV.btns]; } return pickCache; }
 
 /* ---- magnifier: any text panel (analysis boards, side screens, wall card) can be pulled up close and large ----
    a small round button sits just above each panel's top-right corner; the enlarged copy shares the live texture
@@ -1348,7 +1351,7 @@ function howtoDom() {
   }
 }
 function howtoOpen(force) {
-  if (!EXP || !EXP.howto) return;
+  if (!EXP || !EXP.howto || acc.open) return;
   if (renderer.xr.isPresenting) {
     if (!force && howto.seenVR[EXP.key]) return;
     howto.seenVR[EXP.key] = true; howto.open = true;
@@ -1662,7 +1665,7 @@ acid.update = function (dt, now) {
     const s = surfaceAt(d.p.x, d.p.z); let done = false;
     if (s && d.p.y <= s.y) {
       if (s.kind === 'well') acidEvent({ t: 'add', j: s.w.j, r: d.r.key, ml: DROP_ML, x: d.p.x, z: d.p.z });
-      else { spill(d.p.x, s.y, d.p.z, d.r); plink(0.55); log('홈 밖으로 떨어졌어요. 홈 바로 위에서 짜 보세요'); }
+      else { spill(d.p.x, s.y, d.p.z, d.r); if (d.r.hazard) accSpill('acid-spill'); plink(0.55); log('홈 밖으로 떨어졌어요. 홈 바로 위에서 짜 보세요'); }
       done = true;
     } else if (d.p.y < (arMode ? -0.8 : FLOOR)) done = true;
     if (done) { AG.remove(d.m); d.m.material.dispose(); acid.drops.splice(i, 1); }
@@ -3206,7 +3209,7 @@ ab.update = function (dt, now) {
     const d = ab.drops[i]; d.v.y -= 9.8 * dt; d.p.addScaledVector(d.v, dt); d.m.position.copy(d.p);
     const w = abWellAt(d.p.x, d.p.z), s = surfaceAt(d.p.x, d.p.z); let done = false;
     if (w && d.p.y <= Math.max(w.vol > 0 ? abLiquidY(w) : 0, bowlY(Math.hypot(d.p.x - w.x, d.p.z - w.z)))) { abEvent({ t: 'drop', j: w.j, r: d.r.key, x: d.p.x, z: d.p.z }); done = true; }
-    else if (s && d.p.y <= s.y) { abSpill(d.p.x, s.y, d.p.z, d.r); plink(0.55); log('홈 밖으로 떨어졌어요. 홈 바로 위에서 짜 보세요'); done = true; }
+    else if (s && d.p.y <= s.y) { abSpill(d.p.x, s.y, d.p.z, d.r); if (d.r.hazard || d.r.key === 'AcOH') accSpill('ab-spill'); plink(0.55); log('홈 밖으로 떨어졌어요. 홈 바로 위에서 짜 보세요'); done = true; }
     else if (d.p.y < (arMode ? -0.8 : FLOOR)) done = true;
     if (done) { ABG.remove(d.m); d.m.material.dispose(); ab.drops.splice(i, 1); }
   }
@@ -4500,10 +4503,10 @@ function spTubeGrabbed(o) { // called once when a tube leaves its place; only a 
   if (!spec.gloves && spec.hotGas === o.gas) {
     if (o.held) { const st = o.held; st.holding = null; o.held = null; } if (o.desk) deskDrop(false);
     if (spec.tubeIn === o.gas) animTo(o, spec.socket.clone(), new THREE.Quaternion(), 0.15); else sendHome(o);
-    log('⚠ 방금 빛나던 방전관은 뜨거워요! 내열 장갑을 먼저 끼세요', true); tone(300, 200, 0.15, 0.06, 'square'); return;
+    log('⚠ 방금 빛나던 방전관은 뜨거워요! 내열 장갑을 먼저 끼세요', true); tone(300, 200, 0.15, 0.06, 'square'); accident('sp-hot'); return;
   }
   if (spec.tubeIn === o.gas) {
-    if (spec.power) { spec.violations++; spSetPower(false, true); log('⚠ 전원이 켜진 채 방전관을 빼면 감전될 수 있어요! 전원을 먼저 끄세요 (전원을 자동으로 껐어요)', true); tone(220, 140, 0.25, 0.08, 'square'); }
+    if (spec.power) { spec.violations++; spSetPower(false, true); log('⚠ 전원이 켜진 채 방전관을 빼면 감전될 수 있어요! 전원을 먼저 끄세요 (전원을 자동으로 껐어요)', true); tone(220, 140, 0.25, 0.08, 'square'); accident('sp-shock'); }
     spec.tubeIn = null; markScreens();
   }
 }
@@ -5474,7 +5477,7 @@ cu.update = function (dt, now) {
   // beakers need gloves first
   // beakers without gloves: allowed, but it is a safety slip the student is told about
   for (const b of cu.beakers) if ((b.held || b.desk) && !cu.gloves && !b.warned) {
-    b.warned = true; cu.noGear = true; tone(300, 220, 0.2, 0.06, 'square'); log('⚠ 장갑 없이 수용액 비커를 들었어요. 질산 은 같은 수용액은 피부에 닿으면 검게 변해요. 보안경과 장갑을 먼저 착용하세요', true);
+    b.warned = true; cu.noGear = true; tone(300, 220, 0.2, 0.06, 'square'); log('⚠ 장갑 없이 수용액 비커를 들었어요. 질산 은 같은 수용액은 피부에 닿으면 검게 변해요. 보안경과 장갑을 먼저 착용하세요', true); accident('cu-skin', 1.6);
   }
   // wire leaves the dish when picked up
   if (lv !== 2) {
@@ -5992,7 +5995,7 @@ function oxSimStep(sdt) {
 }
 function oxBackflow() {
   const T = ox.tube; T.wetIn = true; T.wet.visible = true; ox.q = 1;
-  if (T.T > 120) { T.cracked = true; T.crack.visible = true; ox.safe = false; tone(2600, 900, 0.25, 0.08, 'sawtooth'); tone(180, 90, 0.5, 0.08, 'square', 0.05); log('석회수가 뜨거운 시험관으로 역류해 시험관에 금이 갔어요! 가열을 멈출 때는 반드시 고무관을 석회수에서 먼저 빼요. [새 시험관으로 다시]를 눌러 다시 해 보세요', true); }
+  if (T.T > 120) { T.cracked = true; T.crack.visible = true; ox.safe = false; tone(2600, 900, 0.25, 0.08, 'sawtooth'); tone(180, 90, 0.5, 0.08, 'square', 0.05); log('석회수가 뜨거운 시험관으로 역류해 시험관에 금이 갔어요! 가열을 멈출 때는 반드시 고무관을 석회수에서 먼저 빼요. [새 시험관으로 다시]를 눌러 다시 해 보세요', true); accident('ox-back', 1.6); }
   else { ox.safe = false; tone(300, 200, 0.3, 0.06, 'square'); log('석회수가 시험관 안으로 역류했어요. 고무관을 먼저 빼야 해요', true); }
   oxChanged();
 }
@@ -6201,7 +6204,7 @@ ox.update = function (dt, now) {
   const drop = (o, msg) => { if (o.held) { const st = o.held; st.holding = null; o.held = null; } if (o.desk) deskDrop(false); if (msg && now - ox.warnT > 2200) { ox.warnT = now; tone(300, 220, 0.18, 0.05, 'square'); log(msg, true); } };
   if ((T.o.held || T.o.desk) && T.loc !== 'held') {
     const back = () => { const [p, q] = oxTubePose(T.loc); T.o.root.position.copy(p); T.o.root.quaternion.copy(q); };
-    if (T.T > 60 && !ox.gloves) { drop(T.o, '앗, 뜨거워요! 내열 장갑을 끼거나 충분히 식은 뒤에 옮겨요'); back(); }
+    if (T.T > 60 && !ox.gloves) { drop(T.o, '앗, 뜨거워요! 내열 장갑을 끼거나 충분히 식은 뒤에 옮겨요'); back(); accident('ox-hot'); }
     else { T.loc = 'held'; T.o.free = false; }
   }
   if ((ox.stop.o.held || ox.stop.o.desk) && ox.stop.on) { oxAttachStop(false); log(oxHeating() ? '가열 중에 고무마개를 뺐어요. 기체가 공기 중으로 빠져나가 석회수로 가지 않아요' : '고무마개를 뺐어요'); oxChanged(); }
@@ -6223,6 +6226,7 @@ ox.update = function (dt, now) {
     else if (T.loc !== 'moving' && !ox.stop.on && oxTubeUp() > 0.5) { const m = oxMouth(); if (Math.hypot(tip.x - m.x, tip.z - m.z) < 0.016 && Math.abs(tip.y - m.y) < 0.03) { o.dwell += dt; if (o.dwell > 0.3) { o.dwell = 0; oxAddPowder(o.kindLoad); o.kindLoad = null; o.load.visible = false; } } else o.dwell = 0; }
   } }
   // simulation (time-lapse)
+  if (!ox.gloves && hot && T.nCuO + T.nC + T.nCu > 0) { ox.ngT = (ox.ngT || 0) + dt; if (ox.ngT > 1.5) accident('ox-goggles'); } else ox.ngT = 0;
   const sdt = ox.paused ? 0 : dt * ox.speed; ox.outRate = 0; let heat = false;
   if (sdt > 0) { const n = Math.max(1, Math.ceil(sdt / 0.5)); for (let i = 0; i < n; i++) heat = oxSimStep(sdt / n) || heat; oxRecord(); }
   if (lv === 2 && !L.lit && T.heat >= 90 && !ox.trialSaved && T.T < 400) oxSaveTrial();
@@ -6556,7 +6560,7 @@ function caJarDesk(J) {
   const q = new THREE.Quaternion().setFromAxisAngle(V3(0, 0, 1), J.pourT * 1.9), lip = V3(-J.R, J.H, 0).applyQuaternion(q);
   J.o.root.quaternion.copy(q); J.o.root.position.set(h.x, 0.05 + J.H * 0.45, h.z).sub(lip);
 }
-function caDust(k) { if (!ca.mask && !ca.dustMsg && k === 'CaO') { ca.dustMsg = true; ca.noGear = true; tone(300, 220, 0.18, 0.05, 'square'); log('⚠ 산화 칼슘 가루가 날려요! 마스크와 보안경을 쓰고 다뤄요', true); } }
+function caDust(k) { if (!ca.mask && !ca.dustMsg && k === 'CaO') { ca.dustMsg = true; ca.noGear = true; tone(300, 220, 0.18, 0.05, 'square'); log('⚠ 산화 칼슘 가루가 날려요! 마스크와 보안경을 쓰고 다뤄요', true); accident('ca-dust', 1.4); } }
 
 /* ---- release (VR) & carry (desktop) for vessels ---- */
 function caVesselDrop(v) {
@@ -6809,7 +6813,7 @@ ca.update = function (dt, now) {
   // taking things out of a vessel / off the balance
   for (const v of ca.ves) {
     const o = v.o, moving = o.held || o.desk;
-    if (moving && v.T > 50 && !ca.gloves) { drop(o, '앗, 뜨거워요! 보호 장갑을 끼거나 식은 뒤에 옮겨요'); continue; }
+    if (moving && v.T > 50 && !ca.gloves) { drop(o, '앗, 뜨거워요! 보호 장갑을 끼거나 식은 뒤에 옮겨요'); accident('ca-hot'); continue; }
     if (moving && v.nest) { caUnnest(v); log('작은 비커를 꺼냈어요'); caChanged(); }
     if (moving && v.onBal) { v.onBal = false; }
     if (moving && v.T > 60 && !ca.steamMsg && v.water > 0) { ca.steamMsg = true; log('뜨거운 김이 나요. 얼굴을 가까이 대지 않아요', true); }
@@ -6853,7 +6857,7 @@ ca.update = function (dt, now) {
     }
     caDrawThermo(false); }
   // foil in alkaline slurry gets eaten (H₂ bubbles)
-  { const F = ca.foil; if (F.in && F.in.prod > 0.01 && F.in.water > 5) { F.dmg = Math.min(1, F.dmg + sdt / 240); if (!F.msg) { F.msg = true; ca.foilHit = true; tone(500, 300, 0.2, 0.04, 'triangle'); log('알루미늄박에서 기포가 생기며 구멍이 나요! 산화 칼슘 수용액(염기성)과 반응해 손상돼요', true); caChanged(); } if (now - (F.lastHole || 0) > 700) { F.lastHole = now; caFoilHoles(F); } } }
+  { const F = ca.foil; if (F.in && F.in.prod > 0.01 && F.in.water > 5) { F.dmg = Math.min(1, F.dmg + sdt / 240); if (!F.msg) { F.msg = true; ca.foilHit = true; tone(500, 300, 0.2, 0.04, 'triangle'); log('알루미늄박에서 기포가 생기며 구멍이 나요! 산화 칼슘 수용액(염기성)과 반응해 손상돼요', true); caChanged(); accident('ca-foil', 2); } if (now - (F.lastHole || 0) > 700) { F.lastHole = now; caFoilHoles(F); } } }
   // visuals
   if (now - (ca.lastLook || 0) > 120) { ca.lastLook = now; for (const v of ca.ves) caLook(v, false); }
   let nb = 0;
@@ -8250,7 +8254,7 @@ function ioTesterY(x, z) { const w = ioWellAt(x, z); if (w) return w.vol > 0.05 
 function ioScoop(dt) {
   const S = io.spat, o = S.o; if (!(o.held || o.desk)) { S.dwell = 0; return; }
   const t = ioTip(o);
-  if (!S.kind) { const d = io.dishes.find(d => Math.hypot(t.x - d.x, t.z - d.z) < 0.026 && t.y < 0.014); if (d) { S.dwell += dt; if (S.dwell > 0.25) { if (!io.gear) { ioWarn('보안경과 실험용 장갑을 먼저 착용해요'); S.dwell = -1.5; return; } S.kind = d.k; S.load.visible = true; S.dwell = 0; tick(0.8); log(`${IO_SUB[d.k].name}을(를) 한 숟가락 떴어요`); } } else S.dwell = 0; return; }
+  if (!S.kind) { const d = io.dishes.find(d => Math.hypot(t.x - d.x, t.z - d.z) < 0.026 && t.y < 0.014); if (d) { S.dwell += dt; if (S.dwell > 0.25) { if (!io.gear) { ioWarn('보안경과 실험용 장갑을 먼저 착용해요'); accident('io-skin'); S.dwell = -1.5; return; } S.kind = d.k; S.load.visible = true; S.dwell = 0; tick(0.8); log(`${IO_SUB[d.k].name}을(를) 한 숟가락 떴어요`); } } else S.dwell = 0; return; }
   const w = ioWellAt(t.x, t.z);
   if (w && t.y < IO0.top + 0.006) { S.dwell += dt; if (S.dwell > 0.2) { recordUndo(`${IO_SUB[S.kind].name} 넣기`); w.solid[S.kind] = (w.solid[S.kind] || 0) + IO0.scoop; ioWellLook(w); S.load.visible = false; log(`${w.j + 1}번 홈에 ${IO_SUB[S.kind].name}을(를) 넣었어요`, true); S.kind = null; S.dwell = 0; plink(0.8); ioChanged(); } }
   else if (io.dishes.some(d => d.k !== S.kind && Math.hypot(t.x - d.x, t.z - d.z) < 0.026 && t.y < 0.014)) { ioWarn('약숟가락에 다른 물질이 있어요. 섞이지 않게 홈에 먼저 넣어요'); }
@@ -8510,7 +8514,7 @@ function ioPolarity() { // world x of the + and − ends (power switch "극 바�
 }
 function ioUpdate2(dt) {
   if (io.gears.some(g => (g.o.held || g.o.desk)) && !io.gear) ioWear();
-  for (const D of io.regs) ioDropperStep(D, dt, (t, ml) => { if (!io.gear && D.r.hazard) { ioWarn('보안경과 실험용 장갑을 먼저 착용해요'); return; } ioReg2(D, t, ml); });
+  for (const D of io.regs) ioDropperStep(D, dt, (t, ml) => { if (!io.gear && D.r.hazard) { ioWarn('보안경과 실험용 장갑을 먼저 착용해요'); accident('io-skin'); return; } ioReg2(D, t, ml); });
   for (const C of io.clips) { if ((C.o.held || C.o.desk) && C.on) { C.on = null; log('집게 전극을 뗐어요'); ioChanged(); } ioWire(C); }
   const P = io.psuState, path = ioPath(); io.I = P.on && path.ok ? P.V / (IO2.R0 / path.f) * 1000 : 0; // mA
   if (P.on && io.I > 0.05) {
@@ -8924,7 +8928,7 @@ function dxSwab0(dt) {
     const t = tipLab(o), mv = sw.last ? Math.hypot(t.x - sw.last.x, t.z - sw.last.z, t.y - sw.last.y) / Math.max(dt, 1e-3) : 0; sw.last = t.clone();
     const twirl = o.desk || mv > 0.015 ? dt : dt * 0.25;
     const v = dx.vials.find(v => Math.hypot(t.x - v.x, t.z - v.z) < 0.009 && t.y < 0.03);
-    if (v) { if (!dx.S.gear) { dxWarn('마스크와 실험용 장갑을 먼저 착용해요'); continue; }
+    if (v) { if (!dx.S.gear) { dxWarn('마스크와 실험용 장갑을 먼저 착용해요'); accident('dx-mask'); continue; }
       if (W.used) { dxWarn('이미 쓴 면봉이에요. 새 면봉으로 채취해요'); continue; }
       if (W.p && W.p !== v.p.k) { if (!W.mixMsg) { W.mixMsg = true; W.mix = true; dxWarn('한 면봉으로 두 사람의 시료를 채취하면 결과를 믿을 수 없어요'); } }
       if (!W.p) { recordUndo(`${v.p.name} 시료 채취`); W.p = v.p.k; }
@@ -9527,7 +9531,7 @@ function ezDropperStep(dt) {
   else if (D.squeeze && D.fill <= 0 && !D.inSrc && !D.emptyMsg) { D.emptyMsg = true; log('스포이트가 비었어요. 병에 담그고 짜는 것을 놓으면 채워져요'); } else if (!D.squeeze) D.emptyMsg = false;
 }
 function ezAddH2O2(T, ml) {
-  const U = ez.S.tubes[T.i]; if (!ez.S.gear) { ezWarn('보안경과 실험용 장갑을 먼저 착용해요'); return; }
+  const U = ez.S.tubes[T.i]; if (!ez.S.gear) { ezWarn('보안경과 실험용 장갑을 먼저 착용해요'); accident('ez-skin'); return; }
   if (U.vol + ml > 9) { ezWarn('시험관이 넘칠 것 같아요'); return; }
   if (!U.addMark) { recordUndo(`시험관 ${T.t}에 과산화 수소수`); U.addMark = true; }
   const wasSpent = U.pc && U.H < 0.15 && U.made > 20; U.vol += ml; U.H += ml;
@@ -11658,7 +11662,7 @@ const LVMAP = { fall: FALL_LV, mom: MO_LV, spec: SPEC_LV, ion: IO_LV, dx: DX_LV,
 /* ================= start / switch experiment ================= */
 function startExp(exp, level) {
   level = lvFix(exp, level);
-  sharpenText(); zvClose();
+  sharpenText(); zvClose(); accReset(); if (rep.open) repClose();
   for (const st of inputs) if (st.holding) release(st);
   if (deskObj) deskDrop(false);
   state.exp = exp; state.level = level; menuSel = { exp, level };
@@ -12035,8 +12039,8 @@ addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.code === 'KeyY') { e.preventDefault(); redo(); return; }
   if (e.code === 'KeyP' && !e.ctrlKey && !e.metaKey && !e.repeat) { diagStart(); return; }
   if (e.code === 'Space' && deskObj && (deskObj.kind === 'dropper' || deskObj.onSqueeze)) { e.preventDefault(); if (!e.repeat) setSqueeze(deskObj, true); }
-  if (e.code === 'KeyR' && EXP === em) flipMagnet();
-  if (e.code === 'Escape' && deskObj) deskDrop();
+  if (e.code === 'KeyR' && EXP === em && !acc.open) flipMagnet();
+  if (e.code === 'Escape' && deskObj) deskDrop(); else if (e.code === 'Escape' && acc.open) accClose();
 });
 addEventListener('keyup', e => { if (e.code === 'Space' && deskObj) setSqueeze(deskObj, false); });
 
@@ -12044,14 +12048,15 @@ addEventListener('keyup', e => { if (e.code === 'Space' && deskObj) setSqueeze(d
 const bar = $('#bar');
 function renderBar() {
   if (!EXP || renderer.xr.isPresenting) return;
-  const items = [...EXP.bar(), { id: 'tidy', label: '정리', disabled: !looseGrabs().length }, { id: 'undo', label: '되돌리기', disabled: !hist.past.length }, { id: 'redo', label: '다시 실행', disabled: !hist.future.length }, { id: 'sheet', label: '결과 기록', pressed: !$('#drawer').hidden }];
+  const items = [...EXP.bar(), { id: 'tidy', label: '정리', disabled: !looseGrabs().length }, { id: 'undo', label: '되돌리기', disabled: !hist.past.length }, { id: 'redo', label: '다시 실행', disabled: !hist.future.length }, { id: 'sheet', label: '결과 기록', pressed: !$('#drawer').hidden }, { id: 'report', label: '보고서' }];
+  if (acc.open) items.splice(0, items.length, { id: 'acc-re', label: '장면 다시 보기' }, { id: 'acc-x', label: '실험으로 돌아가기', primary: true });
   bar.innerHTML = items.map(b => `<button data-id="${b.id}"${b.hold ? ' data-hold="1"' : ''}${b.primary ? ' class="primary"' : ''}${b.pressed != null ? ` aria-pressed="${!!b.pressed}"` : ''}${b.disabled ? ' disabled' : ''}>${esc(b.label)}</button>`).join('');
   $('#dUndo').disabled = !hist.past.length; $('#dRedo').disabled = !hist.future.length;
 }
 bar.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.dataset.hold) return;
   ensureAudio(); glideArm(); const id = b.dataset.id;
-  if (id === 'undo') undo(); else if (id === 'redo') redo(); else if (id === 'sheet') toggleDrawer(); else if (id === 'tidy') tidyUp(); else EXP.barAction(id);
+  if (id === 'undo') undo(); else if (id === 'redo') redo(); else if (id === 'sheet') toggleDrawer(); else if (id === 'report') repOpen(); else if (id === 'acc-re') accGo(0); else if (id === 'acc-x') accClose(); else if (id === 'tidy') tidyUp(); else EXP.barAction(id);
   renderBar(); markScreens();
 });
 bar.addEventListener('pointerdown', e => { const b = e.target.closest('button[data-hold]'); if (!b || b.disabled) return; e.preventDefault(); ensureAudio(); EXP.hold(b.dataset.id, true); });
@@ -12088,13 +12093,14 @@ function renderDrawer() {
   const cmsg = cs.filled ? `<p class="cmsg ${cs.correct ? 'ok' : 'bad'}">${cs.correct ? '결론이 실험 결과와 맞아요.' : '빨간 빈칸을 실험 결과와 비교해 다시 생각해 보세요.'}</p>` : '';
   let pred = '';
   if (EXP === em && em.predict) pred = `<p class="sec">바늘 방향 예측</p>` + EM_SCEN.map((sc, i) => { const r = em.predRes[i], p = em.preds[i]; return `<div class="pred"><span>${esc(sc.t)}${r ? ` — 결과 ${esc(r)} ${r === p ? '✓' : '✗'}` : ''}</span>${['왼쪽', '오른쪽'].map(d => `<button data-pred="${i}" data-d="${d}" aria-pressed="${p === d}">${d}</button>`).join('')}</div>`; }).join('');
-  dBody.innerHTML = `<p class="cond">${esc(EXP.name)} · ${esc(lvName(EXP.key, state.level))} | ${esc(EXP.conditionText())} | ${esc(TODAY)}</p><p class="sec">실험 결과 (자동 기록)</p>${table}<p class="sec">${esc(gd.title)}</p>${graphSVG(gd)}<p class="sec">결론 정리</p>${concl}${cmsg}${pred}<p class="sec">미션</p><ul class="mis">${ms.map(m => `<li class="${m.done ? 'ok' : ''}"><i>${m.done ? '✓' : ''}</i><span>${esc(m.t)}</span></li>`).join('')}</ul>`;
+  dBody.innerHTML = `<p class="cond">${esc(EXP.name)} · ${esc(lvName(EXP.key, state.level))} | ${esc(EXP.conditionText())} | ${esc(TODAY)}</p><p class="sec">실험 결과 (자동 기록)</p>${table}<p class="sec">${esc(gd.title)}</p>${graphSVG(gd)}<p class="sec">결론 정리</p>${concl}${cmsg}${pred}<p class="sec">미션</p><ul class="mis">${ms.map(m => `<li class="${m.done ? 'ok' : ''}"><i>${m.done ? '✓' : ''}</i><span>${esc(m.t)}</span></li>`).join('')}</ul>${accFor().length ? `<p class="sec">안전사고 체험</p><ul class="mis">${accFor().map(a => `<li class="${acc.log[a.id] ? 'ok' : ''}"><i>${acc.log[a.id] ? '✓' : ''}</i><span>${esc(a.name)}</span></li>`).join('')}</ul>` : ''}`;
   drawerDirty = false; drawerLast = performance.now();
 }
 dBody.addEventListener('change', e => { const sel = e.target.closest('select[data-c]'); if (!sel) return; setConcl(sel.dataset.c, sel.value); sel.blur(); drawerDirty = true; });
 dBody.addEventListener('click', e => { const b = e.target.closest('button[data-pred]'); if (!b) return; recordUndo('바늘 방향 예측'); const i = +b.dataset.pred; em.preds[i] = b.dataset.d; em.predRes[i] = null; checkMissions(); });
 function exportRows() { const td = EXP.tableData(); return [td.cols.map(c => c.t), ...td.rows.map(r => r.map(cellText))]; }
 function flash(btn, text) { const old = btn.textContent; btn.textContent = text; setTimeout(() => { btn.textContent = old; }, 1400); }
+$('#btnReport').addEventListener('click', () => repOpen());
 $('#btnCopy').addEventListener('click', e => {
   const rows = exportRows(), head = `${EXP.name} (${lvName(EXP.key, state.level)}) ${EXP.conditionText()} ${TODAY}${studentName ? ' ' + studentName : ''}`;
   const txt = head + '\n' + rows.map(r => r.join('\t')).join('\n');
@@ -12168,7 +12174,7 @@ async function checkXR() {
   else xrNote.textContent = '이 화면에서는 VR/AR을 켤 수 없어요. 갤럭시 XR·퀘스트3 브라우저에서 이 페이지를 직접 열면 버튼이 켜집니다.';
 }
 async function enterXR(mode) {
-  ensureAudio(); if (deskObj) deskDrop();
+  ensureAudio(); if (deskObj) deskDrop(); accClose(true);
   if (!EXP) { startEl.hidden = true; startExp(stSel.exp, stSel.level); }
   let session = null; floorRef = true;
   const opt = ['hand-tracking', 'bounded-floor', 'layers'];
@@ -12192,6 +12198,7 @@ async function enterXR(mode) {
   { const ref = renderer.xr.getReferenceSpace(); if (ref && ref.addEventListener) ref.addEventListener('reset', () => { if (!renderer.xr.isPresenting) return; placed = false; if (typeof IMM !== 'undefined' && IMM.on) setTimeout(immAnchor, 60); }); } // 헤드셋의 화면 재정렬(갤럭시 XR: 오른쪽 터치패드 길게)
   if (userQuality) setTimeout(() => log('VR에서는 부드럽게 움직이도록 보통 화질로 시작해요. 메뉴에서 고화질로 바꿀 수 있어요', true), 1500);
   session.addEventListener('end', () => {
+    accClose(true); if (rep.open) repClose();
     arMode = false; room.visible = bench.visible = true; scene.background = BG; renderer.setClearColor(0x000000, 1);
     for (const st of inputs) { if (st.holding) release(st); st.viz.g.visible = false; st.cursor.visible = false; }
     labRoot.position.set(0, 0.9, 0); labRoot.rotation.set(0, 0, 0); placed = true;
@@ -12211,6 +12218,377 @@ function placeLab(frame) {
   placed = true; log('실험대를 눈앞에 맞췄어요', true);
 }
 
+/* ================= 안전사고 체험 =================
+   A slip in the experiment (no goggles, a hot tube in a bare hand …) opens a short staged replay: two mannequins side by side, one as the
+   student did it and one with the right protection. Then the group picks the first thing to do and gets the first aid and the prevention.
+   The experiment is frozen behind it and goes back to a safe state afterwards. Nobody is shown injured: marks are plain coloured patches. */
+const ACC = [
+  { id: 'ox-goggles', exp: 'ox', kind: 'splash', name: '보안경 없이 가열하기', title: '뜨거운 가루가 얼굴로 튀었어요!',
+    what: '보안경을 쓰지 않고 시험관을 가열했더니, 입구 쪽으로 튄 가루가 눈에 들어갔어요.', why: '가열하면 시험관 속 기체가 갑자기 팽창해 가루가 밖으로 튈 수 있어요. 눈은 튀는 물질을 스스로 막지 못해요.',
+    q: '눈에 가루가 들어갔을 때 가장 먼저 할 일은?', opts: [['눈을 비벼서 가루를 빼낸다', 0, '비비면 가루가 눈의 겉면을 긁어 더 다칠 수 있어요.'], ['흐르는 물로 15분 이상 씻는다', 1, '눈꺼풀을 벌리고 흐르는 물로 충분히 씻어요.'], ['안약을 넣고 실험을 계속한다', 0, '물질을 먼저 씻어 내야 해요. 실험은 바로 멈춰요.']],
+    aid: '도움을 청하고 흐르는 물로 15분 이상 씻은 뒤, 선생님과 함께 병원에 가요.', prev: '가열하기 전에 보안경과 내열 장갑을 착용하고, 시험관 입구는 사람이 없는 쪽을 향하게 해요.',
+    at: () => ox.lamp.o.root.position, done: () => { const h = hist.past[hist.past.length - 1], L = ox.lamp; if (h && h.label === '알코올램프에 불 붙이기') undo(); else { L.lit = false; L.flame.visible = false; oxChanged(); } return '안전을 위해 불을 껐어요. 보안경과 장갑을 착용하고 다시 불을 붙여요'; }, lab: ['보안경 없음', '보안경 착용'] },
+  { id: 'ox-hot', exp: 'ox', kind: 'hot', name: '뜨거운 시험관을 맨손으로 잡기', title: '앗, 뜨거워! 손을 데었어요',
+    what: '방금까지 가열한 시험관을 맨손으로 잡았어요.', why: '유리는 뜨거워도 겉모습이 차가울 때와 똑같아요. 불을 끈 뒤에도 한동안 화상을 입을 만큼 뜨거워요.',
+    q: '손을 데었을 때 가장 먼저 할 일은?', opts: [['얼음을 상처에 바로 댄다', 0, '얼음을 바로 대면 피부가 얼어 더 상할 수 있어요.'], ['치약이나 연고부터 바른다', 0, '열이 빠져나가지 못하고 감염될 수도 있어요.'], ['시원한 흐르는 물로 20분쯤 식힌다', 1, '얼음물이 아니라 시원한 흐르는 물로 충분히 식혀요.']],
+    aid: '시원한 흐르는 물로 20분쯤 식히고, 물집은 터뜨리지 않은 채 선생님께 알려요.', prev: '가열한 유리는 충분히 식힌 뒤 옮기고, 급하면 내열 장갑이나 집게를 써요.',
+    at: () => ox.tube.o.root.position, done: () => '시험관은 아직 뜨거워요. 내열 장갑을 끼거나 식을 때까지 기다려요', lab: ['맨손', '내열 장갑'] },
+  { id: 'ox-back', exp: 'ox', kind: 'crack', name: '고무관을 두고 불부터 끄기', title: '석회수가 역류해 시험관이 깨졌어요!',
+    what: '고무관 끝이 석회수에 잠긴 채 불을 껐더니, 석회수가 시험관으로 빨려 들어갔어요.', why: '시험관이 식으면 속의 기체가 수축해 압력이 낮아져요. 빨려 온 차가운 석회수가 뜨거운 유리에 닿으면 유리가 깨질 수 있어요.',
+    q: '시험관이 깨졌을 때 가장 먼저 할 일은?', opts: [['물러서서 선생님께 알린다', 1, '뜨거운 유리 조각에서 떨어진 다음 바로 알려요.'], ['손으로 유리 조각을 줍는다', 0, '조각은 날카롭고 뜨거워요. 맨손으로 만지지 않아요.'], ['찬물을 부어 식힌다', 0, '뜨거운 유리에 찬물을 부으면 더 깨지며 튈 수 있어요.']],
+    aid: '불이 꺼졌는지 확인하고 물러서요. 조각은 선생님이 빗자루나 집게로 치워요.', prev: '가열을 멈출 때는 고무관을 석회수에서 먼저 빼고, 그다음에 불을 꺼요.',
+    at: () => ox.tube.o.root.position, done: () => ox.tube.cracked ? '[새 시험관으로 다시]를 눌러, 고무관을 먼저 빼고 불을 꺼 봐요' : '다음에는 고무관을 먼저 빼고 불을 꺼 봐요', lab: ['불을 먼저 껐을 때', '고무관을 먼저 뺐을 때'] },
+  { id: 'ca-dust', exp: 'cao', kind: 'dust', mask: true, name: '보호구 없이 산화 칼슘 가루 다루기', title: '산화 칼슘 가루가 눈과 코로 날렸어요!',
+    what: '마스크와 보안경 없이 산화 칼슘 가루를 다루었더니, 가루가 날려 얼굴에 닿았어요.', why: '산화 칼슘은 눈물이나 땀 같은 물과 만나 열을 내고, 강한 염기성인 수산화 칼슘이 되어 눈과 피부를 상하게 해요.',
+    q: '눈에 산화 칼슘이 들어갔을 때 가장 먼저 할 일은?', opts: [['식초로 중화한다', 0, '눈에 산을 넣으면 더 위험해요. 중화하려고 하지 않아요.'], ['많은 양의 흐르는 물로 바로 씻는다', 1, '15분 이상 계속 씻고 바로 병원에 가요.'], ['눈물이 씻어 내도록 눈을 감고 기다린다', 0, '적은 눈물과 반응해 오히려 열이 나요. 바로 씻어야 해요.']],
+    aid: '많은 양의 흐르는 물로 15분 이상 씻고, 바로 병원에 가요. 피부의 마른 가루는 먼저 털어 내고 씻어요.', prev: '보안경·마스크·보호 장갑을 먼저 착용하고, 가루는 천천히 조금씩 옮겨요.',
+    at: () => V3(0, 0.08, 0), done: () => '보안경·마스크·보호 장갑을 먼저 착용하고 가루를 다뤄요', lab: ['보호구 없음', '보안경·마스크 착용'] },
+  { id: 'ca-hot', exp: 'cao', kind: 'hot', beaker: true, name: '뜨거워진 비커를 맨손으로 잡기', title: '앗, 뜨거워! 불이 없는데도 데었어요',
+    what: '산화 칼슘이 반응하고 있는 비커를 맨손으로 잡았어요.', why: '물과 산화 칼슘의 반응은 열을 내놓아요. 불을 쓰지 않아도 비커가 화상을 입을 만큼 뜨거워질 수 있어요.',
+    q: '손을 데었을 때 가장 먼저 할 일은?', opts: [['시원한 흐르는 물로 20분쯤 식힌다', 1, '충분히 식혀야 화상이 깊어지지 않아요.'], ['손을 흔들어 말린다', 0, '열이 피부에 남아 화상이 깊어져요.'], ['얼음을 상처에 바로 댄다', 0, '얼음을 바로 대면 피부가 얼어 더 상할 수 있어요.']],
+    aid: '시원한 흐르는 물로 20분쯤 식혀요. 묻은 용액이 있으면 함께 씻어 내고 선생님께 알려요.', prev: '보호 장갑을 끼고, 온도계로 식었는지 확인한 뒤 옮겨요.',
+    at: () => V3(0, 0.06, 0), done: () => '비커가 식을 때까지 기다리거나 보호 장갑을 껴요', lab: ['맨손', '보호 장갑'] },
+  { id: 'ca-foil', exp: 'cao', lv: [1], kind: 'foil', name: '발열 용기에 알루미늄박 넣기', title: '알루미늄박에서 수소 기체가 나왔어요!',
+    what: '산화 칼슘과 물이 반응하는 용기에 알루미늄박이 닿아 기포가 생기고, 뚜껑이 들썩였어요.', why: '알루미늄은 산화 칼슘 수용액 같은 염기성 용액과 반응해 불이 잘 붙는 수소 기체를 만들어요. 용기를 꽉 막으면 압력도 커져요.',
+    q: '용기에서 기체가 계속 나올 때 가장 먼저 할 일은?', opts: [['뚜껑을 손으로 꽉 누른다', 0, '압력이 커져 뜨거운 용액이 튈 수 있어요.'], ['라이터로 어떤 기체인지 확인한다', 0, '수소에 불이 붙으면 폭발할 수 있어요.'], ['불씨를 멀리하고 물러나 환기한다', 1, '기체가 모이지 않게 하고 선생님께 알려요.']],
+    aid: '불씨를 멀리하고 창문을 열어 환기한 뒤, 물러서서 선생님께 알려요.', prev: '발열 용기에는 알루미늄 그릇이나 알루미늄박을 넣지 않고, 뚜껑은 완전히 막지 않아요.',
+    at: () => V3(0, 0.1, 0), done: () => '알루미늄박은 꺼내고, 다른 그릇에 음식을 담아 다시 해 봐요', lab: ['알루미늄박 있음', '알루미늄박 없음'] },
+  { id: 'cu-skin', exp: 'cu', kind: 'drip', col: 0x9cc4e6, mark: 0x3a2e2a, name: '맨손으로 수용액 비커 다루기', title: '질산 은 수용액이 손에 묻었어요!',
+    what: '장갑 없이 비커를 다루다 수용액이 손등에 튀었어요. 묻은 자리가 시간이 지나며 검게 변했어요.', why: '피부에 묻은 질산 은에서 은이 생기며 검은 얼룩이 남아요. 진하거나 오래 닿으면 피부가 상하고, 눈에 들어가면 더 위험해요.',
+    q: '수용액이 손에 묻었을 때 가장 먼저 할 일은?', opts: [['휴지로 닦고 계속한다', 0, '닦기만 하면 용액이 피부에 남고 넓게 번져요.'], ['흐르는 물로 충분히 씻는다', 1, '색이 변하기 전에 바로 씻어 내요.'], ['검게 변하는지 지켜본다', 0, '변한 뒤에는 이미 피부와 반응한 거예요.']],
+    aid: '흐르는 물로 15분 이상 씻고 선생님께 알려요. 검은 얼룩은 억지로 문지르지 않아요.', prev: '보안경과 실험용 장갑을 먼저 착용하고, 남은 용액은 폐수통에 모아요.',
+    at: () => V3(0, 0.08, 0), done: () => '보안경과 실험용 장갑을 먼저 착용하고 비커를 들어요', lab: ['맨손', '실험용 장갑'] },
+  { id: 'ab-spill', exp: 'ab', kind: 'drip', col: 0x8fc0f0, mark: 0xd0503c, name: '용액을 여러 번 흘리기', title: '흘린 용액이 손에 닿았어요!',
+    what: '홈 밖에 흘린 용액을 그대로 두었더니 손이 닿았어요. 산과 염기는 투명해서 물처럼 보여요.', why: '산과 염기는 피부를 상하게 해요. 특히 수산화 나트륨 같은 염기는 미끈거리며 피부 속까지 스며들 수 있어요.',
+    q: '염기성 용액이 손에 묻었을 때 가장 먼저 할 일은?', opts: [['산을 발라 중화한다', 0, '중화하면서 열이 나고, 산에 또 다칠 수 있어요.'], ['흐르는 물로 15분 이상 씻는다', 1, '산이든 염기든 먼저 흐르는 물로 충분히 씻어요.'], ['마를 때까지 기다린다', 0, '물이 마르면 용액이 더 진해져 위험해요.']],
+    aid: '묻은 자리를 흐르는 물로 15분 이상 씻고 선생님께 알려요.', prev: '실제 실험에서는 보안경과 장갑을 착용해요. 스포이트는 홈 바로 위에서 짜고, 흘린 용액은 바로 닦아요.',
+    at: () => V3(0, 0.03, 0.05), done: () => '스포이트를 홈 바로 위에 대고 한 방울씩 짜 봐요', lab: ['맨손', '실험용 장갑'] },
+  { id: 'acid-spill', exp: 'acid', kind: 'drip', col: 0x8fc0f0, mark: 0xd0503c, name: '염산·수산화 나트륨을 흘리기', title: '흘린 용액이 손에 닿았어요!',
+    what: '염산이나 수산화 나트륨 수용액을 홈 밖에 여러 번 흘려 손이 닿았어요.', why: '염산과 수산화 나트륨 수용액은 모두 투명해서 물처럼 보이지만 피부와 눈을 상하게 해요.',
+    q: '손에 묻은 염산은 어떻게 처리할까요?', opts: [['흐르는 물로 15분 이상 씻는다', 1, '묽혀서 씻어 내는 것이 가장 먼저예요.'], ['수산화 나트륨으로 중화한다', 0, '중화 반응은 열을 내고, 염기에 또 다칠 수 있어요.'], ['옷에 문질러 닦는다', 0, '옷에 스며든 용액이 피부에 계속 닿아요.']],
+    aid: '묻은 자리를 흐르는 물로 15분 이상 씻고 선생님께 알려요.', prev: '실제 실험에서는 보안경과 장갑을 착용해요. 중화 반응은 홈판 안에서만 일으켜요.',
+    at: () => V3(0, 0.03, 0.05), done: () => '스포이트를 홈 바로 위에 대고 한 방울씩 짜 봐요', lab: ['맨손', '실험용 장갑'] },
+  { id: 'ez-skin', exp: 'enz', kind: 'drip', col: 0x9fd0f4, mark: 0xffffff, name: '보호구 없이 과산화 수소수 다루기', title: '과산화 수소수가 손에 묻었어요!',
+    what: '장갑 없이 과산화 수소수를 다루다 손에 묻었어요. 묻은 자리가 하얗게 변하고 따끔거려요.', why: '과산화 수소가 피부 속에서 분해되며 산소 기포가 생겨 하얗게 보여요. 진한 용액일수록 피부와 눈이 많이 상해요.',
+    q: '과산화 수소수가 손에 묻었을 때 가장 먼저 할 일은?', opts: [['바로 흐르는 물로 씻는다', 1, '하얗게 변하기 전이라도 바로 씻어요.'], ['소독약이니 그대로 둔다', 0, '실험용은 소독용보다 진할 수 있어요.'], ['장갑을 껴서 덮는다', 0, '용액이 장갑 안에 갇혀 피부에 계속 닿아요.']],
+    aid: '흐르는 물로 15분 이상 씻고, 눈에 들어갔다면 씻은 뒤 바로 병원에 가요.', prev: '보안경과 실험용 장갑을 착용하고, 시험관 입구는 사람이 없는 쪽을 향하게 해요.',
+    at: () => V3(0, 0.1, 0), done: () => '보안경과 실험용 장갑을 먼저 착용해요', lab: ['맨손', '실험용 장갑'] },
+  { id: 'sp-hot', exp: 'spec', lv: [0], kind: 'hot', glow: true, name: '빛나던 방전관을 맨손으로 잡기', title: '앗, 뜨거워! 손을 데었어요',
+    what: '방금까지 빛나던 방전관을 맨손으로 잡았어요.', why: '방전관은 빛을 내는 동안 뜨거워지고, 전원을 꺼도 바로 식지 않아요.',
+    q: '손을 데었을 때 가장 먼저 할 일은?', opts: [['장갑을 끼고 계속한다', 0, '덴 손에 장갑을 끼면 열이 빠져나가지 못해요.'], ['시원한 흐르는 물로 20분쯤 식힌다', 1, '실험을 멈추고 바로 식혀요.'], ['치약을 바른다', 0, '열이 빠져나가지 못하고 감염될 수도 있어요.']],
+    aid: '시원한 흐르는 물로 20분쯤 식히고 선생님께 알려요.', prev: '내열 장갑을 끼고, 전원을 끈 뒤 충분히 식혀서 갈아 끼워요.',
+    at: () => spec.socket, done: () => '내열 장갑을 먼저 끼고 방전관을 바꿔요', lab: ['맨손', '내열 장갑'] },
+  { id: 'sp-shock', exp: 'spec', lv: [0], kind: 'shock', name: '전원을 켠 채 방전관 빼기', title: '찌릿! 전기가 몸으로 흘렀어요',
+    what: '전원이 켜진 방전관 전극에 손이 닿아 감전되었어요.', why: '기체 방전관은 수천 볼트의 높은 전압으로 빛을 내요. 전원이 켜진 동안 전극을 만지면 전류가 몸으로 흐를 수 있어요.',
+    q: '친구가 감전되었을 때 가장 먼저 할 일은?', opts: [['친구를 손으로 잡아당긴다', 0, '도우려는 사람까지 함께 감전될 수 있어요.'], ['물을 뿌린다', 0, '물기가 있으면 전류가 더 잘 흘러 위험해요.'], ['전원을 먼저 끈다', 1, '스위치를 끄거나 플러그를 뽑은 다음에 다가가요.']],
+    aid: '전원을 먼저 끄고 선생님을 불러요. 의식이 없으면 119에 신고해요.', prev: '전원을 끄고, 불빛이 꺼진 것을 확인한 뒤에 방전관을 만져요.',
+    at: () => spec.socket, done: () => '전원을 꺼 두었어요. 이제 방전관을 바꿔 끼워요', lab: ['전원 켜짐', '전원 끔'] },
+  { id: 'io-skin', exp: 'ion', lv: [0, 2], kind: 'drip', mark: 0xc05a48, col: 0x9cc4e6, name: '보호구 없이 시약 다루기', title: '시약이 손에 묻었어요!',
+    what: '보안경과 장갑 없이 시약을 다루다 손에 묻었어요. 이 손으로 눈을 비비면 눈까지 다칠 수 있어요.', why: '겉모습만으로는 위험한 시약인지 알 수 없어요. 피부를 자극하거나 물들이는 물질도 있어요.',
+    q: '시약이 손에 묻었을 때 가장 먼저 할 일은?', opts: [['냄새를 맡아 무엇인지 알아본다', 0, '손에 묻은 시약을 코에 가까이 대지 않아요.'], ['바지에 닦는다', 0, '옷에 묻은 시약이 피부에 계속 닿아요.'], ['흐르는 물로 충분히 씻는다', 1, '씻기 전에는 얼굴을 만지지 않아요.']],
+    aid: '흐르는 물로 15분 이상 씻고, 어떤 시약인지 선생님께 알려요.', prev: '보안경과 실험용 장갑을 먼저 착용하고, 시약 이름표를 확인해요.',
+    at: () => V3(0, 0.05, 0), done: () => '보안경과 실험용 장갑을 먼저 착용해요', lab: ['맨손', '실험용 장갑'] },
+  { id: 'dx-mask', exp: 'dx', lv: [0], kind: 'dust', virus: true, mask: true, noGoggle: true, name: '마스크 없이 환자 시료 다루기', title: '시료 속 병원체를 들이마셨어요!',
+    what: '마스크와 장갑 없이 시료 튜브를 열었더니, 눈에 보이지 않는 작은 방울이 코와 입으로 들어왔어요.', why: '환자 시료에는 살아 있는 바이러스나 세균이 있을 수 있어요. 튜브를 열거나 저을 때 작은 방울이 공기 중으로 퍼져요.',
+    q: '맨손과 맨얼굴로 시료를 다루었다면 가장 먼저 할 일은?', opts: [['비누로 손을 30초 이상 씻고 알린다', 1, '얼굴을 만지기 전에 씻고, 선생님께 바로 알려요.'], ['증상이 나타날 때까지 기다린다', 0, '증상이 없어도 다른 사람에게 옮길 수 있어요.'], ['지금이라도 마스크를 쓰고 계속한다', 0, '이미 노출되었으니 멈추고 씻는 것이 먼저예요.']],
+    aid: '실험을 멈추고 비누로 손을 30초 이상 씻은 뒤, 선생님께 알리고 몸 상태를 살펴요.', prev: '마스크와 실험용 장갑을 먼저 착용하고, 쓴 면봉은 의료 폐기물 통에 버려요.',
+    at: () => V3(0, 0.05, 0.05), done: () => '마스크와 실험용 장갑을 먼저 착용해요', lab: ['마스크 없음', '마스크 착용'] }
+];
+const accFor = (k = state.exp, lv = state.level) => ACC.filter(a => a.exp === k && (!a.lv || a.lv.includes(lv)));
+const acc = { open: false, cur: null, page: 0, pick: -1, tries: 0, t: 0, st: null, pend: null, seen: {}, log: {}, burst: [], picks: [] };
+/* called from the experiments the moment a slip happens; the replay follows once per start of an experiment */
+function accident(id, delay = 0.9) {
+  const a = ACC.find(q => q.id === id); if (!a || acc.open || acc.pend || acc.seen[id] || EXP !== EXPS[a.exp] || (a.lv && !a.lv.includes(state.level))) return;
+  if (diag.on) return;
+  acc.seen[id] = true; acc.pend = { a, t: delay };
+  let p = null; try { p = a.at(); } catch (e) { /* no place: no puff */ } accPuff(p);
+  for (const st of inputs) haptic(st, 0.8, 120);
+}
+function accReset() { acc.pend = null; acc.seen = {}; acc.log = {}; acc.drops = 0; if (acc.open) accClose(true); }
+function accSpill(id) { acc.drops = (acc.drops || 0) + 1; if (acc.drops >= 3) accident(id, 0.5); }
+
+/* a short puff where it happened */
+function accPuff(p) {
+  if (!p) return; if (!acc.puff) { acc.puff = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.85, depthWrite: false }), 24); acc.puff.frustumCulled = false; acc.puff.count = 0; labRoot.add(acc.puff); }
+  acc.burst = Array.from({ length: 24 }, () => { const a = rand() * 6.283, r = 0.1 + rand() * 0.18; return { p: V3(p.x, p.y + 0.05, p.z), v: V3(Math.cos(a) * r, 0.15 + rand() * 0.3, Math.sin(a) * r), t: 0 }; });
+}
+const _am = new THREE.Matrix4(), _aq = new THREE.Quaternion(), _as = V3(), _ap = V3(), _ac = new THREE.Color();
+function accTick(dt) {
+  if (acc.burst.length) { let n = 0; for (const b of acc.burst) { b.t += dt; b.v.y -= 0.9 * dt; b.p.addScaledVector(b.v, dt); const k = Math.max(0, 1 - b.t / 0.7); acc.puff.setMatrixAt(n++, _am.compose(b.p, _aq.identity(), _as.setScalar(0.004 * k + 1e-5))); } acc.puff.count = n; acc.puff.instanceMatrix.needsUpdate = true; if (acc.burst[0].t > 0.7) { acc.burst.length = 0; acc.puff.count = 0; } }
+  if (acc.pend) { acc.pend.t -= dt; if (acc.pend.t <= 0) { const a = acc.pend.a; acc.pend = null; accOpen(a); } }
+  if (acc.open) { acc.t += dt; accAnim(acc.t); shadowDirty = true; }
+}
+
+/* ---- the stage ---- */
+const ACC_X = 0.165, ACC_Z = -0.2, ACC_Y = 0.225;
+function accFace(G) {
+  const F = new THREE.Group(), skin = new THREE.MeshStandardMaterial({ color: 0xe4d8cc, roughness: 0.6 }), dark = new THREE.MeshStandardMaterial({ color: 0x2b3236, roughness: 0.4 });
+  const add = (geo, mat, x, y, z, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = true; F.add(m); return m; };
+  const S = new THREE.SphereGeometry(1, 32, 24);
+  add(S, skin, 0, 0.1, 0, 0.05, 0.064, 0.054); add(new THREE.CylinderGeometry(0.02, 0.026, 0.05, 24), skin, 0, 0.03, -0.004); add(new THREE.CylinderGeometry(0.05, 0.062, 0.014, 32), skin, 0, 0.007, -0.004);
+  add(S, skin, 0, 0.09, 0.055, 0.007, 0.012, 0.009); for (const s of [-1, 1]) add(S, skin, s * 0.05, 0.098, -0.002, 0.008, 0.015, 0.011);
+  const open = new THREE.Group(), shut = new THREE.Group(); F.add(open, shut);
+  for (const s of [-1, 1]) {
+    const w = add(S, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 }), s * 0.019, 0.111, 0.0455, 0.0095, 0.0075, 0.006), p = add(S, dark, s * 0.019, 0.111, 0.0505, 0.0045, 0.0052, 0.003); open.add(w, p);
+    for (const k of [-1, 1]) { const l = add(new THREE.CylinderGeometry(0.0014, 0.0014, 0.013, 8), dark, s * 0.019, 0.111 + k * 0.0026, 0.0525); l.rotation.z = Math.PI / 2 + s * k * 0.42; shut.add(l); }
+    add(new THREE.BoxGeometry(0.018, 0.0025, 0.004), dark, s * 0.02, 0.126, 0.048).rotation.z = -s * 0.12;
+  }
+  const mouth = add(new THREE.TorusGeometry(0.009, 0.0016, 8, 20, Math.PI), dark, 0, 0.066, 0.0465), oh = add(new THREE.TorusGeometry(0.0055, 0.0018, 8, 20), dark, 0, 0.064, 0.047);
+  const mk = (x, y, z, sc) => { const m = new THREE.Mesh(new THREE.CircleGeometry(sc, 24), new THREE.MeshBasicMaterial({ color: 0xd8402c, map: softTex, transparent: true, opacity: 0, depthWrite: false })); m.position.set(x, y, z); m.renderOrder = 4; F.add(m); return m; };
+  const marks = [mk(-0.019, 0.111, 0.0575, 0.019), mk(0.019, 0.111, 0.0575, 0.019)], nose = mk(0, 0.084, 0.0665, 0.015);
+  // goggles and mask
+  const GG = new THREE.Group(), fr = new THREE.MeshPhysicalMaterial({ color: 0x1f6fd0, roughness: 0.35, clearcoat: 0.4 });
+  const strap = new THREE.Mesh(new THREE.TorusGeometry(0.0525, 0.0032, 10, 48), fr); strap.rotation.x = Math.PI / 2; strap.scale.set(1, 1.08, 2.2); strap.position.set(0, 0.111, -0.0015); GG.add(strap);
+  const lens = new THREE.Mesh(new RoundedBoxGeometry(0.078, 0.031, 0.015, 3, 0.007), new THREE.MeshPhysicalMaterial({ color: 0xd6efff, transparent: true, opacity: 0.32, roughness: 0.03, clearcoat: 1, depthWrite: false })); lens.position.set(0, 0.111, 0.0575); lens.renderOrder = 3; GG.add(lens);
+  for (const [w, h, x, y] of [[0.082, 0.004, 0, 0.1275], [0.082, 0.004, 0, 0.0945], [0.004, 0.035, 0.0395, 0.111], [0.004, 0.035, -0.0395, 0.111]]) { const b = new THREE.Mesh(new RoundedBoxGeometry(w, h, 0.017, 2, 0.0018), fr); b.position.set(x, y, 0.057); GG.add(b); }
+  const MK = new THREE.Group(), mm = new THREE.MeshStandardMaterial({ color: 0xf2f7fa, roughness: 0.9 }); const cup = new THREE.Mesh(S, mm); cup.scale.set(0.035, 0.028, 0.026); cup.position.set(0, 0.073, 0.0435); cup.castShadow = true; MK.add(cup);
+  for (const y of [0.066, 0.082]) { const e = new THREE.Mesh(new THREE.TorusGeometry(0.0495, 0.0011, 8, 40), mm); e.rotation.x = Math.PI / 2; e.scale.set(1, 1.08, 1); e.position.set(0, y, 0); MK.add(e); }
+  F.add(GG, MK); G.add(F); return { F, open, shut, mouth, oh, marks, nose, GG, MK };
+}
+function accHand(G) { // a mannequin hand, palm down, fingers away from the viewer
+  const H = new THREE.Group(), mat = new THREE.MeshStandardMaterial({ color: 0xe4d8cc, roughness: 0.6 }), ms = [];
+  const add = (geo, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; H.add(m); ms.push(m); return m; };
+  add(new RoundedBoxGeometry(0.062, 0.022, 0.064, 5, 0.0105), 0, 0, 0);
+  [[-0.0235, 0.034, 0.0068], [-0.0078, 0.041, 0.0072], [0.0078, 0.038, 0.007], [0.0225, 0.029, 0.0062]].forEach(([x, l, r]) => { const f = add(new THREE.CapsuleGeometry(r, l, 6, 14), x, 0.0005, -0.032 - l / 2); f.rotation.x = Math.PI / 2 - 0.12; });
+  const th = add(new THREE.CapsuleGeometry(0.0078, 0.03, 6, 14), -0.039, -0.002, -0.012); th.rotation.set(Math.PI / 2, 0, -0.75);
+  const w = add(new THREE.CylinderGeometry(0.02, 0.024, 0.06, 24), 0, -0.001, 0.056); w.rotation.x = Math.PI / 2; w.scale.set(1.15, 1, 0.62);
+  const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.029, 0.03, 24), new THREE.MeshStandardMaterial({ color: 0x3f6fd8, roughness: 0.7 })); cuff.rotation.x = Math.PI / 2; cuff.scale.set(1.15, 1, 0.66); cuff.position.set(0, -0.001, 0.05); H.add(cuff);
+  const marks = [[-0.012, 0.004, 0.013], [0.013, -0.01, 0.011], [0.004, 0.016, 0.009]].map(([x, z, r]) => { const m = new THREE.Mesh(new THREE.CircleGeometry(r, 24), new THREE.MeshBasicMaterial({ color: 0xd0503c, map: softTex, transparent: true, opacity: 0, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.set(x, 0.0116, z); m.renderOrder = 4; H.add(m); return m; });
+  const red = new THREE.Mesh(new THREE.CircleGeometry(0.05, 28), new THREE.MeshBasicMaterial({ color: 0xff4a22, map: softTex, transparent: true, opacity: 0, depthWrite: false })); red.rotation.x = -Math.PI / 2; red.position.set(0, 0.0122, -0.034); red.scale.set(0.75, 0.8, 1); red.renderOrder = 4; H.add(red);
+  H.rotation.x = 0.35; G.add(H); return { H, mat, cuff, marks, red };
+}
+function accBuild() {
+  const G = new THREE.Group(); G.visible = false; labRoot.add(G); G.userData.magCopy = true; const st = { G, side: [] };
+  const wood = new THREE.MeshStandardMaterial({ color: 0xa9beb8, roughness: 0.6 });
+  for (const s of [-1, 1]) {
+    const B = new THREE.Group(); B.position.set(s * ACC_X, 0, ACC_Z); G.add(B);
+    const ped = new THREE.Mesh(new RoundedBoxGeometry(0.315, ACC_Y, 0.2, 3, 0.008), wood); ped.position.y = ACC_Y / 2; ped.castShadow = ped.receiveShadow = true; B.add(ped);
+    const tex = canvasTex(640, 104, () => {}), lab = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.0488), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); lab.position.set(0, ACC_Y - 0.029, 0.1012); lab.userData.magCopy = true; B.add(lab);
+    const top = new THREE.Group(); top.position.y = ACC_Y; top.scale.setScalar(1.3); B.add(top);
+    const E = { s, B, top, tex, face: accFace(top), hand: accHand(top), props: {} }; const P = E.props;
+    const prop = n => { const g = new THREE.Group(); top.add(g); P[n] = g; return g; };
+    const mesh = (g, geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = !mat.transparent; g.add(m); return m; };
+    const tubeGeo = new THREE.LatheGeometry([[0, 0], [0.005, 0.0015], [0.008, 0.008], [0.008, 0.1], [0.0092, 0.102]].map(p => new THREE.Vector2(p[0], p[1])), 28);
+    { // tube over a flame (splash)
+      const g = prop('burn'); g.position.set(0.072, 0, 0.055); const t = new THREE.Group(); t.position.set(0.015, 0.028, 0); t.rotation.z = 0.5; t.scale.setScalar(0.62); mesh(t, tubeGeo, M.glassLo, 0, 0, 0); mesh(t, new THREE.CylinderGeometry(0.0068, 0.005, 0.02, 20), M.rubber, 0, 0.013, 0); g.add(t);
+      mesh(g, new THREE.CylinderGeometry(0.012, 0.016, 0.014, 24), M.brass, 0.015, 0.007, 0); E.flame = mesh(g, new THREE.ConeGeometry(0.0055, 0.02, 16), new THREE.MeshBasicMaterial({ color: 0xff9a3c, transparent: true, opacity: 0.85 }), 0.015, 0.023, 0);
+    }
+    { const g = prop('jar'); g.position.set(0.075, 0, 0.06); mesh(g, new THREE.CylinderGeometry(0.017, 0.017, 0.034, 28, 1, true), M.glassLo, 0, 0.017, 0); E.jarFill = mesh(g, new THREE.CylinderGeometry(0.0155, 0.0155, 0.02, 28), new THREE.MeshStandardMaterial({ color: 0xf6f5f0, roughness: 0.95 }), 0, 0.011, 0); }
+    { // hot thing under the hand
+      const g = prop('hot'); E.hotMat = new THREE.MeshStandardMaterial({ color: 0xc7dbe2, roughness: 0.15, transparent: true, opacity: 0.75, emissive: 0xff4a10, emissiveIntensity: 0.4 });
+      E.hotTube = mesh(g, new THREE.CapsuleGeometry(0.009, 0.15, 8, 20), E.hotMat, 0, 0.034, -0.03); E.hotTube.rotation.z = Math.PI / 2; E.hotFeet = [-0.07, 0.07].map(x => mesh(g, new THREE.BoxGeometry(0.01, 0.026, 0.024), M.dark, x, 0.013, -0.03));
+      E.hotBk = mesh(g, new THREE.CylinderGeometry(0.036, 0.036, 0.042, 32), E.hotMat, 0, 0.021, -0.03);
+    }
+    { const g = prop('drip'); g.position.set(0.012, 0.135, -0.004); const t = new THREE.Group(); mesh(t, new THREE.CylinderGeometry(0.0045, 0.0012, 0.05, 18), M.pipette, 0, 0, 0); mesh(t, new THREE.SphereGeometry(0.0095, 20, 14), new THREE.MeshStandardMaterial({ color: 0xd9534f, roughness: 0.5 }), 0, 0.032, 0).scale.y = 1.4; g.add(t); }
+    { // heated tube with a hose into limewater
+      const g = prop('crack'); mesh(g, new THREE.CylinderGeometry(0.0025, 0.0025, 0.15, 12), M.steel, -0.09, 0.075, -0.03); mesh(g, new THREE.BoxGeometry(0.05, 0.005, 0.05), M.dark, -0.09, 0.0025, -0.03);
+      const t = new THREE.Group(); t.position.set(-0.085, 0.118, 0); t.rotation.z = -Math.PI / 2 - 0.1; t.scale.setScalar(1.05); mesh(t, tubeGeo, M.glassLo, 0, 0, 0); E.ckPow = mesh(t, new THREE.CylinderGeometry(0.0065, 0.005, 0.024, 20), new THREE.MeshStandardMaterial({ color: 0x5a2c1e, roughness: 0.9, emissive: 0xff3a10, emissiveIntensity: 0.6 }), 0, 0.016, 0); mesh(t, new THREE.CylinderGeometry(0.0088, 0.0076, 0.012, 20), new THREE.MeshStandardMaterial({ color: 0xc9543a, roughness: 0.7 }), 0, 0.103, 0);
+      E.ckWet = mesh(t, new THREE.CylinderGeometry(0.0068, 0.0068, 1, 20), liquidMat([0.9, 0.95, 1], 0.8), 0, 0.05, 0); g.add(t); E.ckTube = t;
+      const cr = []; for (let i = 0; i < 6; i++) { const a = i * 1.05; cr.push(V3(Math.cos(a) * 0.0083, 0.006 + i * 0.008, Math.sin(a) * 0.0083), V3(Math.cos(a + 0.6) * 0.0083, 0.013 + i * 0.008, Math.sin(a + 0.6) * 0.0083), V3(Math.cos(a + 0.6) * 0.0083, 0.013 + i * 0.008, Math.sin(a + 0.6) * 0.0083), V3(Math.cos(a + 1.05) * 0.0083, 0.008 + i * 0.009, Math.sin(a + 1.05) * 0.0083)); }
+      E.ckLine = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(cr), new THREE.LineBasicMaterial({ color: 0x1b2226 })); t.add(E.ckLine);
+      const end = s < 0 ? V3(0.075, 0.018, 0) : V3(0.045, 0.062, 0.028), cv = new THREE.CatmullRomCurve3([V3(0.026, 0.107, 0), V3(0.05, 0.106, 0), V3(s < 0 ? 0.074 : 0.06, 0.085, s < 0 ? 0 : 0.014), end]);
+      mesh(g, new THREE.TubeGeometry(cv, 30, 0.0028, 10), new THREE.MeshStandardMaterial({ color: 0xe0b050, roughness: 0.6, transparent: true, opacity: 0.7 }), 0, 0, 0); E.ckCurve = cv;
+      mesh(g, new THREE.CylinderGeometry(0.026, 0.026, 0.05, 32, 1, true), M.glassLo, 0.08, 0.025, 0); mesh(g, new THREE.CylinderGeometry(0.0245, 0.0245, 0.032, 32), liquidMat([0.9, 0.95, 1], 0.6), 0.08, 0.017, 0);
+    }
+    { const g = prop('foil'); mesh(g, new THREE.CylinderGeometry(0.05, 0.046, 0.07, 36, 1, true), M.glassLo, 0, 0.036, 0); mesh(g, new THREE.CylinderGeometry(0.047, 0.044, 0.04, 36), liquidMat([0.93, 0.94, 0.92], 0.75), 0, 0.022, 0); E.lid = mesh(g, new THREE.CylinderGeometry(0.053, 0.053, 0.006, 36), new THREE.MeshPhysicalMaterial({ color: 0x3f8fb3, roughness: 0.4 }), 0, 0.075, 0); const f = mesh(g, new THREE.IcosahedronGeometry(0.02, 1), new THREE.MeshStandardMaterial({ color: 0xe3e7ea, metalness: 1, roughness: 0.3, flatShading: true }), 0, 0.042, 0.018); f.visible = s < 0; }
+    { // discharge tube in its clamps
+      const g = prop('shock'); mesh(g, new THREE.BoxGeometry(0.03, 0.15, 0.02), M.dark, 0, 0.075, -0.052); for (const y of [0.022, 0.128]) mesh(g, new THREE.BoxGeometry(0.02, 0.014, 0.034), M.greyPlastic, 0, y, -0.034); E.lampMat = new THREE.MeshBasicMaterial({ color: 0xff7ac8, transparent: true, opacity: 0.9 }); mesh(g, new THREE.CylinderGeometry(0.0045, 0.0045, 0.09, 18), E.lampMat, 0, 0.075, -0.026); for (const y of [0.031, 0.119]) mesh(g, new THREE.CylinderGeometry(0.0055, 0.0055, 0.01, 16), M.steel, 0, y, -0.026);
+      E.sw = mesh(g, new THREE.SphereGeometry(0.0045, 14, 10), new THREE.MeshBasicMaterial({ color: s < 0 ? 0xff3a2a : 0x59646a }), 0.0, 0.15, -0.042); E.bolt = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(8 * 6 * 3), 3)), new THREE.LineBasicMaterial({ color: 0xfff27a, toneMapped: false })); E.bolt.frustumCulled = false; top.add(E.bolt); E.boltGlow = genHalo(top, 0.09); E.boltGlow.material.color.setHex(0xffe95c);
+    }
+    E.pts = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 }), 90); E.pts.frustumCulled = false; E.pts.instanceMatrix.setUsage(THREE.DynamicDrawUsage); top.add(E.pts);
+    st.side.push(E);
+  }
+  const s = { cw: 1400, ch: 760, w: 0.52, h: 0.2823, draw: accDraw, hover: null, buttons: [], dirty: true, last: 0, live: () => acc.open };
+  s.tex = canvasTex(s.cw, s.ch, () => {}); s.mesh = new THREE.Mesh(new THREE.PlaneGeometry(s.w, s.h), new THREE.MeshBasicMaterial({ map: s.tex, transparent: true, toneMapped: false })); s.mesh.userData.screen = s; s.mesh.userData.magCopy = true; s.mesh.position.z = 0.0002;
+  const pos = V3(0, 0.105, 0.09), gr = new THREE.Group(); gr.position.copy(pos); gr.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(V3(0, 0.5, 0.45), pos, UP));
+  const back = new THREE.Mesh(new RoundedBoxGeometry(s.w + 0.016, s.h + 0.016, 0.008, 3, 0.006), M.dark); back.position.z = -0.0048; back.castShadow = true; gr.add(back, s.mesh); G.add(gr); screens.push(s); st.scr = s; acc.st = st; sharpenText();
+}
+const accVis = (E, names) => { for (const k in E.props) E.props[k].visible = names.includes(k); };
+function accSetup(a) {
+  const face = a.kind === 'splash' || a.kind === 'dust', hand = ['hot', 'drip', 'shock'].includes(a.kind);
+  acc.st.side.forEach((E, i) => {
+    const safe = i === 1, g = E.tex.userData.g; g.fillStyle = safe ? '#0e7a66' : '#b23a28'; g.fillRect(0, 0, 640, 104); g.fillStyle = '#fff'; g.textAlign = 'center'; fitFont(g, a.lab[i], 800, 50, 600); g.fillText(a.lab[i], 320, 70); g.textAlign = 'left'; E.tex.needsUpdate = true;
+    E.face.F.visible = face; E.hand.H.visible = hand; accVis(E, a.kind === 'splash' ? ['burn'] : a.kind === 'dust' ? ['jar'] : [a.kind]);
+    E.face.F.position.set(-0.02, 0, -0.03); E.face.GG.visible = safe && !a.noGoggle; E.face.MK.visible = safe && !!a.mask; E.jarFill.material.color.setHex(a.virus ? 0xd9c9a0 : 0xf6f5f0);
+    const glove = safe && (a.kind === 'hot' || a.kind === 'drip'); E.hand.cuff.visible = glove; E.hand.mat.color.setHex(!glove ? 0xe4d8cc : a.kind === 'hot' ? 0xb9854a : 0x4f7fe0); E.hand.cuff.material.color.setHex(a.kind === 'hot' ? 0x9a6a36 : 0x3f6fd8); E.hand.H.scale.setScalar(glove && a.kind === 'hot' ? 1.14 : glove ? 1.04 : 1);
+    for (const m of E.hand.marks) m.material.color.setHex(a.mark || 0xd0503c); E.hand.red.material.opacity = 0; E.hotTube.visible = !a.beaker; E.hotBk.visible = !!a.beaker; for (const f of E.hotFeet) f.visible = !a.beaker; E.hotMat.emissive.setHex(a.glow ? 0xff5aa8 : 0xff4a10);
+    E.bolt.visible = false; E.boltGlow.visible = a.kind === 'shock' && !safe; E.lampMat.color.setHex(safe ? 0x8a979c : 0xff7ac8); E.pts.count = 0;
+    // particles: where each one starts, where it ends up, and when
+    const R = osRand(31 + i), rs = () => R() - 0.5; E.P = [];
+    const faceP = (x, y, z) => V3(x - 0.02, y, z - 0.03);
+    if (a.kind === 'splash') for (let k = 0; k < 46; k++) { const eye = k % 2 ? 1 : -1, d = faceP(eye * 0.019 + rs() * 0.03, 0.111 + rs() * 0.026, safe ? 0.067 : 0.056); E.P.push({ a: V3(0.052, 0.086, 0.055), b: d, t: 0.7 + R() * 0.5, d: 0.45 + R() * 0.2, r: 0.0012 + R() * 0.0013, c: R() < 0.35 ? 0xff7a30 : 0x2c2522, stick: safe, arc: 0.03 }); }
+    if (a.kind === 'dust') for (let k = 0; k < 90; k++) { const near = k % 3 !== 0, m = a.virus || R() < 0.4, d = near ? faceP(rs() * (m ? 0.03 : 0.07), (m ? 0.075 : 0.111) + rs() * 0.03, safe ? (m ? 0.076 : 0.069) + R() * 0.006 : 0.06 + R() * 0.004) : V3(rs() * 0.2, 0.05 + R() * 0.13, 0.04 + R() * 0.05); E.P.push({ a: V3(0.075, 0.034, 0.06), b: d, t: 0.4 + R() * 1.4, d: 0.8 + R() * 0.7, r: a.virus ? 0.0016 + R() * 0.0014 : 0.001 + R() * 0.0013, c: a.virus ? (R() < 0.5 ? 0x5cb85c : 0x86d26a) : 0xfffdf4, stick: safe || !near, float: !near, arc: 0.035 }); }
+    if (a.kind === 'drip') for (let k = 0; k < 9; k++) { const m = E.hand.marks[k % 3].position, x = m.x + (k < 3 ? 0 : rs() * 0.03), z = m.z + (k < 3 ? 0 : rs() * 0.03); E.P.push({ a: V3(0.012, 0.108, -0.004), b: V3(x, 0.062 - z * 0.35, z), t: 0.5 + k * 0.22, d: 0.2, r: k < 3 ? 0.0036 : 0.0023, c: a.col, stick: safe, flat: true, arc: 0, fade: !safe }); }
+    if (a.kind === 'crack') { if (!safe) { for (let k = 0; k < 20; k++) E.P.push({ hose: true, u: k / 20, r: 0.0022, c: 0xe9f4ff, t: 0.4, d: 1.6 }); for (let k = 0; k < 34; k++) { const an = R() * 6.283; E.P.push({ a: V3(-0.06, 0.115, 0), v: V3(Math.cos(an) * (0.05 + R() * 0.12), 0.05 + R() * 0.2, Math.sin(an) * (0.05 + R() * 0.12) + 0.03), t: 2.1, r: 0.0012 + R() * 0.0022, c: 0xcfeaf5, shard: true }); } } }
+    if (a.kind === 'foil') for (let k = 0; k < (safe ? 14 : 80); k++) { const an = R() * 6.283, q = R() * (safe ? 0.03 : 0.018); E.P.push({ gas: true, x: Math.cos(an) * q, z: Math.sin(an) * q + (safe ? 0 : 0.012), t: R() * 1.4, d: 0.9 + R() * 0.6, r: (safe ? 0.001 : 0.0014) + R() * 0.0016, c: safe ? 0xffffff : 0xfff3b0, out: !safe }); }
+    E.P.forEach((p, k) => E.pts.setColorAt(k, _ac.setHex(p.c))); if (E.pts.instanceColor) E.pts.instanceColor.needsUpdate = true;
+  });
+}
+const ACC_T = 5.2, accS = (a, b, t) => { const k = clamp((t - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
+function accAnim(tt) {
+  const a = acc.cur, t = acc.page === 2 ? ACC_T : Math.min(tt % (ACC_T + 0.6), ACC_T);
+  if (t < (acc.pt || 0)) acc.snd = {}; const once = (k, at, f) => { if (t >= at && !acc.snd[k]) { acc.snd[k] = 1; if (tt < ACC_T) f(); } }; acc.snd = acc.snd || {}; acc.pt = t;
+  if (a.kind === 'crack') once('c', 2.1, () => { tone(2600, 900, 0.25, 0.07, 'sawtooth'); tone(180, 90, 0.4, 0.06, 'square', 0.05); }); else if (a.kind === 'shock') once('z', 0.9, () => tone(140, 90, 0.5, 0.07, 'sawtooth')); else if (a.kind === 'foil') once('f', 1.5, () => tone(300, 120, 0.3, 0.06, 'square')); else if (a.kind === 'hot') once('h', 0.95, () => tone(900, 300, 0.25, 0.05, 'sawtooth')); else once('s', 0.7, () => tone(500, 200, 0.2, 0.05, 'triangle'));
+  acc.st.side.forEach((E, i) => {
+    const safe = i === 1, hurt = !safe; let n = 0;
+    for (const p of E.P) {
+      let r = p.r; const u = (t - p.t) / (p.d || 1);
+      if (p.hose) { const w = accS(0.4, 2.0, t); if (t > 2.3) r = 0; E.ckCurve.getPoint(Math.max(0, 1 - ((p.u + t * 0.5) % 1) * w), _ap); if (t < 0.4) r = 0; }
+      else if (p.shard) { const s = t - p.t; if (s < 0) r = 0; else { _ap.copy(p.a).addScaledVector(p.v, s); _ap.y -= 0.6 * s * s; if (_ap.y < 0.002) { _ap.y = 0.002; const g = (p.v.y + Math.sqrt(p.v.y * p.v.y + 4 * 0.6 * (p.a.y - 0.002))) / 1.2; _ap.x = clamp(p.a.x + p.v.x * g, -0.125, 0.125); _ap.z = clamp(p.a.z + p.v.z * g, -0.09, 0.09); } } }
+      else if (p.gas) { const k = ((t - p.t) / p.d) % 1; if (t < p.t) r = 0; else { const up = k * (p.out ? 0.13 : 0.045); _ap.set(p.x * (1 + (p.out ? k : 0)), 0.02 + up, p.z * (1 + (p.out ? k * 0.5 : 0))); if (p.out && _ap.y > 0.072 && t < 1.5) r = 0; r *= 1 - 0.6 * k; } }
+      else if (u < 0) r = 0;
+      else if (u < 1) { const k = p.flat ? u * u : u; _ap.lerpVectors(p.a, p.b, k); _ap.y += p.arc * 4 * k * (1 - k); }
+      else { _ap.copy(p.b); if (p.float) { _ap.y += Math.sin(t * 1.3 + p.t * 9) * 0.004; r *= clamp(1 - (t - p.t - p.d) / 3.2, 0, 1); } else if (!p.stick) r = p.fade ? r * clamp(1 - (u - 1) * p.d / 1.2, 0, 1) : 0; else if (!p.flat) _ap.y -= Math.min(0.012, (t - p.t - p.d) * 0.004); }
+      _as.setScalar(Math.max(r, 1e-6)); if (p.flat && u >= 1) _as.y *= 0.5; E.pts.setMatrixAt(n++, _am.compose(_ap, _aq.identity(), _as));
+    }
+    E.pts.count = n; E.pts.instanceMatrix.needsUpdate = true;
+    if (a.kind === 'splash' || a.kind === 'dust') {
+      const h = hurt ? accS(a.kind === 'splash' ? 1.3 : 1.7, a.kind === 'splash' ? 2 : 3, t) : 0, F = E.face, eyes = a.noGoggle ? 0 : h;
+      F.open.visible = eyes < 0.15; F.shut.visible = !F.open.visible; F.mouth.visible = h < 0.15 && !F.MK.visible; F.mouth.rotation.z = Math.PI; F.oh.visible = h >= 0.15 && !F.MK.visible;
+      for (const m of F.marks) m.material.opacity = eyes * 0.6; F.nose.material.opacity = a.mask ? h * 0.6 : 0; F.nose.material.color.setHex(a.virus ? 0x4fa94f : 0xd8402c);
+      F.F.rotation.y = hurt && h > 0 ? Math.sin(t * 9) * 0.09 * (1 - accS(2.5, 4, t)) : 0; F.F.rotation.x = -0.12 * accS(0.9, 1.4, t) * (hurt ? 1 : 0);
+    }
+    if (E.flame) E.flame.scale.y = 1 + 0.15 * Math.sin(tt * 31);
+    const H = E.hand;
+    if (a.kind === 'drip') { H.H.position.set(0, 0.05, 0); H.marks.forEach((m, k) => { m.material.opacity = hurt ? accS(1.2 + k * 0.25, 3.4 + k * 0.2, t) * 0.92 : 0; }); H.red.material.opacity = 0; }
+    else for (const m of H.marks) m.material.opacity = 0;
+    if (a.kind === 'hot') {
+      const top = a.beaker ? 0.068 : 0.06, down = accS(0.2, 0.9, t), back = hurt ? accS(1.0, 1.25, t) : 0, lift = safe ? accS(1.5, 2.3, t) * 0.035 : 0;
+      H.H.position.set(0, top + 0.05 * (1 - down) + 0.045 * back + lift, 0.012 + 0.03 * back); H.red.material.opacity = hurt ? 0.85 * accS(1.0, 1.7, t) : 0; H.H.rotation.z = hurt ? Math.sin(t * 26) * 0.08 * back * (1 - accS(1.5, 2.6, t)) : 0;
+      E.props.hot.position.y = safe ? lift : 0; E.hotMat.emissiveIntensity = 0.45 + 0.12 * Math.sin(tt * 5);
+    }
+    if (a.kind === 'shock') {
+      const go = accS(0.2, 0.9, t), zap = hurt && t > 0.9 && t < 2.2, back = hurt ? accS(2.2, 2.6, t) : 0; H.H.position.set(0.026, 0.092, 0.062 + 0.03 * (1 - go) + 0.025 * back); H.H.rotation.z = zap ? Math.sin(tt * 60) * 0.06 : 0; H.red.material.opacity = 0;
+      E.bolt.visible = zap; E.boltGlow.position.set(0, 0.119, -0.018); E.boltGlow.material.opacity = zap ? 0.6 + 0.35 * Math.sin(tt * 47) : 0;
+      if (zap && tt - (E.bt || 0) > 0.05 || tt < (E.bt || 0)) { E.bt = tt; const q = E.bolt.geometry.attributes.position; let c = 0; for (let b = 0; b < 8; b++) { let x = 0, y = 0.119, z = -0.02; const tx = (rand() - 0.5) * 0.06, ty = 0.105 + (rand() - 0.5) * 0.03, tz = 0.03 + rand() * 0.05; for (let k = 1; k <= 3; k++) { const nx = tx * k / 3 + (rand() - 0.5) * 0.014, ny = 0.119 + (ty - 0.119) * k / 3 + (rand() - 0.5) * 0.014, nz = -0.02 + (tz + 0.02) * k / 3; q.setXYZ(c++, x, y, z); q.setXYZ(c++, nx, ny, nz); x = nx; y = ny; z = nz; } } q.needsUpdate = true; }
+    }
+    if (a.kind === 'crack') { const w = hurt ? accS(1.5, 2.1, t) : 0; E.ckWet.visible = w > 0.02; E.ckWet.scale.y = 0.085 * w + 1e-4; E.ckWet.position.y = 0.095 - 0.0425 * w; E.ckLine.visible = hurt && t > 2.1; E.ckPow.material.emissiveIntensity = 0.7 * (1 - accS(1.9, hurt ? 2.2 : 5, t)); E.ckTube.position.x = -0.085 + (hurt && t > 2.1 && t < 2.5 ? Math.sin(t * 90) * 0.0015 : 0); }
+    if (a.kind === 'foil') { const o = hurt ? accS(1.5, 1.7, t) : 0; E.lid.position.y = 0.075 + (hurt ? Math.max(0, Math.sin(t * 22)) * 0.002 * accS(0.6, 1.5, t) : 0) + 0.018 * o; E.lid.rotation.z = -0.35 * o; }
+  });
+}
+/* ---- open, pages, close ---- */
+function accOpen(a, fromList = false) {
+  if (!EXP || acc.open) return; if (!acc.st) accBuild();
+  if (howto.open) howtoClose(); if (rep.open) repClose(); zvClose();
+  for (const st of inputs) { if (st.holding) release(st); if (st.squeezingOther) { setSqueeze(st.squeezingOther, false); st.squeezingOther = null; } } if (deskObj) deskDrop();
+  veilCut(); Object.assign(acc, { open: true, cur: a, page: 0, pick: -1, tries: 0, t: 0, pt: 0, snd: {}, fromList, order: conclShuffle([0, 1, 2]), dark: blackoutT }); blackoutT = 0; if (blackout > 0) applyBlackout(0);
+  EXP.g.visible = false; for (const s of [screens[0], screens[1]]) s.holder.visible = false;
+  acc.st.G.visible = true; accSetup(a); accAnim(0); acc.st.scr.dirty = true; acc.picks = [acc.st.scr.mesh]; pickFor = null;
+  if (!renderer.xr.isPresenting) { acc.cam = [camera.position.clone(), controls.target.clone()]; camera.position.set(0, 1.5, 0.66); controls.target.set(0, 1.11, -0.1); controls.update(); acc.fold = !intro.classList.contains('min'); if (acc.fold) setFold(true); acc.drawer = !drawer.hidden; if (acc.drawer) toggleDrawer(false); } else acc.cam = null;
+  tone(420, 260, 0.35, 0.06, 'triangle'); $('#statusText').textContent = `안전사고 체험: ${a.name}`; shadowDirty = true; renderBar();
+}
+function accClose(silent = false) {
+  if (!acc.open) return; const a = acc.cur; acc.open = false; acc.st.G.visible = false; acc.picks = []; pickFor = null; veilCut();
+  if (EXP) EXP.g.visible = true; for (const s of [screens[0], screens[1]]) s.holder.visible = true;
+  blackoutT = acc.dark; if (acc.cam && !renderer.xr.isPresenting) { camera.position.copy(acc.cam[0]); controls.target.copy(acc.cam[1]); controls.update(); } if (acc.fold) { acc.fold = false; setFold(false); } if (acc.drawer) { acc.drawer = false; toggleDrawer(true); }
+  shadowDirty = true; markScreens(); renderBar(); if (silent) return;
+  const msg = acc.fromList ? null : a.done && a.done(); log(msg || '실험으로 돌아왔어요', true);
+}
+function accAnswer(k) {
+  const a = acc.cur, ok = a.opts[k][1]; acc.pick = k; if (!ok) { acc.tries++; tone(300, 220, 0.18, 0.05, 'square'); } else { chime(); const o = acc.log[a.id]; acc.log[a.id] = { tries: Math.min(acc.tries, o ? o.tries : 9), t: Date.now() }; acc.page = 2; drawerDirty = true; }
+  acc.st.scr.dirty = true; renderBar();
+}
+function accGo(p) { acc.page = p; if (p === 0) { acc.t = 0; acc.snd = {}; acc.pt = 0; } if (p === 1) acc.pick = -1; acc.st.scr.dirty = true; renderBar(); }
+function accDraw(g, s) {
+  const W = s.cw, H = s.ch, a = acc.cur; if (!a) return;
+  g.fillStyle = 'rgba(253,253,250,.98)'; rr(g, 0, 0, W, H, 36); g.fill(); g.fillStyle = acc.page === 2 ? '#0e7a66' : '#b23a28'; rr(g, 0, 0, W, 104, 36); g.fill(); g.fillRect(0, 60, W, 44);
+  g.fillStyle = '#fff'; g.font = `700 28px ${FONT}`; const tag = '안전사고 체험 (가상 장면)', tw = g.measureText(tag).width; g.fillText(tag, W - 44 - tw, 64);
+  const ttl = acc.page === 2 ? '이렇게 하면 안전해요' : a.title; fitFont(g, ttl, 900, 48, W - 140 - tw); g.fillText(ttl, 44, 70);
+  const sec = (t, txt, y, n, col = '#b23a28') => { g.fillStyle = col; g.font = `800 30px ${FONT}`; g.fillText(t, 44, y); g.fillStyle = '#13201c'; g.font = `600 39px ${FONT}`; wrapText(g, txt, 44, y + 54, W - 88, 52, n); };
+  if (acc.page === 0) {
+    sec('무슨 일이 일어났나요?', a.what, 162, 2); sec('왜 그럴까요?', a.why, 342, 4);
+    sbtn(s, g, 'ac-re', 44, H - 144, 300, 100, '다시 보기', { size: 34, click: () => accGo(0) }); sbtn(s, g, 'ac-skip', 364, H - 144, 330, 100, '실험으로 돌아가기', { size: 32, click: () => accClose() }); sbtn(s, g, 'ac-next', W - 44 - 600, H - 144, 600, 100, '다음: 가장 먼저 할 일은?', { primary: true, size: 38, click: () => accGo(1) });
+  } else if (acc.page === 1) {
+    g.fillStyle = '#13201c'; fitFont(g, a.q, 800, 40, W - 88); g.fillText(a.q, 44, 172); g.fillStyle = '#56635f'; g.font = `600 28px ${FONT}`; g.fillText('모둠 친구들과 이야기해 보고 하나를 골라요', 44, 216);
+    acc.order.forEach((k, i) => { const o = a.opts[k], y = 244 + i * 112, bad = acc.pick === k && !o[1]; sbtn(s, g, 'ac-o' + i, 44, y, W - 88, 96, `${i + 1}. ${o[0]}`, { size: 38, bg: bad ? '#f7ddd7' : null, border: bad ? '#c4412f' : null, click: () => accAnswer(k) }); });
+    if (acc.pick >= 0) { g.fillStyle = '#b23a28'; g.font = `700 31px ${FONT}`; wrapText(g, `다시 생각해 봐요. ${a.opts[acc.pick][2]}`, 44, 620, W - 88, 40, 1); }
+    sbtn(s, g, 'ac-back', 44, H - 100, 300, 74, '장면 다시 보기', { size: 30, click: () => accGo(0) });
+  } else {
+    const o = a.opts.find(q => q[1]); g.fillStyle = '#e3f3ee'; rr(g, 32, 126, W - 64, 118, 22); g.fill(); checkMark(g, 82, 185, 26, true); g.fillStyle = '#0b5c4c'; fitFont(g, o[0], 900, 40, W - 220); g.fillText(o[0], 126, 176); g.font = `600 30px ${FONT}`; g.fillText(o[2], 126, 222);
+    sec('응급 처치', a.aid, 292, 2, '#0e7a66'); sec('예방 방법', a.prev, 450, 2, '#0e7a66');
+    sbtn(s, g, 'ac-re2', 44, H - 124, 300, 92, '장면 다시 보기', { size: 32, click: () => accGo(0) }); sbtn(s, g, 'ac-ok', W - 44 - 700, H - 124, 700, 92, acc.fromList ? '실험으로 돌아가기' : '안전하게 다시 하기', { primary: true, size: 40, click: () => accClose() });
+  }
+}
+/* tablet page: which slips can happen here, which have been seen */
+function drawSafety(g, s) {
+  const W = s.cw, L = accFor(), n = L.filter(a => acc.log[a.id]).length;
+  g.fillStyle = '#13201c'; g.font = `800 34px ${FONT}`; g.fillText('이런 실수를 하면 어떻게 될까요?', 44, 176); g.fillStyle = '#56635f'; g.font = `500 27px ${FONT}`; g.fillText('실험하다 실수하면 그 장면이 저절로 나와요. 아래에서 바로 볼 수도 있어요.', 44, 220);
+  L.forEach((a, i) => { const y = 256 + i * 116, d = acc.log[a.id]; g.fillStyle = '#eef2f0'; rr(g, 32, y, W - 64, 100, 20); g.fill(); checkMark(g, 78, y + 50, 20, !!d); g.fillStyle = '#13201c'; fitFont(g, a.name, 700, 34, W - 440); g.fillText(a.name, 118, y + 62); sbtn(s, g, 'sf-' + a.id, W - 32 - 236, y + 12, 220, 76, d ? '다시 보기' : '장면 보기', { size: 29, primary: !d, click: () => accOpen(a, true) }); });
+  g.fillStyle = '#0b6655'; g.font = `800 30px ${FONT}`; g.fillText(`${L.length}가지 가운데 ${n}가지를 알아봤어요. 보고서에도 기록돼요.`, 44, 690);
+}
+
+/* ================= 실험 보고서 =================
+   Everything the experiment recorded (table, graph, conclusion, missions, safety replay) goes into the address of report.html after '#'.
+   Nothing is sent to a server. In the headset the address is shown as a QR code: the group scans it from the TV with a phone and writes,
+   prints or hands in the report there. The data is deflated and written as decimal digits, which a QR code stores most tightly. */
+const rep = { open: false, scr: null, url: '', qr: null, busy: false, err: '', info: null, told: null };
+const repTxt = v => String(v == null ? '' : v);
+function repGraph(gd, nMax) {
+  if (!gd || !gd.pts || !gd.pts.length) return null;
+  const X = v => Math.round(clamp((v - gd.xMin) / (gd.xMax - gd.xMin || 1), 0, 1) * 500), Y = v => Math.round(clamp((v - gd.yMin) / (gd.yMax - gd.yMin || 1), 0, 1) * 200), ok = p => Number.isFinite(p[0]) && Number.isFinite(p[1]);
+  const thin = pts => { const q = pts.filter(ok); if (q.length <= nMax) return q; const o = []; for (let i = 0; i < nMax; i++) o.push(q[Math.round(i * (q.length - 1) / (nMax - 1))]); return o; };
+  const tk = (lo, hi, f, d) => [0, 1, 2, 3, 4].map(i => { const v = lo + (hi - lo) * i / 4; return repTxt(f ? f(v) : d(v)); });
+  const src = gd.series && gd.series.length ? gd.series : [{ pts: gd.pts, color: gd.color, label: '' }];
+  return [repTxt(gd.title), repTxt(gd.xLabel), repTxt(gd.yLabel), tk(gd.xMin, gd.xMax, gd.xFmt, v => Math.round(v)), tk(gd.yMin, gd.yMax, gd.yFmt, v => v.toFixed(1)),
+    src.filter(sr => sr.pts && sr.pts.length).map(sr => { const o = []; let px = 0, py = 0; for (const p of thin(sr.pts)) { const x = X(p[0]), y = Y(p[1]); o.push(x - px, y - py); px = x; py = y; } return [repTxt(sr.color), repTxt(sr.label), sr.dash ? 1 : 0, o]; }), gd.dots ? 1 : 0, gd.zero != null ? Y(gd.zero) : -1];
+}
+function repData(cut = 0) { // cut: 0 = everything … 4 = shortest, for a QR code that a phone can still read from across the desk
+  const td = EXP.tableData(), ms = EXP.missions(), d = new Date(), nRow = [40, 24, 16, 12, 8][cut];
+  const concl = conclOf(EXP).map(l => l.map(p => { if (typeof p === 'string') return p; const v = EXP.cAns[p.k]; return [v || '', v ? (v === p.ans ? 1 : 0) : 2]; }));
+  const pred = EXP === em && em.predict ? EM_SCEN.map((sc, i) => em.preds[i] ? `${sc.t}: ${em.preds[i]}` : '').filter(Boolean).join(', ') : '';
+  return [1, EXP.key, EXP.name, lvName(EXP.key, state.level), [d.getFullYear(), d.getMonth() + 1, d.getDate()], repTxt(EXP.conditionText()), studentName || '',
+    ms.map(m => [m.done ? 1 : 0, cut > 1 ? '' : m.t]), td.cols.map(c => c.t), td.rows.slice(0, nRow).map(r => r.map(c => c && typeof c === 'object' && c.sw ? [repTxt(c.t), c.sw] : cellText(c))), Math.max(0, td.rows.length - nRow),
+    repGraph(EXP.graphData(), [48, 32, 24, 16, 10][cut]), concl, accFor().map(a => [a.name, acc.log[a.id] ? acc.log[a.id].tries : -1, acc.log[a.id] ? a.opts.find(o => o[1])[0] : '']), pred];
+}
+async function repPack(data) {
+  const raw = new TextEncoder().encode(JSON.stringify(data)); let bytes;
+  if (typeof CompressionStream === 'undefined') bytes = [0, ...raw]; else bytes = [1, ...new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer())];
+  let hex = '1'; for (const b of bytes) hex += b.toString(16).padStart(2, '0'); return BigInt('0x' + hex).toString();
+}
+const repBase = () => new URL('report.html', location.href).href.split('#')[0].split('?')[0];
+let qrLib = null;
+function repLib() { return qrLib || (qrLib = new Promise((ok, no) => { if (window.qrcode) return ok(window.qrcode); const t = document.createElement('script'); t.src = 'qrcode.js'; t.onload = () => window.qrcode ? ok(window.qrcode) : no(new Error('qr')); t.onerror = () => { qrLib = null; no(new Error('qr')); }; document.head.append(t); })); }
+const REP_MAXV = 21; // modules stay large enough for a phone camera in front of a TV
+async function repMake() { // shortest cut that still fits a readable code
+  const Q = await repLib(); let last = null;
+  for (let cut = 0; cut < 5; cut++) {
+    const dg = await repPack(repData(cut)), url = `${repBase()}#${dg}`; last = { url, cut };
+    try { const q = Q(0, 'L'); q.addData(`${repBase()}#`, 'Byte'); q.addData(dg, 'Numeric'); q.make(); if (q.getModuleCount() > REP_MAXV * 4 + 17) continue; return { url, cut, n: q.getModuleCount(), on: (r, c) => q.isDark(r, c) }; } catch (e) { /* too long: cut more */ }
+  }
+  return { ...last, n: 0 };
+}
+function repInfo() { const ms = EXP.missions(), cs = conclState(EXP), L = accFor(); return { done: ms.filter(m => m.done).length, n: ms.length, rows: EXP.tableData().rows.length, concl: cs.filled ? (cs.correct ? '모두 맞음' : '다시 볼 빈칸 있음') : '아직 빈칸 있음', okC: cs.correct, acc: L.length ? `${L.filter(a => acc.log[a.id]).length}/${L.length}` : null }; }
+async function repOpen() {
+  if (!EXP || rep.busy || acc.open) return;
+  if (!renderer.xr.isPresenting) { // screen mode: straight to the page
+    const w = window.open('', '_blank'); rep.busy = true;
+    try { const url = `${repBase()}#${await repPack(repData(0))}`; if (w) { w.opener = null; w.location.replace(url); log('새 창에 보고서를 열었어요', true); } else { log('새 창이 막혀 있어요. 주소창 옆에서 팝업을 허용한 뒤 다시 눌러 주세요', true); } }
+    catch (e) { if (w) w.close(); log('보고서를 만들지 못했어요. 다시 눌러 주세요', true); } rep.busy = false; return;
+  }
+  if (!rep.scr) repBuild(); if (howto.open) howtoClose(); zvClose();
+  rep.info = repInfo(); rep.qr = null; rep.err = ''; rep.open = true; rep.busy = true; rep.scr.group.visible = true; rep.scr.dirty = true; pickFor = null;
+  try { const q = await repMake(); if (q.n) rep.qr = q; else rep.err = '기록이 너무 많아 QR 코드로 담지 못했어요.'; } catch (e) { rep.err = 'QR 코드를 만들지 못했어요. 인터넷 연결을 확인하고 다시 열어 주세요.'; }
+  rep.busy = false; rep.scr.dirty = true;
+}
+function repClose() { rep.open = false; if (rep.scr) rep.scr.group.visible = false; pickFor = null; markScreens(); }
+function repBuild() {
+  const s = { cw: 1500, ch: 960, w: 0.55, h: 0.352, draw: repDraw, hover: null, buttons: [], dirty: true, last: 0, live: () => rep.open && renderer.xr.isPresenting };
+  s.tex = canvasTex(s.cw, s.ch, () => {}); s.mesh = new THREE.Mesh(new THREE.PlaneGeometry(s.w, s.h), new THREE.MeshBasicMaterial({ map: s.tex, transparent: true, toneMapped: false })); s.mesh.userData.screen = s; s.mesh.userData.magCopy = true; s.mesh.position.z = 0.0002;
+  const pos = V3(0, 0.28, 0.09), gr = new THREE.Group(); gr.position.copy(pos); gr.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(V3(0, 0.48, 0.45), pos, UP));
+  const back = new THREE.Mesh(new RoundedBoxGeometry(s.w + 0.016, s.h + 0.016, 0.008, 3, 0.006), M.dark); back.position.z = -0.0048; gr.add(back, s.mesh); gr.visible = false; labRoot.add(gr); s.group = gr; screens.push(s); rep.scr = s; sharpenText();
+}
+function repDraw(g, s) {
+  const W = s.cw, H = s.ch, B = 880, I = rep.info || repInfo(); g.fillStyle = '#ffffff'; rr(g, 0, 0, W, H, 36); g.fill();
+  const x0 = 40, y0 = 40;
+  if (rep.qr) { const n = rep.qr.n, px = Math.floor(B / (n + 8)), off = Math.floor((B - px * n) / 2); g.fillStyle = '#000'; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (rep.qr.on(r, c)) g.fillRect(x0 + off + c * px, y0 + off + r * px, px, px); }
+  else { g.fillStyle = '#eef2f0'; rr(g, x0 + 40, y0 + 40, B - 80, B - 80, 30); g.fill(); g.fillStyle = rep.err ? '#b23a28' : '#56635f'; g.font = `700 36px ${FONT}`; wrapText(g, rep.err || '보고서를 정리하고 있어요…', x0 + 90, y0 + B / 2, B - 180, 50, 3); }
+  const x = 950, w = W - x - 40; g.fillStyle = '#0e7a66'; g.font = `900 56px ${FONT}`; g.fillText('실험 보고서', x, 104); g.fillStyle = '#13201c'; const nm = `${EXP.name} · ${lvName(EXP.key, state.level)}`; fitFont(g, nm, 700, 34, w); g.fillText(nm, x, 156);
+  [['미션', `${I.done}/${I.n}`, I.done === I.n], ['결과표', `${I.rows}줄`, I.rows > 0], ['결론', I.concl, I.okC], ...(I.acc ? [['안전사고 체험', I.acc, !I.acc.startsWith('0/')]] : [])].forEach(([a, b, ok], i) => { const y = 218 + i * 54; checkMark(g, x + 18, y - 11, 15, ok); g.fillStyle = '#13201c'; const tx = `${a}: ${b}`; fitFont(g, tx, 600, 31, w - 60); g.fillText(tx, x + 48, y); });
+  g.fillStyle = '#eef5f2'; rr(g, x, 432, w, 330, 24); g.fill();
+  ['휴대폰 카메라로 QR 코드를 찍어요', '이름·예상·알게 된 점을 써요', '인쇄하거나 PDF·링크로 제출해요'].forEach((t, i) => { const y = 500 + i * 96; g.fillStyle = '#0e7a66'; g.beginPath(); g.arc(x + 46, y - 6, 27, 0, 7); g.fill(); g.fillStyle = '#fff'; g.font = `900 32px ${FONT}`; g.textAlign = 'center'; g.fillText(String(i + 1), x + 46, y + 6); g.textAlign = 'left'; g.fillStyle = '#13201c'; g.font = `700 31px ${FONT}`; fitFont(g, t, 700, 31, w - 110); g.fillText(t, x + 90, y + 5); });
+  sbtn(s, g, 'rp-ok', x, H - 160, w, 116, '닫기', { primary: true, size: 40, click: () => repClose() });
+}
+
 /* ================= main loop ================= */
 let last = performance.now(), lastRead = 0, loopErrT = 0;
 function loop(t, frame) {
@@ -12228,8 +12606,9 @@ function loop(t, frame) {
   }
   updateAnims(dt);
   { const bt = arMode ? 0 : blackoutT; if (Math.abs(blackout - bt) > 0.002) applyBlackout(Math.abs(blackout - bt) < 0.01 ? bt : blackout + (bt - blackout) * Math.min(1, dt * 1.5)); }
-  if (!diag.noShadow && (shadowDirty || deskObj || inputs.some(s => s.holding) || allGrabs.some(o => o.anim) || (EXP && EXP.needShadow && EXP.needShadow())) && (!xr || shadowDirty || ++perf.sh % [2, 5, 8][perf.lvl] === 0)) { renderer.shadowMap.needsUpdate = true; shadowDirty = false; }
-  if (EXP) try { EXP.update(dt, now); } catch (e) { if (now - loopErrT > 2000) { loopErrT = now; console.error('update', EXP.key, e); } }
+  if (!diag.noShadow && (shadowDirty || deskObj || inputs.some(s => s.holding) || allGrabs.some(o => o.anim) || (EXP && !acc.open && EXP.needShadow && EXP.needShadow())) && (!xr || shadowDirty || ++perf.sh % [2, 5, 8][perf.lvl] === 0)) { renderer.shadowMap.needsUpdate = true; shadowDirty = false; }
+  accTick(dt);
+  if (EXP && !acc.open) try { EXP.update(dt, now); } catch (e) { if (now - loopErrT > 2000) { loopErrT = now; console.error('update', EXP.key, e); } }
   updateScreens(now);
   if (!xr && drawerDirty && now - drawerLast > 300) renderDrawer();
   if (!xr && EXP && now - lastRead > 120) { lastRead = now; $('#readText').textContent = EXP.readingText(); }
@@ -12275,7 +12654,7 @@ async function boot() {
   renderer.setAnimationLoop(loop);
   checkXR();
   const ld = $('#loading'); ld.style.opacity = '0'; setTimeout(() => ld.remove(), 600);
-  window.__lab = { grab, release, distToSeg, settle, labInv, get APK() { return activePickables; }, inputs, glide, glideArm, clickScreen, IMMnow: immNow, updateHeld, dynRes, WARM, allGrabs, veil, TEX_Q, EXPS, handSkin, osx, OS, OS_CELLS, osSqueeze, osDropCover, osDropSlide, osRecordCount, osSteps, osMeanV, nsx, NS, nsCatch, nsBreed, nsAutoGen, nsSetBg, nsSteps, ms, MS, MS_ITEMS, msDropCard, msCheck, msSteps, msL2X, dn, DN, DN_SEQ, dnDropPiece, dnDropPart, dnSetTwist, dnSteps, dnSlotX, dnFull, si, SI, siCorners, siCornerA, siDropTetra, siDropBall, siCheckBuilt, siAnalyze, siShares, siSteps, siRotate, cb, CB_EL, cbAnalyze, cbOverlap, cbBondSlot, cbFreeAtomSlots, cbSlot, cbSteps, ez, EZ, EZ_PC, ezF, ezKd, ezReact, ezSteps, ezAddH2O2, dx, DX0, DX1, DX2, dxKitState, dxStripResult, dxTubeModel, dxJudge, dxNewStrip, dxPcrStart, dxLid, dxSteps, dxWear, io, IO0, IO2, ioWear, ioWash, ioNew, ioPower, ioSwap, ioSteps, ioObserve, ioWellAt, ioClipDrop, ioReg2, ioTrayOf, ioSiB, mo, MO0, MO1, MO2, moSetS, moAuto, moPush, moCut, moSwabDrop, moClampTake, moClampSet, moClampDrop, moDropStart, moPadDrop, moWeightDrop, moBumpDrop, moMountBump, moNew, moClean, moSteps, moSupport, moSupTop, renderer, scene, labRoot, applyBlackout, mouse, ZOOMV, zvToggle, zvClose, get EXP() { return EXP; }, get state() { return state; }, ab, abEvent, abWells, abChem, spec, SP_SRC, spSpectrum, spSetPower, spToggleDark, spWearGloves, spDeskNext, fall, FALL, fallFire, fallToggleRec, fallTravel, fallReset, camera, controls, acid, em, wells, droppers, startExp, undo, redo, setConcl, acidEvent, deskPick, deskDrop, get thermo() { return thermo; }, cu, cuSkip, cuWearGear, ox, oxSkip, oxWearGear, oxIgnite, oxCapOn, oxTubeDrop, oxStopDrop, oxEndDrop, oxLampDrop, oxAddPowder, oxNewTube, oxConv, oxTubeMass, cuShape, cuWireDrop, cuDepMg, cuWireMass, ca, caWearGear, caFillCyl, caAddSolid, caSkip, caNest, caInsert, caJudge, caFinish, caThermoIn, loop, perf, diag, screens, inputs, pokeScreens, conclOf, settle, restFree, restPose, tidyUp, looseGrabs, objExtent, wall, get blackout() { return blackout; } };
+  window.__lab = { acc, ACC, accOpen, accClose, accident, rep, repOpen, repData, repPack, repMake, grab, release, distToSeg, settle, labInv, get APK() { return activePickables; }, inputs, glide, glideArm, clickScreen, IMMnow: immNow, updateHeld, dynRes, WARM, allGrabs, veil, TEX_Q, EXPS, handSkin, osx, OS, OS_CELLS, osSqueeze, osDropCover, osDropSlide, osRecordCount, osSteps, osMeanV, nsx, NS, nsCatch, nsBreed, nsAutoGen, nsSetBg, nsSteps, ms, MS, MS_ITEMS, msDropCard, msCheck, msSteps, msL2X, dn, DN, DN_SEQ, dnDropPiece, dnDropPart, dnSetTwist, dnSteps, dnSlotX, dnFull, si, SI, siCorners, siCornerA, siDropTetra, siDropBall, siCheckBuilt, siAnalyze, siShares, siSteps, siRotate, cb, CB_EL, cbAnalyze, cbOverlap, cbBondSlot, cbFreeAtomSlots, cbSlot, cbSteps, ez, EZ, EZ_PC, ezF, ezKd, ezReact, ezSteps, ezAddH2O2, dx, DX0, DX1, DX2, dxKitState, dxStripResult, dxTubeModel, dxJudge, dxNewStrip, dxPcrStart, dxLid, dxSteps, dxWear, io, IO0, IO2, ioWear, ioWash, ioNew, ioPower, ioSwap, ioSteps, ioObserve, ioWellAt, ioClipDrop, ioReg2, ioTrayOf, ioSiB, mo, MO0, MO1, MO2, moSetS, moAuto, moPush, moCut, moSwabDrop, moClampTake, moClampSet, moClampDrop, moDropStart, moPadDrop, moWeightDrop, moBumpDrop, moMountBump, moNew, moClean, moSteps, moSupport, moSupTop, renderer, scene, labRoot, applyBlackout, mouse, ZOOMV, zvToggle, zvClose, get EXP() { return EXP; }, get state() { return state; }, ab, abEvent, abWells, abChem, spec, SP_SRC, spSpectrum, spSetPower, spToggleDark, spWearGloves, spDeskNext, fall, FALL, fallFire, fallToggleRec, fallTravel, fallReset, camera, controls, acid, em, wells, droppers, startExp, undo, redo, setConcl, acidEvent, deskPick, deskDrop, get thermo() { return thermo; }, cu, cuSkip, cuWearGear, ox, oxSkip, oxWearGear, oxIgnite, oxCapOn, oxTubeDrop, oxStopDrop, oxEndDrop, oxLampDrop, oxAddPowder, oxNewTube, oxConv, oxTubeMass, cuShape, cuWireDrop, cuDepMg, cuWireMass, ca, caWearGear, caFillCyl, caAddSolid, caSkip, caNest, caInsert, caJudge, caFinish, caThermoIn, loop, perf, diag, screens, inputs, pokeScreens, conclOf, settle, restFree, restPose, tidyUp, looseGrabs, objExtent, wall, get blackout() { return blackout; } };
 }
 boot();
 }
