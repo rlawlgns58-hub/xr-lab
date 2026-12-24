@@ -648,13 +648,28 @@ function drawGuideScreen(g, s) {
   g.fillStyle = '#6a7773'; g.font = `700 24px ${FONT}`; g.fillText('미션', 44, 160);
   const nLoose = looseGrabs().length; if (renderer.xr.isPresenting) sbtn(s, g, 'pass', W - 32 - 416, 126, 200, 50, '다음 사람', { size: 24, click: passOpen });
   sbtn(s, g, 'tidy', W - 32 - 200, 126, 200, 50, nLoose ? `정리 (${nLoose})` : '정리', { size: 24, disabled: !nLoose, click: tidyUp });
-  ms.forEach((m, i) => { const y = 202 + i * 54; checkMark(g, 62, y - 9, 18, m.done); g.fillStyle = m.done ? '#7b8682' : '#13201c'; fitFont(g, m.t, m.done ? 500 : 700, 29, W - 140); g.fillText(m.t, 96, y); });
+  ms.forEach((m, i) => { const y = 202 + i * (ms.length > 4 ? 49 : 54); checkMark(g, 62, y - 9, 18, m.done); g.fillStyle = m.done ? '#7b8682' : '#13201c'; fitFont(g, m.t, m.done ? 500 : 700, 29, W - 140); g.fillText(m.t, 96, y); });
   g.fillStyle = '#eef2f0'; rr(g, 32, 424, W - 64, 196, 20); g.fill();
   g.fillStyle = '#6a7773'; g.font = `700 22px ${FONT}`; g.fillText('진행 기록', 54, 460);
   g.fillStyle = '#13201c'; g.font = `900 34px ${FONT}`; g.textAlign = 'right'; g.fillText(EXP.readingText(), W - 54, 464); g.textAlign = 'left';
-  logs.slice(-3).forEach((l, i, a) => { g.fillStyle = i === a.length - 1 ? '#13201c' : '#6a7773'; fitFont(g, l, i === a.length - 1 ? 700 : 500, 27, W - 120); g.fillText(l, 54, 510 + i * 38); });
+  drawNotes(g, 54, 510, W - 108);
   const acts = EXP.actions().slice(0, 4), bw = (W - 64 - 3 * 16) / 4;
   acts.forEach((a, i) => sbtn(s, g, a.id, 32 + i * (bw + 16), 646, bw, 112, a.label, { on: a.on, click: a.click, disabled: a.disabled, size: 29 }));
+}
+function drawNotes(g, x, y, w) {
+  const rows = []; let left = 3;
+  for (let i = logs.length - 1; i >= 0 && left; i--) {
+    const last = i === logs.length - 1, wt = last ? 700 : 500, l = logs[i]; let fs = 27, ls = [l];
+    const wide = s => { g.font = `${wt} ${fs}px ${FONT}`; return g.measureText(s).width; };
+    while (wide(l) > w && fs > 23) fs--;
+    if (wide(l) > w) {
+      if (left < 2) break;
+      const ws = l.split(' ');
+      for (; fs > 12; fs--) { let k = ws.length; while (k > 1 && wide(ws.slice(0, k).join(' ')) > w) k--; ls = [ws.slice(0, k).join(' '), ws.slice(k).join(' ')]; if (wide(ls[1]) <= w && wide(ls[0]) <= w) break; }
+    }
+    left -= ls.length; rows.unshift(...ls.map(s => [s, wt, fs, last]));
+  }
+  rows.forEach(([s, wt, fs, last], i) => { g.fillStyle = last ? '#13201c' : '#56635f'; g.font = `${wt} ${fs}px ${FONT}`; g.fillText(s, x, y + i * 38); });
 }
 const UNIT_NAME = { 'earth/e1': ['Ⅰ', '대기와 해양의 상호작용'], 'earth/e2': ['Ⅱ', '지구의 역사와 한반도의 암석'], 'earth/e3': ['Ⅲ', '태양계 천체와 별과 우주의 진화'],
   'space/s1': ['Ⅰ', '우주 탐사와 행성계'], 'space/s2': ['Ⅱ', '태양과 별의 관측'], 'space/s3': ['Ⅲ', '은하와 우주'],
@@ -719,7 +734,7 @@ function drawResultScreen(g, s) {
   drawGraph(g, 880, 160, W - 912, 330, gd);
   const ms = EXP.missions();
   g.fillStyle = '#6a7773'; g.font = `700 22px ${FONT}`; g.fillText('미션', 890, 534);
-  ms.forEach((m, i) => { const y = 572 + i * 32; checkMark(g, 902, y - 8, 11, m.done); g.fillStyle = m.done ? '#7b8682' : '#13201c'; fitFont(g, m.t, 500, 21, W - 960); g.fillText(m.t, 922, y); });
+  ms.forEach((m, i) => { const y = ms.length > 4 ? 566 + i * 29 : 572 + i * 32; checkMark(g, 902, y - 8, 11, m.done); g.fillStyle = m.done ? '#7b8682' : '#13201c'; fitFont(g, m.t, 500, 21, W - 960); g.fillText(m.t, 922, y); });
   // conclusions — laid out at the largest size that keeps every blank on the board
   g.fillStyle = '#e1e7e4'; g.fillRect(32, 700, W - 64, 2);
   const cs = conclState(EXP), sents = conclOf(EXP);
@@ -755,12 +770,36 @@ function conclLayout(g, sents, k, W, y0) {
   return { items, bottom, k, fs, bfs, bh, up };
 }
 function cellText(c) { return c && typeof c === 'object' ? c.t : String(c); }
+function tableFit(g, w, cols, rows) { // widths as planned while every cell fits; otherwise the room goes where the words are, and what is still too long takes two lines
+  const tot = cols.reduce((a, c) => a + c.w, 0), plan = cols.map(c => c.w * w / tot);
+  const nat = fs => cols.map((c, i) => {
+    g.font = `700 ${fs > 23 ? 21 : 18}px ${FONT}`; let m = g.measureText(c.t).width + 16;
+    for (const r of rows) { const q = r[i]; if (q == null) continue; g.font = `${i ? 600 : 800} ${fs}px ${FONT}`; m = Math.max(m, g.measureText(cellText(q)).width + (q.sw ? 40 : i ? 14 : 24)); }
+    return m;
+  });
+  let n = nat(25); if (n.every((v, i) => v <= plan[i] + 6)) return { cw: plan, fs: 25, hs: 21 };
+  for (const fs of [25, 23, 21]) { n = nat(fs); const s = n.reduce((a, b) => a + b, 0); if (s <= w) return { cw: n.map((v, i) => v + (w - s) * plan[i] / w), fs, hs: fs > 23 ? 21 : 18 }; }
+  const cw = n.map(() => 0); let left = w, open = n.map((v, i) => i);
+  for (let more = true; more && open.length;) { more = false; const fair = left / open.length; for (const i of open.slice()) if (n[i] <= fair) { cw[i] = n[i]; left -= n[i]; open = open.filter(j => j !== i); more = true; } }
+  const s = open.reduce((a, i) => a + n[i], 0); for (const i of open) cw[i] = left * n[i] / s;
+  return { cw, fs: 21, hs: 18 };
+}
+function cellLines(g, t, weight, fs, maxW) { // one line, or two lines of the largest size that fits
+  g.font = `${weight} ${fs}px ${FONT}`; if (g.measureText(t).width <= maxW) return { fs, ls: [t] };
+  const ws = t.split(' ');
+  if (ws.length > 1) for (let z = Math.min(fs, 20); z >= 13; z--) {
+    g.font = `${weight} ${z}px ${FONT}`; let best = null;
+    for (let i = 1; i < ws.length; i++) { const a = ws.slice(0, i).join(' '), b = ws.slice(i).join(' '), m = Math.max(g.measureText(a).width, g.measureText(b).width); if (m <= maxW && (!best || m < best.m)) best = { m, ls: [a, b] }; }
+    if (best) return { fs: z, ls: best.ls };
+  }
+  let z = fs; while (z > 11 && g.measureText(t).width > maxW) g.font = `${weight} ${--z}px ${FONT}`; return { fs: z, ls: [t] };
+}
 function drawTable(g, x, y, w, cols, rows, minRows, rh, empty) {
-  const tot = cols.reduce((a, c) => a + c.w, 0), k = w / tot, hh = 48;
+  const hh = 48, F = tableFit(g, w, cols, rows);
   g.fillStyle = '#edf2f0'; rr(g, x, y, w, hh, 10); g.fill();
   let cx = x;
-  g.font = `700 21px ${FONT}`; g.fillStyle = '#4d5a56';
-  cols.forEach((c, i) => { const cw = c.w * k; g.textAlign = i === 0 ? 'left' : 'center'; g.fillText(c.t, i === 0 ? cx + 14 : cx + cw / 2, y + 31); cx += cw; });
+  g.fillStyle = '#4d5a56';
+  cols.forEach((c, i) => { const cw = F.cw[i], q = cellLines(g, c.t, 700, F.hs, cw - (i ? 6 : 16)); g.font = `700 ${q.fs}px ${FONT}`; g.textAlign = i === 0 ? 'left' : 'center'; q.ls.forEach((l, j) => g.fillText(l, i === 0 ? cx + 14 : cx + cw / 2, q.ls.length > 1 ? y + 21 + j * 19 : y + 31)); cx += cw; });
   const n = Math.max(minRows, rows.length);
   for (let r = 0; r < n; r++) {
     const ry = y + hh + r * rh;
@@ -768,41 +807,63 @@ function drawTable(g, x, y, w, cols, rows, minRows, rh, empty) {
     const row = rows[r]; if (!row) continue;
     cx = x;
     row.forEach((cell, i) => {
-      const cw = cols[i].w * k, t = cellText(cell);
-      g.font = `${i === 0 ? 800 : 600} 25px ${FONT}`; g.fillStyle = '#16231f';
-      if (cell && typeof cell === 'object' && cell.sw) {
-        g.textAlign = 'left'; const tw = g.measureText(t).width, sx = cx + cw / 2 - (tw + 30) / 2;
+      const cw = F.cw[i], sw = cell && typeof cell === 'object' && cell.sw, q = cellLines(g, cellText(cell), i === 0 ? 800 : 600, F.fs, cw - (sw ? 36 : i ? 8 : 18));
+      g.font = `${i === 0 ? 800 : 600} ${q.fs}px ${FONT}`; const two = q.ls.length > 1, ly = j => two ? ry + rh / 2 - 4 + j * (q.fs + 2) : ry + rh / 2 + 9;
+      if (sw) {
+        g.textAlign = 'left'; const tw = Math.max(...q.ls.map(l => g.measureText(l).width)), sx = cx + cw / 2 - (tw + 30) / 2;
         g.fillStyle = cell.sw; g.beginPath(); g.arc(sx + 10, ry + rh / 2, 10, 0, 7); g.fill(); g.strokeStyle = 'rgba(0,0,0,.25)'; g.lineWidth = 1.5; g.stroke();
-        g.fillStyle = '#16231f'; g.fillText(t, sx + 28, ry + rh / 2 + 9);
-      } else { g.textAlign = i === 0 ? 'left' : 'center'; g.fillText(t, i === 0 ? cx + 14 : cx + cw / 2, ry + rh / 2 + 9); }
+        g.fillStyle = '#16231f'; q.ls.forEach((l, j) => g.fillText(l, sx + 28, ly(j)));
+      } else { g.fillStyle = '#16231f'; g.textAlign = i === 0 ? 'left' : 'center'; q.ls.forEach((l, j) => g.fillText(l, i === 0 ? cx + 14 : cx + cw / 2, ly(j))); }
       cx += cw;
     });
   }
   g.textAlign = 'left';
-  if (!rows.length && empty) { g.fillStyle = '#8a9692'; g.font = `500 25px ${FONT}`; g.fillText(empty, x + 14, y + hh + rh * 0.65); }
+  if (!rows.length && empty) { g.fillStyle = '#8a9692'; fitFont(g, empty, 500, 25, w - 24); g.fillText(empty, x + 14, y + hh + rh * 0.65); }
 }
 function niceMax(v) { for (const m of [0.5, 1, 2, 5, 10, 20, 50]) if (v <= m) return m; return Math.ceil(v / 10) * 10; }
+function graphKey(g, gd, w) { // names of the lines: beside the title when there is room, otherwise in rows of their own under it, never over the lines
+  const it = (gd.series || []).filter(sr => sr.label); if (!it.length) return { rows: [], h: 0 };
+  g.font = `700 23px ${FONT}`; const tw = g.measureText(gd.short || gd.title).width;
+  g.font = `700 18px ${FONT}`; const W = it.map(sr => g.measureText(sr.label).width + 40), sum = W.reduce((a, b) => a + b, 0);
+  if (sum <= w - 56 - tw) return { rows: [it], h: 0, side: true };
+  const rows = [[]]; let u = 0; it.forEach((sr, i) => { if (u + W[i] > w - 24 && u) { rows.push([]); u = 0; } rows[rows.length - 1].push(sr); u += W[i]; });
+  return { rows, h: rows.length * 24 };
+}
+function axisTicks(a, b, fmt) {
+  const q = []; for (let i = 0; i <= 4; i++) { const v = a + (b - a) * i / 4; q.push([v, fmt(v)]); }
+  const num = t => parseFloat(t.replace('−', '-').replace(/,/g, '')), dec = t => (t.match(/\.(\d+)/) || ['', ''])[1].length;
+  const off = q.map(([v, t]) => Math.abs(num(t) - v)); // names, clocks and converted scales are left alone
+  if (off.some((d, i) => isNaN(d) || d > 0.51 * 10 ** -dec(q[i][1])) || off.every(d => d <= (b - a) * 0.004)) return q;
+  const e = 10 ** Math.floor(Math.log10((b - a) / 4)), st = [1, 2, 5, 10].map(k => k * e).find(s => (b - a) / s <= 6), n = Math.max(0, -Math.floor(Math.log10(st) + 1e-9)), unit = q[4][1].replace(/^[-−+\d.,]+/, ''), out = [];
+  for (let k = Math.ceil(a / st - 1e-9); k * st <= b + 1e-9; k++) out.push([k * st, (k ? k * st : 0).toFixed(n) + unit]);
+  return out;
+}
 function drawGraph(g, x, y, w, h, gd) {
+  const title = gd.short || gd.title;
   g.fillStyle = '#f6f8f7'; rr(g, x, y, w, h, 16); g.fill();
-  g.fillStyle = '#4d5a56'; fitFont(g, gd.title, 700, 23, w - 30); g.fillText(gd.title, x + 16, y + 34);
-  const px = x + 70, py = y + 54, pw = w - 92, ph = h - 104;
-  const { xMin, xMax, yMin, yMax } = gd;
+  g.fillStyle = '#4d5a56'; fitFont(g, title, 700, 23, w - 30); g.fillText(title, x + 16, y + 34);
+  const key = graphKey(g, gd, w), { xMin, xMax, yMin, yMax } = gd, yT = axisTicks(yMin, yMax, gd.yFmt || (v => v.toFixed(1))), xT = axisTicks(xMin, xMax, gd.xFmt || (v => String(Math.round(v))));
+  if (gd.xCat || xT.some(t => t[1] === '')) { xT.length = 0; const st = Math.max(1, Math.ceil((xMax - xMin) / 12)); for (let v = Math.ceil(xMin); v <= xMax; v += st) xT.push([v, gd.xCat ? gd.xCat[v - 1] || '' : gd.xFmt(v)]); }
+  g.font = `600 20px ${FONT}`; const lw = Math.max(...yT.map(t => g.measureText(t[1]).width));
+  const px = x + Math.max(70, 38 + lw), py = y + 54 + key.h, pw = x + w - 22 - px, ph = h - 104 - key.h;
   const X = v => px + (v - xMin) / (xMax - xMin || 1) * pw, Y = v => py + ph - (v - yMin) / (yMax - yMin || 1) * ph;
-  g.strokeStyle = '#dde3e1'; g.lineWidth = 1.5; g.font = `600 20px ${FONT}`; g.fillStyle = '#56635f';
-  for (let i = 0; i <= 4; i++) { const v = yMin + (yMax - yMin) * i / 4, yy = Y(v); g.beginPath(); g.moveTo(px, yy); g.lineTo(px + pw, yy); g.stroke(); g.textAlign = 'right'; g.fillText(gd.yFmt ? gd.yFmt(v) : v.toFixed(1), px - 8, yy + 6); }
+  g.strokeStyle = '#dde3e1'; g.lineWidth = 1.5; g.fillStyle = '#56635f'; g.textAlign = 'right';
+  for (const [v, t] of yT) { const yy = Y(v); g.beginPath(); g.moveTo(px, yy); g.lineTo(px + pw, yy); g.stroke(); g.fillText(t, px - 8, yy + 6); }
   g.textAlign = 'center';
-  for (let i = 0; i <= 4; i++) { const v = xMin + (xMax - xMin) * i / 4; g.fillText(gd.xFmt ? gd.xFmt(v) : String(Math.round(v)), X(v), py + ph + 24); }
-  g.fillText(gd.xLabel, px + pw / 2, py + ph + 46); g.textAlign = 'left';
-  g.save(); g.translate(x + 18, py + ph / 2); g.rotate(-Math.PI / 2); g.textAlign = 'center'; g.fillText(gd.yLabel, 0, 0); g.restore();
+  for (const [v, t] of xT) { if (gd.xCat) fitFont(g, t, 600, 20, pw / (xMax - xMin) - 4); g.fillText(t, X(v), py + ph + 24); }
+  g.font = `600 20px ${FONT}`; g.fillText(gd.xLabel, px + pw / 2, py + ph + 46);
+  g.save(); g.translate(x + 20, py + ph / 2); g.rotate(-Math.PI / 2); fitFont(g, gd.yLabel, 600, 20, ph + 40); g.fillText(gd.yLabel, 0, 0); g.restore(); g.textAlign = 'left';
   if (gd.zero != null && gd.zero > yMin && gd.zero < yMax) { g.strokeStyle = '#9aa6a2'; g.lineWidth = 2; g.beginPath(); g.moveTo(px, Y(gd.zero)); g.lineTo(px + pw, Y(gd.zero)); g.stroke(); }
+  key.rows.forEach((row, r) => { let lx = x + w - 28; g.font = `700 18px ${FONT}`; g.textAlign = 'right'; const ly = y + 34 + (key.side ? 0 : 27 + r * 24); for (const sr of row.slice().reverse()) { g.fillStyle = '#4d5a56'; g.fillText(sr.label, lx, ly); const tw = g.measureText(sr.label).width; g.fillStyle = sr.color; if (sr.dash) { g.fillRect(lx - tw - 26, ly - 10, 7, 6); g.fillRect(lx - tw - 15, ly - 10, 7, 6); } else g.fillRect(lx - tw - 26, ly - 10, 18, 6); lx -= tw + 40; } g.textAlign = 'left'; });
   if (!gd.pts.length) { g.fillStyle = '#8a9692'; g.font = `500 21px ${FONT}`; g.textAlign = 'center'; wrapText(g, gd.empty || '', px + pw / 2, py + ph / 2 - 10, pw - 30, 28, 3); g.textAlign = 'left'; return; }
   const SER = gd.series || [{ pts: gd.pts, color: gd.color }];
+  g.save(); g.beginPath(); g.rect(px - 8, py - 8, pw + 16, ph + 16); g.clip(); // a line that leaves the scale stops at the edge of the graph
   g.lineJoin = 'round';
   for (const sr of SER) { if (!sr.fill || sr.pts.length < 2) continue; const z = Y(clamp(0, yMin, yMax)); g.globalAlpha = 0.2; g.fillStyle = sr.color || '#0e7a66'; g.beginPath(); g.moveTo(X(Math.min(sr.pts[0][0], xMax)), z); for (const [a, b2] of sr.pts) g.lineTo(X(Math.min(a, xMax)), Y(clamp(b2, yMin, yMax))); g.lineTo(X(Math.min(sr.pts[sr.pts.length - 1][0], xMax)), z); g.closePath(); g.fill(); g.globalAlpha = 1; }
   for (const sr of SER) { if (!sr.pts.length) continue; g.strokeStyle = sr.color || '#0e7a66'; g.lineWidth = sr.dash ? 3 : sr.dots ? 2.5 : 4; g.setLineDash(sr.dash ? [10, 7] : []); if (!sr.dots || sr.line) { g.beginPath(); sr.pts.forEach(([a, b], i) => { const xx = X(Math.min(a, xMax)), yy = Y(b); i ? g.lineTo(xx, yy) : g.moveTo(xx, yy); }); g.stroke(); } if (sr.dots) { g.setLineDash([]); g.fillStyle = sr.color || '#0e7a66'; for (const [a, b] of sr.pts) { if (a > xMax + 1e-9) continue; g.beginPath(); g.arc(X(a), Y(b), 5.5, 0, 7); g.fill(); } } }
   g.setLineDash([]);
-  if (gd.series && gd.series.some(sr => sr.label)) { g.font = `700 18px ${FONT}`; const lw = gd.series.reduce((a, sr) => a + (sr.label ? g.measureText(sr.label).width + 40 : 0), 0); g.font = `700 23px ${FONT}`; const tw = g.measureText(gd.title).width; g.font = `700 18px ${FONT}`; if (lw > pw + 52 - tw - 24) { const ly = y + 60; g.fillStyle = 'rgba(246,248,247,.9)'; g.fillRect(px + pw - lw - 6, ly - 20, lw + 12, 26); let lx = px + pw - 6; g.textAlign = 'right'; for (const sr of gd.series.slice().reverse()) { if (!sr.label) continue; g.fillStyle = '#4d5a56'; g.fillText(sr.label, lx, ly); const w2 = g.measureText(sr.label).width; g.fillStyle = sr.color; g.fillRect(lx - w2 - 26, ly - 10, 18, 6); lx -= w2 + 40; } g.textAlign = 'left'; } else { let lx = px + pw - 6; g.textAlign = 'right'; for (const sr of gd.series.slice().reverse()) { if (!sr.label) continue; g.fillStyle = '#4d5a56'; g.fillText(sr.label, lx, y + 34); const tw = g.measureText(sr.label).width; g.fillStyle = sr.color; g.fillRect(lx - tw - 26, y + 24, 18, 6); lx -= tw + 40; } g.textAlign = 'left'; } }
   if (gd.dots) { g.fillStyle = gd.color || '#0e7a66'; for (const [a, b] of gd.pts) { g.beginPath(); g.arc(X(a), Y(b), 7, 0, 7); g.fill(); } }
+  g.restore();
 }
 
 /* ================= conclusions, missions, history, log ================= */
@@ -4069,8 +4130,10 @@ function drawFallPhone(g, s) {
   g.strokeStyle = 'rgba(30,140,110,.35)'; g.lineWidth = 1; for (let i = 0; i <= 11; i++) { const x = FALL.x0 + i * 0.1; if (x > FALL.bw / 2) break; g.beginPath(); g.moveTo(X(x), by); g.lineTo(X(x), by + bhh); g.stroke(); }
   for (let j = 0; j <= 8; j++) { const y = FALL.y0 - j * 0.1; if (y < FALL.bBot) break; g.beginPath(); g.moveTo(bx, Y(y)); g.lineTo(bx + bw, Y(y)); g.stroke(); }
   if (sh) {
+    g.save(); g.beginPath(); g.rect(bx, by, bw, bhh); g.clip();
     const upTo = R && R.s === sh ? R.t : 99;
     for (const r of sh.bodies) { const k = FALL_KIND[r.fk]; g.fillStyle = k.color; for (const [t] of fallStrobe(r)) { if (t > upTo + 1e-6) break; const p = fallAt(r, t); g.beginPath(); g.arc(X(p[1]), Y(p[2]), 5, 0, 7); g.fill(); } }
+    g.restore();
   }
   // UI chrome
   g.fillStyle = fall.rec ? (Math.floor(performance.now() / 500) % 2 ? '#ff3b30' : '#7a1d18') : '#4a5157'; g.beginPath(); g.arc(30, 30, 10, 0, 7); g.fill();
@@ -6197,9 +6260,10 @@ function oxHoseUpdate(force) {
 function oxDrawPanel(g, s) {
   const W = s.cw, T = ox.tube; g.fillStyle = 'rgba(16,24,28,.97)'; rr(g, 0, 0, W, s.ch, 26); g.fill();
   g.fillStyle = '#9fb3bb'; g.font = `700 26px ${FONT}`; g.fillText(ox.paused ? '일시 정지' : `가열 시간 · ${ox.speed}배 빠르게`, 26, 42);
-  g.fillStyle = T.time > 0 ? '#fff' : '#6d7d84'; g.font = `800 70px ${FONT}`; g.fillText(cuFmtT(T.time || 0), 26, 118);
+  const nt = `시험관 바닥 약 ${Math.round(T.T / 10) * 10} °C`, tt = cuFmtT(T.time || 0); g.font = `800 34px ${FONT}`; const nw = g.measureText(nt).width;
+  g.fillStyle = T.time > 0 ? '#fff' : '#6d7d84'; fitFont(g, tt, 800, 70, W - 76 - nw); g.fillText(tt, 26, 118);
   const hot = T.T > 300 ? '#ff9a4a' : T.T > 60 ? '#ffd27a' : '#9fd8c6';
-  g.fillStyle = hot; g.font = `800 34px ${FONT}`; g.textAlign = 'right'; g.fillText(`시험관 바닥 약 ${Math.round(T.T / 10) * 10} °C`, W - 26, 118); g.textAlign = 'left';
+  g.fillStyle = hot; g.font = `800 34px ${FONT}`; g.textAlign = 'right'; g.fillText(nt, W - 26, 118); g.textAlign = 'left';
   [[1, '실제'], [5, '×5'], [20, '×20']].forEach(([v, l], i) => sbtn(s, g, 'osp' + v, 22 + i * 116, 160, 106, 72, l, { on: ox.speed === v && !ox.paused, size: 30, click: () => { ox.speed = v; ox.paused = false; markScreens(); } }));
   sbtn(s, g, 'opause', 372, 160, 100, 72, ox.paused ? '▶' : '❚❚', { on: ox.paused, size: 32, click: () => { ox.paused = !ox.paused; markScreens(); } });
   sbtn(s, g, 'oskip', 482, 160, 98, 72, '+1분', { size: 28, click: () => oxSkip(60) });
@@ -6352,7 +6416,7 @@ ox.setLevel = function (lv) {
 ox.onLeave = function () { ox.lamp.flame.visible = false; };
 ox.onEnter = function () { ox.lamp.flame.visible = ox.lamp.lit; };
 ox.conditionText = () => state.level === 2 ? '산화 구리(Ⅱ) 1 g/숟가락 · 숯가루 0.15 g/숟가락 · 석회수 50 mL' : '산화 구리(Ⅱ) 2 g + 숯가루 0.3 g · 석회수 50 mL · 알코올램프';
-ox.readingText = () => { const T = ox.tube; if (state.level === 1 && T.loc === 'balance') return `질량 ${ox.bal.shown || '0.000'} g`; if (T.time > 0) return `${Math.floor(T.time / 60)}분 · 약 ${Math.round(T.T / 50) * 50} °C`; return '준비 중'; };
+ox.readingText = () => { const T = ox.tube; if (state.level === 1 && T.loc === 'balance') return `질량 ${ox.bal.shown || '0.000'} g`; if (T.time > 0) return `${Math.floor(T.time / 60)}분 · 약 ${Math.round(T.T / 10) * 10} °C`; return '준비 중'; };
 ox.tableData = function () {
   if (state.level === 2) {
     const nm = { CuO: '산화 구리(Ⅱ)만', C: '숯가루만', mix: '두 가루 함께' };
@@ -6983,14 +7047,15 @@ function caDrawPanel(g, s) {
   const W = s.cw; g.fillStyle = 'rgba(16,24,28,.97)'; rr(g, 0, 0, W, s.ch, 26); g.fill();
   const t = ca.t0 != null ? ca.time - ca.t0 : 0;
   g.fillStyle = '#9fb3bb'; g.font = `700 26px ${FONT}`; g.fillText(ca.paused ? '일시 정지' : `반응 시간 · ${ca.speed}배 빠르게`, 26, 42);
-  g.fillStyle = ca.t0 != null ? '#fff' : '#6d7d84'; g.font = `800 66px ${FONT}`; g.fillText(cuFmtT(t), 26, 114);
+  const nt = ca.th.inV ? `${ca.th.inV.label || ''} ${ca.th.read.toFixed(1)} °C` : '온도계를 꽂아 재요'; g.font = `800 30px ${FONT}`; const nw = state.level === 1 ? 250 : g.measureText(nt).width;
+  g.fillStyle = ca.t0 != null ? '#fff' : '#6d7d84'; fitFont(g, cuFmtT(t), 800, 66, W - 76 - nw); g.fillText(cuFmtT(t), 26, 114);
   if (state.level === 1) {
     const e = ca.eggs.filter(x => x.in || x.heatT > 0).sort((a, b) => b.done - a.done)[0] || ca.eggs[0], st = caEggState(e);
     g.fillStyle = '#ffd27a'; g.font = `800 28px ${FONT}`; g.textAlign = 'right'; g.fillText(`${CA_FOOD[e.k].name} 속 ${Math.round(e.Te)} °C`, W - 26, 62); g.fillStyle = '#cfe3e9'; g.font = `700 26px ${FONT}`; g.fillText(e.dirty ? '먹을 수 없음' : st, W - 26, 100); g.textAlign = 'left';
     // egg cut view
     const cx = 500, cy = 150, f = clamp(e.done, 0, 1.2); g.fillStyle = f > 0.2 ? '#fbfbf6' : 'rgba(240,240,230,.55)'; g.beginPath(); g.ellipse(cx, cy, 30, 38, 0, 0, 7); g.fill();
     g.fillStyle = f >= 1 ? '#f2c14e' : f >= 0.4 ? '#f4a93a' : '#f7a21f'; g.beginPath(); g.arc(cx, cy + 4, f >= 1 ? 15 : 17, 0, 7); g.fill(); if (f < 1 && f >= 0.4) { g.fillStyle = 'rgba(255,190,60,.8)'; g.beginPath(); g.arc(cx, cy + 4, 9, 0, 7); g.fill(); }
-  } else { g.fillStyle = '#9fd8c6'; g.font = `800 30px ${FONT}`; g.textAlign = 'right'; g.fillText(ca.th.inV ? `${ca.th.inV.label || ''} ${ca.th.read.toFixed(1)} °C` : '온도계를 꽂아 재요', W - 26, 114); g.textAlign = 'left'; }
+  } else { g.fillStyle = '#9fd8c6'; g.font = `800 30px ${FONT}`; g.textAlign = 'right'; g.fillText(nt, W - 26, 114); g.textAlign = 'left'; }
   [[1, '실제'], [5, '×5'], [20, '×20']].forEach(([v, l], i) => sbtn(s, g, 'csp' + v, 22 + i * 116, 196, 106, 72, l, { on: ca.speed === v && !ca.paused, size: 30, click: () => { ca.speed = v; ca.paused = false; markScreens(); } }));
   sbtn(s, g, 'cpause', 372, 196, 100, 72, ca.paused ? '▶' : '❚❚', { on: ca.paused, size: 32, click: () => { ca.paused = !ca.paused; markScreens(); } });
   if (state.level !== 1) sbtn(s, g, 'cskip', 482, 196, 98, 72, '+1분', { size: 28, click: () => caSkip(60) });
@@ -7903,7 +7968,7 @@ function moDrawTab(g, s) {
     if (!rec) { g.fillStyle = '#9fb3bb'; g.font = `600 25px ${FONT}`; wrapText(g, '수레를 손으로 밀거나 아래 버튼으로 밀어 오른쪽 범퍼에 부딪치게 해요. 충돌하는 동안 받은 힘이 그래프로 그려져요.', x, y, w, 36, 7); }
     else if (rec.type === 'wall') { const r = rec.rows[0]; g.fillStyle = mo.carts.find(C => C.id === r.id).css; g.font = `800 30px ${FONT}`; g.fillText(`수레 ${r.id} → ${rec.bump === 'none' ? '벽' : MO_BUMP[rec.bump].short}`, x, y - 8);
       [['질량', `${r.m.toFixed(2)} kg`], ['충돌 전 속도', `${moSgn(r.v1)} m/s`], ['충돌 후 속도', `${moSgn(r.v2)} m/s`], ['m × Δv', `${moSgn(r.dp)}`, '#ffd27a'], ['그래프 넓이', `${moSgn(r.I)}`, '#ffd27a'], ['충돌 시간', `${rec.dur} ms`], ['최대 힘', `${rec.Fmax.toFixed(1)} N`]].forEach(([k, v, c], i) => moKV(g, x, y + 44 + i * 50, w, k, v, c));
-      g.fillStyle = '#7b8f97'; g.font = `600 21px ${FONT}`; g.fillText('운동량 변화량(kg·m/s) = 충격량(N·s)', x, y + 400); }
+      g.fillStyle = '#7b8f97'; g.font = `600 21px ${FONT}`; fitFont(g, '운동량 변화량(kg·m/s) = 충격량(N·s)', 600, 21, w); g.fillText('운동량 변화량(kg·m/s) = 충격량(N·s)', x, y + 400); }
     else { const [a, b] = rec.rows; g.fillStyle = '#fff'; g.font = `800 28px ${FONT}`; g.fillText(`수레 ${a.id} ↔ 수레 ${b.id}`, x, y - 8);
       for (const [i, r] of [a, b].entries()) { const yy = y + 30 + i * 190; g.fillStyle = mo.carts.find(C => C.id === r.id).css; g.font = `800 26px ${FONT}`; g.fillText(`수레 ${r.id} · ${r.m.toFixed(2)} kg`, x, yy + 8);
         [['속도 변화', `${moSgn(r.v1)}→${moSgn(r.v2)}`], ['Δv', `${moSgn(r.v2 - r.v1)} m/s`], ['m × Δv', moSgn(r.dp), '#ffd27a'], ['그래프 넓이', moSgn(r.I), '#ffd27a']].forEach(([k, v, c], j) => moKV(g, x, yy + 46 + j * 36, w, k, v, c)); } }
@@ -8761,7 +8826,7 @@ io.graphData = function () {
   if (lv === 2) { const tr = io.track, cu = tr.filter(p => p[1] != null).map(p => [p[0], p[1]]), mn = tr.filter(p => p[2] != null).map(p => [p[0], p[2]]), xMax = Math.max(10, Math.ceil(io.simMin / 10) * 10), yM = Math.max(10, Math.ceil(Math.max(5, ...tr.map(p => Math.max(Math.abs(p[1] || 0), Math.abs(p[2] || 0)))) / 5) * 5);
     return { title: '색 띠가 움직인 거리 (오른쪽 +)', xLabel: '시간(분)', yLabel: '이동 거리(mm)', xMin: 0, xMax, yMin: -yM, yMax: yM, zero: 0, pts: cu, series: [{ pts: cu, color: '#2b6ed6', label: '파란색 Cu²⁺' }, { pts: mn, color: '#80228c', label: '보라색 MnO₄⁻' }], empty: '전원을 켜면 시간에 따라 이동 거리가 그려져요' }; }
   const pts = (st) => IO_KINDS.map((k, i) => [i + 1, io.obs0[k] && io.obs0[k][st] ? io.obs0[k][st].b : null]).filter(p => p[1] != null);
-  return { title: 'LED 밝기 비교 (1 설탕 · 2 염화 나트륨 · 3 포도당 · 4 염화 칼슘)', xLabel: '물질', yLabel: 'LED 밝기', xMin: 0.5, xMax: 4.5, yMin: 0, yMax: 1, pts: pts('solid'), series: [{ pts: pts('solid'), color: '#8a979c', dots: true, label: '고체' }, { pts: pts('sol'), color: '#e0533c', dots: true, label: '수용액' }], xFmt: v => Math.abs(v - Math.round(v)) < 0.01 ? String(Math.round(v)) : '', yFmt: v => v.toFixed(1), empty: '전도계를 대 보면 밝기가 찍혀요' };
+  return { title: 'LED 밝기 비교 (1 설탕 · 2 염화 나트륨 · 3 포도당 · 4 염화 칼슘)', short: 'LED 밝기 비교', xCat: ['설탕', '염화 나트륨', '포도당', '염화 칼슘'], xLabel: '물질', yLabel: 'LED 밝기', xMin: 0.5, xMax: 4.5, yMin: 0, yMax: 1, pts: pts('solid'), series: [{ pts: pts('solid'), color: '#8a979c', dots: true, label: '고체' }, { pts: pts('sol'), color: '#e0533c', dots: true, label: '수용액' }], xFmt: v => Math.abs(v - Math.round(v)) < 0.01 ? String(Math.round(v)) : '', yFmt: v => v.toFixed(1), empty: '전도계를 대 보면 밝기가 찍혀요' };
 };
 io.conclusions = function () {
   const lv = state.level;
@@ -9719,7 +9784,7 @@ function ezDrawMeter(g, s) {
     g.fillStyle = '#fff'; g.font = `800 34px ${FONT}`; g.fillText(T.t, 44, y + 50);
     g.fillStyle = '#c9d6da'; g.font = `600 22px ${FONT}`; const what = `${U.vol > 0.05 ? `과산화 수소수 ${U.vol.toFixed(1)} mL` : '비어 있음'}${U.pc ? ` + ${EZ_PC[U.pc].name}` : ''}`; fitFont(g, what, 600, 22, 380); g.fillText(what, 86, y + 40);
     g.fillStyle = '#8fa1a9'; g.font = `600 20px ${FONT}`; g.fillText(`${lv === 1 ? `${U.temp.toFixed(0)}°C · ` : ''}기포 ${ezBubTxt(U.rate)} · 불씨 ${U.splint || '–'}`, 86, y + 76);
-    const bx = 480, bw = W - bx - 150; g.fillStyle = '#26363d'; rr(g, bx, y + 30, bw, 40, 10); g.fill(); const f = Math.min(1, U.made / maxV); if (f > 0.002) { g.fillStyle = ['#e05a3a', '#f0b13a', '#3a8fd6', '#7a5cc8'][i]; rr(g, bx, y + 30, Math.max(12, bw * f), 40, 10); g.fill(); }
+    const bx = 480, bw = W - bx - 176; g.fillStyle = '#26363d'; rr(g, bx, y + 30, bw, 40, 10); g.fill(); const f = Math.min(1, U.made / maxV); if (f > 0.002) { g.fillStyle = ['#e05a3a', '#f0b13a', '#3a8fd6', '#7a5cc8'][i]; rr(g, bx, y + 30, Math.max(12, bw * f), 40, 10); g.fill(); }
     g.fillStyle = '#7dffb2'; g.font = `700 36px 'Courier New', monospace`; g.textAlign = 'right'; g.fillText(`${U.made.toFixed(1)}`, W - 70, y + 64); g.font = `700 20px ${FONT}`; g.fillText('mL', W - 32, y + 64); g.textAlign = 'left'; });
   g.fillStyle = '#8fa1a9'; const ft = lv === 1 ? '시험관을 물에 담가 온도를 맞춘 뒤 생간을 넣어요. 30초 동안의 양이 기록돼요' : '꺼져 가는 향을 시험관 입구에 넣으면 산소인지 확인할 수 있어요'; fitFont(g, ft, 600, 22, W - 52); g.fillText(ft, 26, H - 22);
 }
@@ -10146,9 +10211,9 @@ cb.tableData = function () {
 cb.graphData = function () {
   const S = cb.S, info = cb.info || [];
   if (state.level === 1) { const pts = CB_TARGET[1].map((f, i) => { const r = S.recs.find(q => q.f === f); return r ? [i + 1, r.shared] : null; }).filter(Boolean);
-    return { title: '분자별 공유 전자쌍 수 (1 H₂ · 2 O₂ · 3 N₂ · 4 H₂O)', xLabel: '분자', yLabel: '공유 전자쌍(쌍)', xMin: 0.5, xMax: 4.5, yMin: 0, yMax: 4, pts, series: [{ pts, color: '#0e7a66', dots: true, label: '공유 전자쌍' }], xFmt: v => Math.abs(v - Math.round(v)) < 0.01 ? String(Math.round(v)) : '', yFmt: v => v.toFixed(0), empty: '분자를 완성하면 공유 전자쌍 수가 찍혀요' }; }
+    return { title: '분자별 공유 전자쌍 수 (1 H₂ · 2 O₂ · 3 N₂ · 4 H₂O)', short: '분자별 공유 전자쌍 수', xCat: ['H₂', 'O₂', 'N₂', 'H₂O'], xLabel: '분자', yLabel: '공유 전자쌍(쌍)', xMin: 0.5, xMax: 4.5, yMin: 0, yMax: 4, pts, series: [{ pts, color: '#0e7a66', dots: true, label: '공유 전자쌍' }], xFmt: v => Math.abs(v - Math.round(v)) < 0.01 ? String(Math.round(v)) : '', yFmt: v => v.toFixed(0), empty: '분자를 완성하면 공유 전자쌍 수가 찍혀요' }; }
   const before = S.atoms.map((A, i) => [i + 1, CB_EL[A.el].Z]), after = S.atoms.map((A, i) => info[i] ? [i + 1, info[i].tot] : null).filter(Boolean);
-  return { title: `원자별 전자 수 (${S.atoms.map((A, i) => `${i + 1} ${A.el}`).join(' · ')})`, xLabel: '원자', yLabel: '전자 수(개)', xMin: 0.5, xMax: S.atoms.length + 0.5, yMin: 0, yMax: 20, pts: before, series: [{ pts: before, color: '#8a979c', dots: true, label: '원자일 때' }, { pts: after, color: '#e0533c', dots: true, label: '지금' }], xFmt: v => Math.abs(v - Math.round(v)) < 0.01 ? String(Math.round(v)) : '', yFmt: v => v.toFixed(0), empty: '' };
+  return { title: `원자별 전자 수 (${S.atoms.map((A, i) => `${i + 1} ${A.el}`).join(' · ')})`, short: '원자별 전자 수', xCat: S.atoms.map(A => A.el), xLabel: '원자', yLabel: '전자 수(개)', xMin: 0.5, xMax: S.atoms.length + 0.5, yMin: 0, yMax: 20, pts: before, series: [{ pts: before, color: '#8a979c', dots: true, label: '원자일 때' }, { pts: after, color: '#e0533c', dots: true, label: '지금' }], xFmt: v => Math.abs(v - Math.round(v)) < 0.01 ? String(Math.round(v)) : '', yFmt: v => v.toFixed(0), empty: '' };
 };
 cb.conclusions = function () {
   if (state.level === 1) return [
@@ -10359,8 +10424,8 @@ function siDrawScreen(g, s) {
   // top view
   const vx = 24, vy = 70, vw = 560, vh = 470; g.fillStyle = '#f4f6f5'; rr(g, vx, vy, vw, vh, 14); g.fill();
   const on = S.t.map((_, i) => siOn(i)), pts = S.t.filter((_, i) => on[i]); if (pts.length) {
-    const xs = pts.map(t => t.x), zs = pts.map(t => t.z), cx = (Math.min(...xs) + Math.max(...xs)) / 2, cz = (Math.min(...zs) + Math.max(...zs)) / 2, span = Math.max(0.2, Math.max(...xs) - Math.min(...xs) + 0.09, (Math.max(...zs) - Math.min(...zs) + 0.09) * vw / vh), sc = vw / span;
-    const X = x => vx + vw / 2 + (x - cx) * sc, Y = z => vy + vh / 2 + (z - cz) * sc, cols = ['#3a8fd6', '#7a5cc8', '#1f8f5f', '#d9822b', '#c4412f'];
+    const xs = pts.map(t => t.x), zs = pts.map(t => t.z), cx = (Math.min(...xs) + Math.max(...xs)) / 2, cz = (Math.min(...zs) + Math.max(...zs)) / 2, span = Math.max(0.2, Math.max(...xs) - Math.min(...xs) + 0.09, (Math.max(...zs) - Math.min(...zs) + 0.09) * vw / (vh - 34)), sc = vw / span;
+    const X = x => vx + vw / 2 + (x - cx) * sc, Y = z => vy + (vh - 34) / 2 + (z - cz) * sc, cols = ['#3a8fd6', '#7a5cc8', '#1f8f5f', '#d9822b', '#c4412f'];
     const gi = {}; (si.groups || []).forEach((gp, k) => gp.c.forEach(a => { gi[a] = gp.c.length > 1 ? k : -1; }));
     S.t.forEach((t, i) => { if (!on[i]) return; const cs = siCorners(t), col = gi[i] >= 0 ? cols[gi[i] % cols.length] : '#9aa6aa'; g.fillStyle = col + '33'; g.strokeStyle = col; g.lineWidth = 3; g.beginPath(); cs.forEach(([x, z], k) => k ? g.lineTo(X(x), Y(z)) : g.moveTo(X(x), Y(z))); g.closePath(); g.fill(); g.stroke();
       g.fillStyle = '#5b6fa8'; g.beginPath(); g.arc(X(t.x), Y(t.z), 5, 0, 7); g.fill(); g.fillStyle = '#e0533c'; g.beginPath(); g.arc(X(t.x), Y(t.z), 3, 0, 7); g.fill(); });
@@ -11301,11 +11366,11 @@ function nsDrawScreen(g, s) {
   g.fillStyle = '#fff'; g.font = `800 30px ${FONT}`; g.fillText('세대별 나방 색 비율', 26, 48);
   // stacked bars by generation
   const rows = nsGenRows().slice(-12), bx = 24, by = 70, bw = 600, bh = 550; g.fillStyle = '#1d2a30'; rr(g, bx, by, bw, bh, 14); g.fill();
-  const rh = Math.min(40, (bh - 80) / Math.max(rows.length, 1)), x0 = bx + 132, x1 = bx + bw - 20;
+  const rh = Math.min(40, (bh - 76) / Math.max(rows.length, 1) - 4), x0 = bx + 132, x1 = bx + bw - 20;
   rows.forEach((r, k) => { const y = by + 24 + k * (rh + 4); g.fillStyle = r.now ? '#7dffb2' : '#c9d6da'; g.font = `700 18px ${FONT}`; g.fillText(`${r.gen}세대${r.auto ? '·자동' : ''}`, bx + 14, y + rh * 0.66); g.strokeStyle = '#8a979c'; g.lineWidth = 1.5; g.strokeRect(x0 - 0.5, y - 0.5, x1 - x0 + 1, rh + 1);
     let x = x0; r.n.forEach((n, c) => { const w = (x1 - x0) * n / NS.N; g.fillStyle = NS_COL[c]; g.fillRect(x, y, w, rh); if (w > 26) { g.fillStyle = c < 2 ? '#2a2f33' : '#fff'; g.font = `700 ${Math.min(18, rh * 0.5)}px ${FONT}`; g.textAlign = 'center'; g.fillText(String(n), x + w / 2, y + rh * 0.68); g.textAlign = 'left'; } x += w; });
     g.fillStyle = r.bg === 'dark' ? '#3b3835' : '#cdc8bb'; g.fillRect(x0 - 10, y, 6, rh); });
-  g.fillStyle = '#9fb3bb'; g.font = `600 17px ${FONT}`; let lx = bx + 14; NS_NAME.forEach((n, c) => { g.fillStyle = NS_COL[c]; g.fillRect(lx, by + bh - 34, 18, 18); g.fillStyle = '#c9d6da'; g.fillText(n, lx + 24, by + bh - 19); lx += 110; }); g.fillText('막대 왼쪽 색 = 배경', lx + 6, by + bh - 19);
+  g.fillStyle = '#9fb3bb'; g.font = `600 17px ${FONT}`; let lx = bx + 14; NS_NAME.forEach((n, c) => { g.fillStyle = NS_COL[c]; g.fillRect(lx, by + bh - 34, 18, 18); g.strokeStyle = '#8a979c'; g.lineWidth = 1.5; g.strokeRect(lx, by + bh - 34, 18, 18); g.fillStyle = '#c9d6da'; g.fillText(n, lx + 24, by + bh - 19); lx += 36 + g.measureText(n).width; }); g.textAlign = 'right'; g.fillText('막대 왼쪽 색 = 배경', bx + bw - 14, by + bh - 19); g.textAlign = 'left';
   // right panel
   const ax = 640, aw = W - ax - 20; g.fillStyle = '#1d2a30'; rr(g, ax, 70, aw, 250, 14); g.fill();
   g.fillStyle = '#7dffb2'; g.font = `800 26px ${FONT}`; g.fillText(`${S.gen}세대 · 잡은 나방 ${S.caught.length}/${NS.K}`, ax + 18, 106);

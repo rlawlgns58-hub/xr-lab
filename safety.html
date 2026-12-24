@@ -577,13 +577,28 @@ function drawGuideScreen(g, s) {
   const ms = EXP.missions();
   g.fillStyle = '#6a7773'; g.font = `700 24px ${FONT}`; g.fillText('미션', 44, 160);
   const nLoose = looseGrabs().length; sbtn(s, g, 'tidy', W - 32 - 200, 126, 200, 50, nLoose ? `정리 (${nLoose})` : '정리', { size: 24, disabled: !nLoose, click: tidyUp });
-  ms.forEach((m, i) => { const y = 202 + i * 54; checkMark(g, 62, y - 9, 18, m.done); g.fillStyle = m.done ? '#7b8682' : '#13201c'; fitFont(g, m.t, m.done ? 500 : 700, 29, W - 140); g.fillText(m.t, 96, y); });
+  ms.forEach((m, i) => { const y = 202 + i * (ms.length > 4 ? 49 : 54); checkMark(g, 62, y - 9, 18, m.done); g.fillStyle = m.done ? '#7b8682' : '#13201c'; fitFont(g, m.t, m.done ? 500 : 700, 29, W - 140); g.fillText(m.t, 96, y); });
   g.fillStyle = '#eef2f0'; rr(g, 32, 424, W - 64, 196, 20); g.fill();
   g.fillStyle = '#6a7773'; g.font = `700 22px ${FONT}`; g.fillText('진행 기록', 54, 460);
   g.fillStyle = '#13201c'; g.font = `900 34px ${FONT}`; g.textAlign = 'right'; g.fillText(EXP.readingText(), W - 54, 464); g.textAlign = 'left';
-  logs.slice(-3).forEach((l, i, a) => { g.fillStyle = i === a.length - 1 ? '#13201c' : '#6a7773'; fitFont(g, l, i === a.length - 1 ? 700 : 500, 27, W - 120); g.fillText(l, 54, 510 + i * 38); });
+  drawNotes(g, 54, 510, W - 108);
   const acts = EXP.actions().slice(0, 4), bw = (W - 64 - 3 * 16) / 4;
   acts.forEach((a, i) => sbtn(s, g, a.id, 32 + i * (bw + 16), 646, bw, 112, a.label, { on: a.on, click: a.click, disabled: a.disabled, size: 29 }));
+}
+function drawNotes(g, x, y, w) {
+  const rows = []; let left = 3;
+  for (let i = logs.length - 1; i >= 0 && left; i--) {
+    const last = i === logs.length - 1, wt = last ? 700 : 500, l = logs[i]; let fs = 27, ls = [l];
+    const wide = s => { g.font = `${wt} ${fs}px ${FONT}`; return g.measureText(s).width; };
+    while (wide(l) > w && fs > 23) fs--;
+    if (wide(l) > w) {
+      if (left < 2) break;
+      const ws = l.split(' ');
+      for (; fs > 12; fs--) { let k = ws.length; while (k > 1 && wide(ws.slice(0, k).join(' ')) > w) k--; ls = [ws.slice(0, k).join(' '), ws.slice(k).join(' ')]; if (wide(ls[1]) <= w && wide(ls[0]) <= w) break; }
+    }
+    left -= ls.length; rows.unshift(...ls.map(s => [s, wt, fs, last]));
+  }
+  rows.forEach(([s, wt, fs, last], i) => { g.fillStyle = last ? '#13201c' : '#56635f'; g.font = `${wt} ${fs}px ${FONT}`; g.fillText(s, x, y + i * 38); });
 }
 const UNIT_NAME = { 'tut/t1': ['1', '실험실 안전교육'], 'earth/e1': ['Ⅰ', '대기와 해양의 상호작용'], 'earth/e2': ['Ⅱ', '지구의 역사와 한반도의 암석'], 'earth/e3': ['Ⅲ', '태양계 천체와 별과 우주의 진화'],
   'space/s1': ['Ⅰ', '우주 탐사와 행성계'], 'space/s2': ['Ⅱ', '태양과 별의 관측'], 'space/s3': ['Ⅲ', '은하와 우주'],
@@ -647,38 +662,72 @@ function drawResultScreen(g, s) {
   drawGraph(g, 880, 160, W - 912, 330, gd);
   const ms = EXP.missions();
   g.fillStyle = '#6a7773'; g.font = `700 22px ${FONT}`; g.fillText('미션', 890, 534);
-  ms.forEach((m, i) => { const y = 572 + i * 32; checkMark(g, 902, y - 8, 11, m.done); g.fillStyle = m.done ? '#7b8682' : '#13201c'; fitFont(g, m.t, 500, 21, W - 960); g.fillText(m.t, 922, y); });
-  // conclusions
-  g.fillStyle = '#e1e7e4'; g.fillRect(32, 704, W - 64, 2);
-  const cs = conclState(EXP);
-  g.fillStyle = '#6a7773'; g.font = `700 22px ${FONT}`; g.fillText('결론 정리 (빈칸을 눌러 고르세요)', 44, 742);
-  if (cs.filled) { g.fillStyle = cs.correct ? '#1f8f5f' : '#c4412f'; g.font = `800 24px ${FONT}`; g.textAlign = 'right'; g.fillText(cs.correct ? '결론이 실험 결과와 맞아요' : '빨간 빈칸을 다시 생각해 보세요', W - 44, 742); g.textAlign = 'left'; }
-  let y = 798;
-  EXP.conclusions().forEach(sent => {
+  ms.forEach((m, i) => { const y = ms.length > 4 ? 566 + i * 29 : 572 + i * 32; checkMark(g, 902, y - 8, 11, m.done); g.fillStyle = m.done ? '#7b8682' : '#13201c'; fitFont(g, m.t, 500, 21, W - 960); g.fillText(m.t, 922, y); });
+  // conclusions — laid out at the largest size that keeps every blank on the board
+  g.fillStyle = '#e1e7e4'; g.fillRect(32, 700, W - 64, 2);
+  const cs = conclState(EXP), sents = conclOf(EXP);
+  g.fillStyle = '#6a7773'; g.font = `700 22px ${FONT}`; g.fillText('결론 정리 (빈칸을 눌러 고르세요)', 44, 736);
+  if (cs.filled) { g.fillStyle = cs.correct ? '#1f8f5f' : '#c4412f'; g.font = `800 24px ${FONT}`; g.textAlign = 'right'; g.fillText(cs.correct ? '결론이 실험 결과와 맞아요' : '빨간 빈칸을 다시 생각해 보세요', W - 44, 736); g.textAlign = 'left'; }
+  let lay = null;
+  for (const k of [1, 0.92, 0.85, 0.78, 0.72, 0.66, 0.6]) { lay = conclLayout(g, sents, k, W, 790 - Math.round(16 * (1 - k))); if (lay.bottom <= H - 12) break; }
+  s.conclFit = lay.bottom <= H - 12; s.conclK = lay.k;
+  for (const it of lay.items) {
+    if (it.w != null) { g.font = `500 ${lay.fs}px ${FONT}`; g.fillStyle = '#1f2b27'; g.fillText(it.w, it.x, it.y); continue; }
+    const p = it.p, v = EXP.cAns[p.k], border = cs.filled ? (v === p.ans ? '#1f8f5f' : '#c4412f') : null;
+    sbtn(s, g, 'c-' + p.k, it.x + 4, it.y - lay.up, it.bw, lay.bh, v || '고르기', { size: lay.bfs, border, faint: !v, bg: v ? '#e6f2ee' : '#eef1f0', click: () => cycleConcl(p) });
+  }
+}
+function conclLayout(g, sents, k, W, y0) {
+  const fs = Math.round(29 * k), bfs = Math.round(28 * k), lh = Math.round(62 * k), sg = Math.round(64 * k), bh = Math.round(52 * k), up = Math.round(38 * k), gap = Math.round(10 * k), pad = Math.round(44 * k);
+  const items = []; let y = y0, bottom = 0;
+  for (const sent of sents) {
     let x = 44;
     for (const p of sent) {
       if (typeof p === 'string') {
-        g.font = `500 29px ${FONT}`;
-        for (const word of p.split(/(?<= )/)) { const ww = g.measureText(word).width; if (x + ww > W - 40) { x = 44; y += 62; } g.fillStyle = '#1f2b27'; g.fillText(word, x, y); x += ww; }
+        g.font = `500 ${fs}px ${FONT}`;
+        for (const word of p.split(/(?<= )/)) { const ww = g.measureText(word).width; if (x + ww > W - 40 && x > 44) { x = 44; y += lh; } items.push({ w: word, x, y }); x += ww; bottom = Math.max(bottom, y + 8); }
       } else {
-        g.font = `700 28px ${FONT}`;
-        const bw = Math.max(...p.opts.map(o => g.measureText(o).width)) + 44;
-        if (x + bw > W - 40) { x = 44; y += 62; }
-        const v = EXP.cAns[p.k], border = cs.filled ? (v === p.ans ? '#1f8f5f' : '#c4412f') : null;
-        sbtn(s, g, 'c-' + p.k, x + 4, y - 38, bw, 52, v || '고르기', { size: 28, border, faint: !v, bg: v ? '#e6f2ee' : '#eef1f0', click: () => cycleConcl(p) });
-        x += bw + 10;
+        g.font = `700 ${bfs}px ${FONT}`;
+        const bw = Math.max(...p.opts.map(o => g.measureText(o).width), g.measureText('고르기').width) + pad;
+        if (x + bw > W - 40 && x > 44) { x = 44; y += lh; }
+        items.push({ p, x, y, bw }); x += bw + gap; bottom = Math.max(bottom, y - up + bh);
       }
     }
-    y += 64;
-  });
+    y += sg;
+  }
+  return { items, bottom, k, fs, bfs, bh, up };
 }
 function cellText(c) { return c && typeof c === 'object' ? c.t : String(c); }
+function tableFit(g, w, cols, rows) { // widths as planned while every cell fits; otherwise the room goes where the words are, and what is still too long takes two lines
+  const tot = cols.reduce((a, c) => a + c.w, 0), plan = cols.map(c => c.w * w / tot);
+  const nat = fs => cols.map((c, i) => {
+    g.font = `700 ${fs > 23 ? 21 : 18}px ${FONT}`; let m = g.measureText(c.t).width + 16;
+    for (const r of rows) { const q = r[i]; if (q == null) continue; g.font = `${i ? 600 : 800} ${fs}px ${FONT}`; m = Math.max(m, g.measureText(cellText(q)).width + (q.sw ? 40 : i ? 14 : 24)); }
+    return m;
+  });
+  let n = nat(25); if (n.every((v, i) => v <= plan[i] + 6)) return { cw: plan, fs: 25, hs: 21 };
+  for (const fs of [25, 23, 21]) { n = nat(fs); const s = n.reduce((a, b) => a + b, 0); if (s <= w) return { cw: n.map((v, i) => v + (w - s) * plan[i] / w), fs, hs: fs > 23 ? 21 : 18 }; }
+  const cw = n.map(() => 0); let left = w, open = n.map((v, i) => i);
+  for (let more = true; more && open.length;) { more = false; const fair = left / open.length; for (const i of open.slice()) if (n[i] <= fair) { cw[i] = n[i]; left -= n[i]; open = open.filter(j => j !== i); more = true; } }
+  const s = open.reduce((a, i) => a + n[i], 0); for (const i of open) cw[i] = left * n[i] / s;
+  return { cw, fs: 21, hs: 18 };
+}
+function cellLines(g, t, weight, fs, maxW) { // one line, or two lines of the largest size that fits
+  g.font = `${weight} ${fs}px ${FONT}`; if (g.measureText(t).width <= maxW) return { fs, ls: [t] };
+  const ws = t.split(' ');
+  if (ws.length > 1) for (let z = Math.min(fs, 20); z >= 13; z--) {
+    g.font = `${weight} ${z}px ${FONT}`; let best = null;
+    for (let i = 1; i < ws.length; i++) { const a = ws.slice(0, i).join(' '), b = ws.slice(i).join(' '), m = Math.max(g.measureText(a).width, g.measureText(b).width); if (m <= maxW && (!best || m < best.m)) best = { m, ls: [a, b] }; }
+    if (best) return { fs: z, ls: best.ls };
+  }
+  let z = fs; while (z > 11 && g.measureText(t).width > maxW) g.font = `${weight} ${--z}px ${FONT}`; return { fs: z, ls: [t] };
+}
 function drawTable(g, x, y, w, cols, rows, minRows, rh, empty) {
-  const tot = cols.reduce((a, c) => a + c.w, 0), k = w / tot, hh = 48;
+  const hh = 48, F = tableFit(g, w, cols, rows);
   g.fillStyle = '#edf2f0'; rr(g, x, y, w, hh, 10); g.fill();
   let cx = x;
-  g.font = `700 21px ${FONT}`; g.fillStyle = '#4d5a56';
-  cols.forEach((c, i) => { const cw = c.w * k; g.textAlign = i === 0 ? 'left' : 'center'; g.fillText(c.t, i === 0 ? cx + 14 : cx + cw / 2, y + 31); cx += cw; });
+  g.fillStyle = '#4d5a56';
+  cols.forEach((c, i) => { const cw = F.cw[i], q = cellLines(g, c.t, 700, F.hs, cw - (i ? 6 : 16)); g.font = `700 ${q.fs}px ${FONT}`; g.textAlign = i === 0 ? 'left' : 'center'; q.ls.forEach((l, j) => g.fillText(l, i === 0 ? cx + 14 : cx + cw / 2, q.ls.length > 1 ? y + 21 + j * 19 : y + 31)); cx += cw; });
   const n = Math.max(minRows, rows.length);
   for (let r = 0; r < n; r++) {
     const ry = y + hh + r * rh;
@@ -686,18 +735,18 @@ function drawTable(g, x, y, w, cols, rows, minRows, rh, empty) {
     const row = rows[r]; if (!row) continue;
     cx = x;
     row.forEach((cell, i) => {
-      const cw = cols[i].w * k, t = cellText(cell);
-      g.font = `${i === 0 ? 800 : 600} 25px ${FONT}`; g.fillStyle = '#16231f';
-      if (cell && typeof cell === 'object' && cell.sw) {
-        g.textAlign = 'left'; const tw = g.measureText(t).width, sx = cx + cw / 2 - (tw + 30) / 2;
+      const cw = F.cw[i], sw = cell && typeof cell === 'object' && cell.sw, q = cellLines(g, cellText(cell), i === 0 ? 800 : 600, F.fs, cw - (sw ? 36 : i ? 8 : 18));
+      g.font = `${i === 0 ? 800 : 600} ${q.fs}px ${FONT}`; const two = q.ls.length > 1, ly = j => two ? ry + rh / 2 - 4 + j * (q.fs + 2) : ry + rh / 2 + 9;
+      if (sw) {
+        g.textAlign = 'left'; const tw = Math.max(...q.ls.map(l => g.measureText(l).width)), sx = cx + cw / 2 - (tw + 30) / 2;
         g.fillStyle = cell.sw; g.beginPath(); g.arc(sx + 10, ry + rh / 2, 10, 0, 7); g.fill(); g.strokeStyle = 'rgba(0,0,0,.25)'; g.lineWidth = 1.5; g.stroke();
-        g.fillStyle = '#16231f'; g.fillText(t, sx + 28, ry + rh / 2 + 9);
-      } else { g.textAlign = i === 0 ? 'left' : 'center'; g.fillText(t, i === 0 ? cx + 14 : cx + cw / 2, ry + rh / 2 + 9); }
+        g.fillStyle = '#16231f'; q.ls.forEach((l, j) => g.fillText(l, sx + 28, ly(j)));
+      } else { g.fillStyle = '#16231f'; g.textAlign = i === 0 ? 'left' : 'center'; q.ls.forEach((l, j) => g.fillText(l, i === 0 ? cx + 14 : cx + cw / 2, ly(j))); }
       cx += cw;
     });
   }
   g.textAlign = 'left';
-  if (!rows.length && empty) { g.fillStyle = '#8a9692'; g.font = `500 25px ${FONT}`; g.fillText(empty, x + 14, y + hh + rh * 0.65); }
+  if (!rows.length && empty) { g.fillStyle = '#8a9692'; fitFont(g, empty, 500, 25, w - 24); g.fillText(empty, x + 14, y + hh + rh * 0.65); }
 }
 function niceMax(v) { for (const m of [0.5, 1, 2, 5, 10, 20, 50]) if (v <= m) return m; return Math.ceil(v / 10) * 10; }
 function roomyText(g, W, H, draw) { // words of a small graph that would land on each other step aside: a row up in the upper half, a row down in the lower half
@@ -707,35 +756,69 @@ function roomyText(g, W, H, draw) { // words of a small graph that would land on
     let x0 = x - l; if (x0 + w > W + 2) x0 = Math.max(0, W + 2 - w);
     const hit = yy => B.some(b => x0 < b[1] + 2 && x0 + w > b[0] - 2 && yy > b[3] - b[4] * 0.8 && yy - h * 0.8 < b[3]);
     if (y < 24) y += /^[−-]?[\d.,]+( ?[a-z%°]+)?$/i.test(t) ? (hit(y - 1) ? 3 : 0) : -5; // the name of the upright axis sits just above its highest number
-    else if (w && hit(y)) { const s = y < H / 2 ? -1 : 1, y2 = y + s * (h + 1); if (!hit(y2)) y = y2; }
+    else if (w && hit(y)) { const s = y < H / 2 ? -1 : 1, d = [s, -s, 2 * s, -2 * s].find(k => { const q = y + k * (h + 1); return q > h - 4 && q < H + 15 && !hit(q); }); if (d) y += d * (h + 1); }
+    y = Math.max(y, h - 14); // nothing above the edge of the panel
     B.push([x0, x0 + w, 0, y, h]); own.call(g, t, x0 + l, y);
   };
   try { draw(); } finally { delete g.fillText; }
 }
+function graphKey(g, gd, w) { // names of the lines: beside the title when there is room, otherwise in rows of their own under it, never over the lines
+  const it = (gd.series || []).filter(sr => sr.label); if (!it.length) return { rows: [], h: 0 };
+  g.font = `700 23px ${FONT}`; const tw = g.measureText(gd.short || gd.title).width;
+  g.font = `700 18px ${FONT}`; const W = it.map(sr => g.measureText(sr.label).width + 40), sum = W.reduce((a, b) => a + b, 0);
+  if (sum <= w - 56 - tw) return { rows: [it], h: 0, side: true };
+  const rows = [[]]; let u = 0; it.forEach((sr, i) => { if (u + W[i] > w - 24 && u) { rows.push([]); u = 0; } rows[rows.length - 1].push(sr); u += W[i]; });
+  return { rows, h: rows.length * 24 };
+}
+function axisTicks(a, b, fmt) {
+  const q = []; for (let i = 0; i <= 4; i++) { const v = a + (b - a) * i / 4; q.push([v, fmt(v)]); }
+  const num = t => parseFloat(t.replace('−', '-').replace(/,/g, '')), dec = t => (t.match(/\.(\d+)/) || ['', ''])[1].length;
+  const off = q.map(([v, t]) => Math.abs(num(t) - v)); // names, clocks and converted scales are left alone
+  if (off.some((d, i) => isNaN(d) || d > 0.51 * 10 ** -dec(q[i][1])) || off.every(d => d <= (b - a) * 0.004)) return q;
+  const e = 10 ** Math.floor(Math.log10((b - a) / 4)), st = [1, 2, 5, 10].map(k => k * e).find(s => (b - a) / s <= 6), n = Math.max(0, -Math.floor(Math.log10(st) + 1e-9)), unit = q[4][1].replace(/^[-−+\d.,]+/, ''), out = [];
+  for (let k = Math.ceil(a / st - 1e-9); k * st <= b + 1e-9; k++) out.push([k * st, (k ? k * st : 0).toFixed(n) + unit]);
+  return out;
+}
 function drawGraph(g, x, y, w, h, gd) {
+  const title = gd.short || gd.title;
   g.fillStyle = '#f6f8f7'; rr(g, x, y, w, h, 16); g.fill();
-  g.fillStyle = '#4d5a56'; fitFont(g, gd.title, 700, 23, w - 30); g.fillText(gd.title, x + 16, y + 34);
-  if (gd.draw) { const k = 1.25; g.save(); g.translate(x + 6, y + 52); g.scale(k, k); roomyText(g, (w - 12) / k, (h - 74) / k, () => gd.draw(g, 0, 0, (w - 12) / k, (h - 74) / k)); g.restore(); return; } // drawn enlarged so that the axis words can be read from the seat
-  const px = x + 70, py = y + 54, pw = w - 92, ph = h - 104;
-  const { xMin, xMax, yMin, yMax } = gd;
+  g.fillStyle = '#4d5a56'; fitFont(g, title, 700, 23, w - 30); g.fillText(title, x + 16, y + 34);
+  if (gd.draw) { const k = 1.25; g.save(); g.beginPath(); g.rect(x, y + 36, w, h - 36); g.clip(); g.translate(x + 6, y + 52); g.scale(k, k); roomyText(g, (w - 12) / k, (h - 74) / k, () => gd.draw(g, 0, 0, (w - 12) / k, (h - 74) / k)); g.restore(); return; } // drawn enlarged so that the axis words can be read from the seat
+  const key = graphKey(g, gd, w), { xMin, xMax, yMin, yMax } = gd, yT = axisTicks(yMin, yMax, gd.yFmt || (v => v.toFixed(1))), xT = axisTicks(xMin, xMax, gd.xFmt || (v => String(Math.round(v))));
+  if (gd.xCat || xT.some(t => t[1] === '')) { xT.length = 0; const st = Math.max(1, Math.ceil((xMax - xMin) / 12)); for (let v = Math.ceil(xMin); v <= xMax; v += st) xT.push([v, gd.xCat ? gd.xCat[v - 1] || '' : gd.xFmt(v)]); }
+  g.font = `600 20px ${FONT}`; const lw = Math.max(...yT.map(t => g.measureText(t[1]).width));
+  const px = x + Math.max(70, 38 + lw), py = y + 54 + key.h, pw = x + w - 22 - px, ph = h - 104 - key.h;
   const X = v => px + (v - xMin) / (xMax - xMin || 1) * pw, Y = v => py + ph - (v - yMin) / (yMax - yMin || 1) * ph;
-  g.strokeStyle = '#dde3e1'; g.lineWidth = 1.5; g.font = `600 20px ${FONT}`; g.fillStyle = '#56635f';
-  for (let i = 0; i <= 4; i++) { const v = yMin + (yMax - yMin) * i / 4, yy = Y(v); g.beginPath(); g.moveTo(px, yy); g.lineTo(px + pw, yy); g.stroke(); g.textAlign = 'right'; g.fillText(gd.yFmt ? gd.yFmt(v) : v.toFixed(1), px - 8, yy + 6); }
+  g.strokeStyle = '#dde3e1'; g.lineWidth = 1.5; g.fillStyle = '#56635f'; g.textAlign = 'right';
+  for (const [v, t] of yT) { const yy = Y(v); g.beginPath(); g.moveTo(px, yy); g.lineTo(px + pw, yy); g.stroke(); g.fillText(t, px - 8, yy + 6); }
   g.textAlign = 'center';
-  for (let i = 0; i <= 4; i++) { const v = xMin + (xMax - xMin) * i / 4; g.fillText(gd.xFmt ? gd.xFmt(v) : String(Math.round(v)), X(v), py + ph + 24); }
-  g.fillText(gd.xLabel, px + pw / 2, py + ph + 46); g.textAlign = 'left';
-  g.save(); g.translate(x + 18, py + ph / 2); g.rotate(-Math.PI / 2); g.textAlign = 'center'; g.fillText(gd.yLabel, 0, 0); g.restore();
+  for (const [v, t] of xT) { if (gd.xCat) fitFont(g, t, 600, 20, pw / (xMax - xMin) - 4); g.fillText(t, X(v), py + ph + 24); }
+  g.font = `600 20px ${FONT}`; g.fillText(gd.xLabel, px + pw / 2, py + ph + 46);
+  g.save(); g.translate(x + 20, py + ph / 2); g.rotate(-Math.PI / 2); fitFont(g, gd.yLabel, 600, 20, ph + 40); g.fillText(gd.yLabel, 0, 0); g.restore(); g.textAlign = 'left';
   if (gd.zero != null && gd.zero > yMin && gd.zero < yMax) { g.strokeStyle = '#9aa6a2'; g.lineWidth = 2; g.beginPath(); g.moveTo(px, Y(gd.zero)); g.lineTo(px + pw, Y(gd.zero)); g.stroke(); }
+  key.rows.forEach((row, r) => { let lx = x + w - 28; g.font = `700 18px ${FONT}`; g.textAlign = 'right'; const ly = y + 34 + (key.side ? 0 : 27 + r * 24); for (const sr of row.slice().reverse()) { g.fillStyle = '#4d5a56'; g.fillText(sr.label, lx, ly); const tw = g.measureText(sr.label).width; g.fillStyle = sr.color; if (sr.dash) { g.fillRect(lx - tw - 26, ly - 10, 7, 6); g.fillRect(lx - tw - 15, ly - 10, 7, 6); } else g.fillRect(lx - tw - 26, ly - 10, 18, 6); lx -= tw + 40; } g.textAlign = 'left'; });
   if (!gd.pts.length) { g.fillStyle = '#8a9692'; g.font = `500 21px ${FONT}`; g.textAlign = 'center'; wrapText(g, gd.empty || '', px + pw / 2, py + ph / 2 - 10, pw - 30, 28, 3); g.textAlign = 'left'; return; }
   const SER = gd.series || [{ pts: gd.pts, color: gd.color }];
+  g.save(); g.beginPath(); g.rect(px - 8, py - 8, pw + 16, ph + 16); g.clip(); // a line that leaves the scale stops at the edge of the graph
   g.lineJoin = 'round';
   for (const sr of SER) { if (!sr.pts.length) continue; g.strokeStyle = sr.color || '#0e7a66'; g.lineWidth = sr.dash ? 3 : 4; g.setLineDash(sr.dash ? [10, 7] : []); g.beginPath(); sr.pts.forEach(([a, b], i) => { const xx = X(Math.min(a, xMax)), yy = Y(b); i ? g.lineTo(xx, yy) : g.moveTo(xx, yy); }); g.stroke(); }
   g.setLineDash([]);
-  if (gd.series && gd.series.some(sr => sr.label)) { g.font = `700 18px ${FONT}`; const lw = gd.series.reduce((a, sr) => a + (sr.label ? g.measureText(sr.label).width + 40 : 0), 0); g.font = `700 23px ${FONT}`; const tw = g.measureText(gd.title).width; g.font = `700 18px ${FONT}`; if (lw > pw + 52 - tw - 24) { const ly = y + 60; g.fillStyle = 'rgba(246,248,247,.9)'; g.fillRect(px + pw - lw - 6, ly - 20, lw + 12, 26); let lx = px + pw - 6; g.textAlign = 'right'; for (const sr of gd.series.slice().reverse()) { if (!sr.label) continue; g.fillStyle = '#4d5a56'; g.fillText(sr.label, lx, ly); const w2 = g.measureText(sr.label).width; g.fillStyle = sr.color; g.fillRect(lx - w2 - 26, ly - 10, 18, 6); lx -= w2 + 40; } g.textAlign = 'left'; } else { let lx = px + pw - 6; g.textAlign = 'right'; for (const sr of gd.series.slice().reverse()) { if (!sr.label) continue; g.fillStyle = '#4d5a56'; g.fillText(sr.label, lx, y + 34); const tw = g.measureText(sr.label).width; g.fillStyle = sr.color; g.fillRect(lx - tw - 26, y + 24, 18, 6); lx -= tw + 40; } g.textAlign = 'left'; } }
   if (gd.dots) { g.fillStyle = gd.color || '#0e7a66'; for (const [a, b] of gd.pts) { g.beginPath(); g.arc(X(a), Y(b), 7, 0, 7); g.fill(); } }
+  g.restore();
 }
 
 /* ================= conclusions, missions, history, log ================= */
+// answer choices are shown in a random order each time an experiment starts (the answer is not always first)
+const conclOrder = new Map();
+function conclShuffle(opts) { const a = opts.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function conclOf(E) {
+  return E.conclusions().map(sent => sent.map(p => {
+    if (typeof p === 'string') return p;
+    const id = `${E.key}|${state.level}|${p.k}|${p.opts.join('\u0001')}`; let o = conclOrder.get(id);
+    if (!o) { o = conclShuffle(p.opts); conclOrder.set(id, o); }
+    return { ...p, opts: o };
+  }));
+}
 function conclState(E) {
   const blanks = E.conclusions().flat().filter(p => typeof p !== 'string');
   const filled = blanks.length > 0 && blanks.every(b => E.cAns[b.k]);
@@ -1964,6 +2047,7 @@ function startExp(exp, level) {
   for (const st of inputs) if (st.holding) release(st);
   if (deskObj) deskDrop(false);
   state.exp = exp; state.level = level; menuSel = { exp, level };
+  conclOrder.clear();
   if (EXP && EXP.onLeave) EXP.onLeave();
   EXP = EXPS[exp];
   // only the running experiment stays in the scene graph: hidden ones are detached so their objects cost nothing per frame
@@ -2392,7 +2476,7 @@ function renderDrawer() {
   if (drawer.contains(document.activeElement) && document.activeElement.tagName === 'SELECT') return;
   const td = EXP.tableData(), gd = EXP.graphData(), cs = conclState(EXP), ms = EXP.missions();
   const table = td.rows.length ? `<div class="scroll"><table><thead><tr>${td.cols.map(c => `<th>${esc(c.t)}</th>`).join('')}</tr></thead><tbody>${td.rows.map(r => `<tr>${r.map(c => `<td>${c && typeof c === 'object' && c.sw ? `<span class="sw" style="background:${esc(c.sw)}"></span>` : ''}${esc(cellText(c))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : `<p class="empty">${esc(td.empty)}</p>`;
-  const concl = EXP.conclusions().map(sent => `<p class="cl">${sent.map(p => typeof p === 'string' ? esc(p) : `<select data-c="${p.k}" aria-label="빈칸" class="${cs.filled ? (EXP.cAns[p.k] === p.ans ? 'ok' : 'bad') : ''}"><option value="">고르기</option>${p.opts.map(o => `<option${EXP.cAns[p.k] === o ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`).join('')}</p>`).join('');
+  const concl = conclOf(EXP).map(sent => `<p class="cl">${sent.map(p => typeof p === 'string' ? esc(p) : `<select data-c="${p.k}" aria-label="빈칸" class="${cs.filled ? (EXP.cAns[p.k] === p.ans ? 'ok' : 'bad') : ''}"><option value="">고르기</option>${p.opts.map(o => `<option${EXP.cAns[p.k] === o ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`).join('')}</p>`).join('');
   const cmsg = cs.filled ? `<p class="cmsg ${cs.correct ? 'ok' : 'bad'}">${cs.correct ? '결론이 실험 결과와 맞아요.' : '빨간 빈칸을 실험 결과와 비교해 다시 생각해 보세요.'}</p>` : '';
   let pred = '';
   if (false) pred = '';

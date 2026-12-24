@@ -665,13 +665,28 @@ function drawGuideScreen(g, s) {
   g.fillStyle = '#6a7773'; g.font = `700 24px ${FONT}`; g.fillText('미션', 44, 160);
   const nLoose = looseGrabs().length; if (renderer.xr.isPresenting) sbtn(s, g, 'pass', W - 32 - 416, 126, 200, 50, '다음 사람', { size: 24, click: passOpen });
   sbtn(s, g, 'tidy', W - 32 - 200, 126, 200, 50, nLoose ? `정리 (${nLoose})` : '정리', { size: 24, disabled: !nLoose, click: tidyUp });
-  ms.forEach((m, i) => { const y = 202 + i * 54; checkMark(g, 62, y - 9, 18, m.done); g.fillStyle = m.done ? '#7b8682' : '#13201c'; fitFont(g, m.t, m.done ? 500 : 700, 29, W - 140); g.fillText(m.t, 96, y); });
+  ms.forEach((m, i) => { const y = 202 + i * (ms.length > 4 ? 49 : 54); checkMark(g, 62, y - 9, 18, m.done); g.fillStyle = m.done ? '#7b8682' : '#13201c'; fitFont(g, m.t, m.done ? 500 : 700, 29, W - 140); g.fillText(m.t, 96, y); });
   g.fillStyle = '#eef2f0'; rr(g, 32, 424, W - 64, 196, 20); g.fill();
   g.fillStyle = '#6a7773'; g.font = `700 22px ${FONT}`; g.fillText('진행 기록', 54, 460);
   g.fillStyle = '#13201c'; g.font = `900 34px ${FONT}`; g.textAlign = 'right'; g.fillText(EXP.readingText(), W - 54, 464); g.textAlign = 'left';
-  logs.slice(-3).forEach((l, i, a) => { g.fillStyle = i === a.length - 1 ? '#13201c' : '#6a7773'; fitFont(g, l, i === a.length - 1 ? 700 : 500, 27, W - 120); g.fillText(l, 54, 510 + i * 38); });
+  drawNotes(g, 54, 510, W - 108);
   const acts = EXP.actions().slice(0, 4), bw = (W - 64 - 3 * 16) / 4;
   acts.forEach((a, i) => sbtn(s, g, a.id, 32 + i * (bw + 16), 646, bw, 112, a.label, { on: a.on, click: a.click, disabled: a.disabled, size: 29 }));
+}
+function drawNotes(g, x, y, w) {
+  const rows = []; let left = 3;
+  for (let i = logs.length - 1; i >= 0 && left; i--) {
+    const last = i === logs.length - 1, wt = last ? 700 : 500, l = logs[i]; let fs = 27, ls = [l];
+    const wide = s => { g.font = `${wt} ${fs}px ${FONT}`; return g.measureText(s).width; };
+    while (wide(l) > w && fs > 23) fs--;
+    if (wide(l) > w) {
+      if (left < 2) break;
+      const ws = l.split(' ');
+      for (; fs > 12; fs--) { let k = ws.length; while (k > 1 && wide(ws.slice(0, k).join(' ')) > w) k--; ls = [ws.slice(0, k).join(' '), ws.slice(k).join(' ')]; if (wide(ls[1]) <= w && wide(ls[0]) <= w) break; }
+    }
+    left -= ls.length; rows.unshift(...ls.map(s => [s, wt, fs, last]));
+  }
+  rows.forEach(([s, wt, fs, last], i) => { g.fillStyle = last ? '#13201c' : '#56635f'; g.font = `${wt} ${fs}px ${FONT}`; g.fillText(s, x, y + i * 38); });
 }
 const UNIT_NAME = { 'earth/e1': ['Ⅰ', '대기와 해양의 상호작용'], 'earth/e2': ['Ⅱ', '지구의 역사와 한반도의 암석'], 'earth/e3': ['Ⅲ', '태양계 천체와 별과 우주의 진화'],
   'space/s1': ['Ⅰ', '우주 탐사와 행성계'], 'space/s2': ['Ⅱ', '태양과 별의 관측'], 'space/s3': ['Ⅲ', '은하와 우주'],
@@ -735,38 +750,72 @@ function drawResultScreen(g, s) {
   drawGraph(g, 880, 160, W - 912, 330, gd);
   const ms = EXP.missions();
   g.fillStyle = '#6a7773'; g.font = `700 22px ${FONT}`; g.fillText('미션', 890, 534);
-  ms.forEach((m, i) => { const y = 572 + i * 32; checkMark(g, 902, y - 8, 11, m.done); g.fillStyle = m.done ? '#7b8682' : '#13201c'; fitFont(g, m.t, 500, 21, W - 960); g.fillText(m.t, 922, y); });
-  // conclusions
-  g.fillStyle = '#e1e7e4'; g.fillRect(32, 704, W - 64, 2);
-  const cs = conclState(EXP);
-  g.fillStyle = '#6a7773'; g.font = `700 22px ${FONT}`; g.fillText('결론 정리 (빈칸을 눌러 고르세요)', 44, 742);
-  if (cs.filled) { g.fillStyle = cs.correct ? '#1f8f5f' : '#c4412f'; g.font = `800 24px ${FONT}`; g.textAlign = 'right'; g.fillText(cs.correct ? '결론이 실험 결과와 맞아요' : '빨간 빈칸을 다시 생각해 보세요', W - 44, 742); g.textAlign = 'left'; }
-  let y = 798;
-  EXP.conclusions().forEach(sent => {
+  ms.forEach((m, i) => { const y = ms.length > 4 ? 566 + i * 29 : 572 + i * 32; checkMark(g, 902, y - 8, 11, m.done); g.fillStyle = m.done ? '#7b8682' : '#13201c'; fitFont(g, m.t, 500, 21, W - 960); g.fillText(m.t, 922, y); });
+  // conclusions — laid out at the largest size that keeps every blank on the board
+  g.fillStyle = '#e1e7e4'; g.fillRect(32, 700, W - 64, 2);
+  const cs = conclState(EXP), sents = conclOf(EXP);
+  g.fillStyle = '#6a7773'; g.font = `700 22px ${FONT}`; g.fillText('결론 정리 (빈칸을 눌러 고르세요)', 44, 736);
+  if (cs.filled) { g.fillStyle = cs.correct ? '#1f8f5f' : '#c4412f'; g.font = `800 24px ${FONT}`; g.textAlign = 'right'; g.fillText(cs.correct ? '결론이 실험 결과와 맞아요' : '빨간 빈칸을 다시 생각해 보세요', W - 44, 736); g.textAlign = 'left'; }
+  let lay = null;
+  for (const k of [1, 0.92, 0.85, 0.78, 0.72, 0.66, 0.6]) { lay = conclLayout(g, sents, k, W, 790 - Math.round(16 * (1 - k))); if (lay.bottom <= H - 12) break; }
+  s.conclFit = lay.bottom <= H - 12; s.conclK = lay.k;
+  for (const it of lay.items) {
+    if (it.w != null) { g.font = `500 ${lay.fs}px ${FONT}`; g.fillStyle = '#1f2b27'; g.fillText(it.w, it.x, it.y); continue; }
+    const p = it.p, v = EXP.cAns[p.k], border = cs.filled ? (v === p.ans ? '#1f8f5f' : '#c4412f') : null;
+    sbtn(s, g, 'c-' + p.k, it.x + 4, it.y - lay.up, it.bw, lay.bh, v || '고르기', { size: lay.bfs, border, faint: !v, bg: v ? '#e6f2ee' : '#eef1f0', click: () => cycleConcl(p) });
+  }
+}
+function conclLayout(g, sents, k, W, y0) {
+  const fs = Math.round(29 * k), bfs = Math.round(28 * k), lh = Math.round(62 * k), sg = Math.round(64 * k), bh = Math.round(52 * k), up = Math.round(38 * k), gap = Math.round(10 * k), pad = Math.round(44 * k);
+  const items = []; let y = y0, bottom = 0;
+  for (const sent of sents) {
     let x = 44;
     for (const p of sent) {
       if (typeof p === 'string') {
-        g.font = `500 29px ${FONT}`;
-        for (const word of p.split(/(?<= )/)) { const ww = g.measureText(word).width; if (x + ww > W - 40) { x = 44; y += 62; } g.fillStyle = '#1f2b27'; g.fillText(word, x, y); x += ww; }
+        g.font = `500 ${fs}px ${FONT}`;
+        for (const word of p.split(/(?<= )/)) { const ww = g.measureText(word).width; if (x + ww > W - 40 && x > 44) { x = 44; y += lh; } items.push({ w: word, x, y }); x += ww; bottom = Math.max(bottom, y + 8); }
       } else {
-        g.font = `700 28px ${FONT}`;
-        const bw = Math.max(...p.opts.map(o => g.measureText(o).width)) + 44;
-        if (x + bw > W - 40) { x = 44; y += 62; }
-        const v = EXP.cAns[p.k], border = cs.filled ? (v === p.ans ? '#1f8f5f' : '#c4412f') : null;
-        sbtn(s, g, 'c-' + p.k, x + 4, y - 38, bw, 52, v || '고르기', { size: 28, border, faint: !v, bg: v ? '#e6f2ee' : '#eef1f0', click: () => cycleConcl(p) });
-        x += bw + 10;
+        g.font = `700 ${bfs}px ${FONT}`;
+        const bw = Math.max(...p.opts.map(o => g.measureText(o).width), g.measureText('고르기').width) + pad;
+        if (x + bw > W - 40 && x > 44) { x = 44; y += lh; }
+        items.push({ p, x, y, bw }); x += bw + gap; bottom = Math.max(bottom, y - up + bh);
       }
     }
-    y += 64;
-  });
+    y += sg;
+  }
+  return { items, bottom, k, fs, bfs, bh, up };
 }
 function cellText(c) { return c && typeof c === 'object' ? c.t : String(c); }
+function tableFit(g, w, cols, rows) { // widths as planned while every cell fits; otherwise the room goes where the words are, and what is still too long takes two lines
+  const tot = cols.reduce((a, c) => a + c.w, 0), plan = cols.map(c => c.w * w / tot);
+  const nat = fs => cols.map((c, i) => {
+    g.font = `700 ${fs > 23 ? 21 : 18}px ${FONT}`; let m = g.measureText(c.t).width + 16;
+    for (const r of rows) { const q = r[i]; if (q == null) continue; g.font = `${i ? 600 : 800} ${fs}px ${FONT}`; m = Math.max(m, g.measureText(cellText(q)).width + (q.sw ? 40 : i ? 14 : 24)); }
+    return m;
+  });
+  let n = nat(25); if (n.every((v, i) => v <= plan[i] + 6)) return { cw: plan, fs: 25, hs: 21 };
+  for (const fs of [25, 23, 21]) { n = nat(fs); const s = n.reduce((a, b) => a + b, 0); if (s <= w) return { cw: n.map((v, i) => v + (w - s) * plan[i] / w), fs, hs: fs > 23 ? 21 : 18 }; }
+  const cw = n.map(() => 0); let left = w, open = n.map((v, i) => i);
+  for (let more = true; more && open.length;) { more = false; const fair = left / open.length; for (const i of open.slice()) if (n[i] <= fair) { cw[i] = n[i]; left -= n[i]; open = open.filter(j => j !== i); more = true; } }
+  const s = open.reduce((a, i) => a + n[i], 0); for (const i of open) cw[i] = left * n[i] / s;
+  return { cw, fs: 21, hs: 18 };
+}
+function cellLines(g, t, weight, fs, maxW) { // one line, or two lines of the largest size that fits
+  g.font = `${weight} ${fs}px ${FONT}`; if (g.measureText(t).width <= maxW) return { fs, ls: [t] };
+  const ws = t.split(' ');
+  if (ws.length > 1) for (let z = Math.min(fs, 20); z >= 13; z--) {
+    g.font = `${weight} ${z}px ${FONT}`; let best = null;
+    for (let i = 1; i < ws.length; i++) { const a = ws.slice(0, i).join(' '), b = ws.slice(i).join(' '), m = Math.max(g.measureText(a).width, g.measureText(b).width); if (m <= maxW && (!best || m < best.m)) best = { m, ls: [a, b] }; }
+    if (best) return { fs: z, ls: best.ls };
+  }
+  let z = fs; while (z > 11 && g.measureText(t).width > maxW) g.font = `${weight} ${--z}px ${FONT}`; return { fs: z, ls: [t] };
+}
 function drawTable(g, x, y, w, cols, rows, minRows, rh, empty) {
-  const tot = cols.reduce((a, c) => a + c.w, 0), k = w / tot, hh = 48;
+  const hh = 48, F = tableFit(g, w, cols, rows);
   g.fillStyle = '#edf2f0'; rr(g, x, y, w, hh, 10); g.fill();
   let cx = x;
-  g.font = `700 21px ${FONT}`; g.fillStyle = '#4d5a56';
-  cols.forEach((c, i) => { const cw = c.w * k; g.textAlign = i === 0 ? 'left' : 'center'; g.fillText(c.t, i === 0 ? cx + 14 : cx + cw / 2, y + 31); cx += cw; });
+  g.fillStyle = '#4d5a56';
+  cols.forEach((c, i) => { const cw = F.cw[i], q = cellLines(g, c.t, 700, F.hs, cw - (i ? 6 : 16)); g.font = `700 ${q.fs}px ${FONT}`; g.textAlign = i === 0 ? 'left' : 'center'; q.ls.forEach((l, j) => g.fillText(l, i === 0 ? cx + 14 : cx + cw / 2, q.ls.length > 1 ? y + 21 + j * 19 : y + 31)); cx += cw; });
   const n = Math.max(minRows, rows.length);
   for (let r = 0; r < n; r++) {
     const ry = y + hh + r * rh;
@@ -774,18 +823,18 @@ function drawTable(g, x, y, w, cols, rows, minRows, rh, empty) {
     const row = rows[r]; if (!row) continue;
     cx = x;
     row.forEach((cell, i) => {
-      const cw = cols[i].w * k, t = cellText(cell);
-      g.font = `${i === 0 ? 800 : 600} 25px ${FONT}`; g.fillStyle = '#16231f';
-      if (cell && typeof cell === 'object' && cell.sw) {
-        g.textAlign = 'left'; const tw = g.measureText(t).width, sx = cx + cw / 2 - (tw + 30) / 2;
+      const cw = F.cw[i], sw = cell && typeof cell === 'object' && cell.sw, q = cellLines(g, cellText(cell), i === 0 ? 800 : 600, F.fs, cw - (sw ? 36 : i ? 8 : 18));
+      g.font = `${i === 0 ? 800 : 600} ${q.fs}px ${FONT}`; const two = q.ls.length > 1, ly = j => two ? ry + rh / 2 - 4 + j * (q.fs + 2) : ry + rh / 2 + 9;
+      if (sw) {
+        g.textAlign = 'left'; const tw = Math.max(...q.ls.map(l => g.measureText(l).width)), sx = cx + cw / 2 - (tw + 30) / 2;
         g.fillStyle = cell.sw; g.beginPath(); g.arc(sx + 10, ry + rh / 2, 10, 0, 7); g.fill(); g.strokeStyle = 'rgba(0,0,0,.25)'; g.lineWidth = 1.5; g.stroke();
-        g.fillStyle = '#16231f'; g.fillText(t, sx + 28, ry + rh / 2 + 9);
-      } else { g.textAlign = i === 0 ? 'left' : 'center'; g.fillText(t, i === 0 ? cx + 14 : cx + cw / 2, ry + rh / 2 + 9); }
+        g.fillStyle = '#16231f'; q.ls.forEach((l, j) => g.fillText(l, sx + 28, ly(j)));
+      } else { g.fillStyle = '#16231f'; g.textAlign = i === 0 ? 'left' : 'center'; q.ls.forEach((l, j) => g.fillText(l, i === 0 ? cx + 14 : cx + cw / 2, ly(j))); }
       cx += cw;
     });
   }
   g.textAlign = 'left';
-  if (!rows.length && empty) { g.fillStyle = '#8a9692'; g.font = `500 25px ${FONT}`; g.fillText(empty, x + 14, y + hh + rh * 0.65); }
+  if (!rows.length && empty) { g.fillStyle = '#8a9692'; fitFont(g, empty, 500, 25, w - 24); g.fillText(empty, x + 14, y + hh + rh * 0.65); }
 }
 function niceMax(v) { for (const m of [0.5, 1, 2, 5, 10, 20, 50]) if (v <= m) return m; return Math.ceil(v / 10) * 10; }
 function roomyText(g, W, H, draw) { // words of a small graph that would land on each other step aside: a row up in the upper half, a row down in the lower half
@@ -795,35 +844,69 @@ function roomyText(g, W, H, draw) { // words of a small graph that would land on
     let x0 = x - l; if (x0 + w > W + 2) x0 = Math.max(0, W + 2 - w);
     const hit = yy => B.some(b => x0 < b[1] + 2 && x0 + w > b[0] - 2 && yy > b[3] - b[4] * 0.8 && yy - h * 0.8 < b[3]);
     if (y < 24) y += /^[−-]?[\d.,]+( ?[a-z%°]+)?$/i.test(t) ? (hit(y - 1) ? 3 : 0) : -5; // the name of the upright axis sits just above its highest number
-    else if (w && hit(y)) { const s = y < H / 2 ? -1 : 1, y2 = y + s * (h + 1); if (!hit(y2)) y = y2; }
+    else if (w && hit(y)) { const s = y < H / 2 ? -1 : 1, d = [s, -s, 2 * s, -2 * s].find(k => { const q = y + k * (h + 1); return q > h - 4 && q < H + 15 && !hit(q); }); if (d) y += d * (h + 1); }
+    y = Math.max(y, h - 14); // nothing above the edge of the panel
     B.push([x0, x0 + w, 0, y, h]); own.call(g, t, x0 + l, y);
   };
   try { draw(); } finally { delete g.fillText; }
 }
+function graphKey(g, gd, w) { // names of the lines: beside the title when there is room, otherwise in rows of their own under it, never over the lines
+  const it = (gd.series || []).filter(sr => sr.label); if (!it.length) return { rows: [], h: 0 };
+  g.font = `700 23px ${FONT}`; const tw = g.measureText(gd.short || gd.title).width;
+  g.font = `700 18px ${FONT}`; const W = it.map(sr => g.measureText(sr.label).width + 40), sum = W.reduce((a, b) => a + b, 0);
+  if (sum <= w - 56 - tw) return { rows: [it], h: 0, side: true };
+  const rows = [[]]; let u = 0; it.forEach((sr, i) => { if (u + W[i] > w - 24 && u) { rows.push([]); u = 0; } rows[rows.length - 1].push(sr); u += W[i]; });
+  return { rows, h: rows.length * 24 };
+}
+function axisTicks(a, b, fmt) {
+  const q = []; for (let i = 0; i <= 4; i++) { const v = a + (b - a) * i / 4; q.push([v, fmt(v)]); }
+  const num = t => parseFloat(t.replace('−', '-').replace(/,/g, '')), dec = t => (t.match(/\.(\d+)/) || ['', ''])[1].length;
+  const off = q.map(([v, t]) => Math.abs(num(t) - v)); // names, clocks and converted scales are left alone
+  if (off.some((d, i) => isNaN(d) || d > 0.51 * 10 ** -dec(q[i][1])) || off.every(d => d <= (b - a) * 0.004)) return q;
+  const e = 10 ** Math.floor(Math.log10((b - a) / 4)), st = [1, 2, 5, 10].map(k => k * e).find(s => (b - a) / s <= 6), n = Math.max(0, -Math.floor(Math.log10(st) + 1e-9)), unit = q[4][1].replace(/^[-−+\d.,]+/, ''), out = [];
+  for (let k = Math.ceil(a / st - 1e-9); k * st <= b + 1e-9; k++) out.push([k * st, (k ? k * st : 0).toFixed(n) + unit]);
+  return out;
+}
 function drawGraph(g, x, y, w, h, gd) {
+  const title = gd.short || gd.title;
   g.fillStyle = '#f6f8f7'; rr(g, x, y, w, h, 16); g.fill();
-  g.fillStyle = '#4d5a56'; fitFont(g, gd.title, 700, 23, w - 30); g.fillText(gd.title, x + 16, y + 34);
-  if (gd.draw) { const k = 1.25; g.save(); g.translate(x + 6, y + 52); g.scale(k, k); roomyText(g, (w - 12) / k, (h - 74) / k, () => gd.draw(g, 0, 0, (w - 12) / k, (h - 74) / k)); g.restore(); return; } // drawn enlarged so that the axis words can be read from the seat
-  const px = x + 70, py = y + 54, pw = w - 92, ph = h - 104;
-  const { xMin, xMax, yMin, yMax } = gd;
+  g.fillStyle = '#4d5a56'; fitFont(g, title, 700, 23, w - 30); g.fillText(title, x + 16, y + 34);
+  if (gd.draw) { const k = 1.25; g.save(); g.beginPath(); g.rect(x, y + 36, w, h - 36); g.clip(); g.translate(x + 6, y + 52); g.scale(k, k); roomyText(g, (w - 12) / k, (h - 74) / k, () => gd.draw(g, 0, 0, (w - 12) / k, (h - 74) / k)); g.restore(); return; } // drawn enlarged so that the axis words can be read from the seat
+  const key = graphKey(g, gd, w), { xMin, xMax, yMin, yMax } = gd, yT = axisTicks(yMin, yMax, gd.yFmt || (v => v.toFixed(1))), xT = axisTicks(xMin, xMax, gd.xFmt || (v => String(Math.round(v))));
+  if (gd.xCat || xT.some(t => t[1] === '')) { xT.length = 0; const st = Math.max(1, Math.ceil((xMax - xMin) / 12)); for (let v = Math.ceil(xMin); v <= xMax; v += st) xT.push([v, gd.xCat ? gd.xCat[v - 1] || '' : gd.xFmt(v)]); }
+  g.font = `600 20px ${FONT}`; const lw = Math.max(...yT.map(t => g.measureText(t[1]).width));
+  const px = x + Math.max(70, 38 + lw), py = y + 54 + key.h, pw = x + w - 22 - px, ph = h - 104 - key.h;
   const X = v => px + (v - xMin) / (xMax - xMin || 1) * pw, Y = v => py + ph - (v - yMin) / (yMax - yMin || 1) * ph;
-  g.strokeStyle = '#dde3e1'; g.lineWidth = 1.5; g.font = `600 20px ${FONT}`; g.fillStyle = '#56635f';
-  for (let i = 0; i <= 4; i++) { const v = yMin + (yMax - yMin) * i / 4, yy = Y(v); g.beginPath(); g.moveTo(px, yy); g.lineTo(px + pw, yy); g.stroke(); g.textAlign = 'right'; g.fillText(gd.yFmt ? gd.yFmt(v) : v.toFixed(1), px - 8, yy + 6); }
+  g.strokeStyle = '#dde3e1'; g.lineWidth = 1.5; g.fillStyle = '#56635f'; g.textAlign = 'right';
+  for (const [v, t] of yT) { const yy = Y(v); g.beginPath(); g.moveTo(px, yy); g.lineTo(px + pw, yy); g.stroke(); g.fillText(t, px - 8, yy + 6); }
   g.textAlign = 'center';
-  for (let i = 0; i <= 4; i++) { const v = xMin + (xMax - xMin) * i / 4; g.fillText(gd.xFmt ? gd.xFmt(v) : String(Math.round(v)), X(v), py + ph + 24); }
-  g.fillText(gd.xLabel, px + pw / 2, py + ph + 46); g.textAlign = 'left';
-  g.save(); g.translate(x + 18, py + ph / 2); g.rotate(-Math.PI / 2); g.textAlign = 'center'; g.fillText(gd.yLabel, 0, 0); g.restore();
+  for (const [v, t] of xT) { if (gd.xCat) fitFont(g, t, 600, 20, pw / (xMax - xMin) - 4); g.fillText(t, X(v), py + ph + 24); }
+  g.font = `600 20px ${FONT}`; g.fillText(gd.xLabel, px + pw / 2, py + ph + 46);
+  g.save(); g.translate(x + 20, py + ph / 2); g.rotate(-Math.PI / 2); fitFont(g, gd.yLabel, 600, 20, ph + 40); g.fillText(gd.yLabel, 0, 0); g.restore(); g.textAlign = 'left';
   if (gd.zero != null && gd.zero > yMin && gd.zero < yMax) { g.strokeStyle = '#9aa6a2'; g.lineWidth = 2; g.beginPath(); g.moveTo(px, Y(gd.zero)); g.lineTo(px + pw, Y(gd.zero)); g.stroke(); }
+  key.rows.forEach((row, r) => { let lx = x + w - 28; g.font = `700 18px ${FONT}`; g.textAlign = 'right'; const ly = y + 34 + (key.side ? 0 : 27 + r * 24); for (const sr of row.slice().reverse()) { g.fillStyle = '#4d5a56'; g.fillText(sr.label, lx, ly); const tw = g.measureText(sr.label).width; g.fillStyle = sr.color; if (sr.dash) { g.fillRect(lx - tw - 26, ly - 10, 7, 6); g.fillRect(lx - tw - 15, ly - 10, 7, 6); } else g.fillRect(lx - tw - 26, ly - 10, 18, 6); lx -= tw + 40; } g.textAlign = 'left'; });
   if (!gd.pts.length) { g.fillStyle = '#8a9692'; g.font = `500 21px ${FONT}`; g.textAlign = 'center'; wrapText(g, gd.empty || '', px + pw / 2, py + ph / 2 - 10, pw - 30, 28, 3); g.textAlign = 'left'; return; }
   const SER = gd.series || [{ pts: gd.pts, color: gd.color }];
+  g.save(); g.beginPath(); g.rect(px - 8, py - 8, pw + 16, ph + 16); g.clip(); // a line that leaves the scale stops at the edge of the graph
   g.lineJoin = 'round';
   for (const sr of SER) { if (!sr.pts.length) continue; g.strokeStyle = sr.color || '#0e7a66'; g.lineWidth = sr.dash ? 3 : 4; g.setLineDash(sr.dash ? [10, 7] : []); g.beginPath(); sr.pts.forEach(([a, b], i) => { const xx = X(Math.min(a, xMax)), yy = Y(b); i ? g.lineTo(xx, yy) : g.moveTo(xx, yy); }); g.stroke(); }
   g.setLineDash([]);
-  if (gd.series && gd.series.some(sr => sr.label)) { g.font = `700 18px ${FONT}`; const lw = gd.series.reduce((a, sr) => a + (sr.label ? g.measureText(sr.label).width + 40 : 0), 0); g.font = `700 23px ${FONT}`; const tw = g.measureText(gd.title).width; g.font = `700 18px ${FONT}`; if (lw > pw + 52 - tw - 24) { const ly = y + 60; g.fillStyle = 'rgba(246,248,247,.9)'; g.fillRect(px + pw - lw - 6, ly - 20, lw + 12, 26); let lx = px + pw - 6; g.textAlign = 'right'; for (const sr of gd.series.slice().reverse()) { if (!sr.label) continue; g.fillStyle = '#4d5a56'; g.fillText(sr.label, lx, ly); const w2 = g.measureText(sr.label).width; g.fillStyle = sr.color; g.fillRect(lx - w2 - 26, ly - 10, 18, 6); lx -= w2 + 40; } g.textAlign = 'left'; } else { let lx = px + pw - 6; g.textAlign = 'right'; for (const sr of gd.series.slice().reverse()) { if (!sr.label) continue; g.fillStyle = '#4d5a56'; g.fillText(sr.label, lx, y + 34); const tw = g.measureText(sr.label).width; g.fillStyle = sr.color; g.fillRect(lx - tw - 26, y + 24, 18, 6); lx -= tw + 40; } g.textAlign = 'left'; } }
   if (gd.dots) { g.fillStyle = gd.color || '#0e7a66'; for (const [a, b] of gd.pts) { g.beginPath(); g.arc(X(a), Y(b), 7, 0, 7); g.fill(); } }
+  g.restore();
 }
 
 /* ================= conclusions, missions, history, log ================= */
+// answer choices are shown in a random order each time an experiment starts (the answer is not always first)
+const conclOrder = new Map();
+function conclShuffle(opts) { const a = opts.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function conclOf(E) {
+  return E.conclusions().map(sent => sent.map(p => {
+    if (typeof p === 'string') return p;
+    const id = `${E.key}|${state.level}|${p.k}|${p.opts.join('\u0001')}`; let o = conclOrder.get(id);
+    if (!o) { o = conclShuffle(p.opts); conclOrder.set(id, o); }
+    return { ...p, opts: o };
+  }));
+}
 function conclState(E) {
   const blanks = E.conclusions().flat().filter(p => typeof p !== 'string');
   const filled = blanks.length > 0 && blanks.every(b => E.cAns[b.k]);
@@ -2039,17 +2122,18 @@ function gfDrawMap(g, x0, y0, w, h, big) {
   GF_PTS.forEach(P => { const r = H[P.n]; g.fillStyle = '#16231f'; g.beginPath(); g.arc(X(P.x), Y(P.y), big ? 7 : 4, 0, 7); g.fill(); g.font = `900 ${big ? 24 : 13}px ${FONT}`; g.fillText(P.n, X(P.x) + (big ? 10 : 5), Y(P.y) - (big ? 10 : 5));
     if (r) { const L = (big ? 26 : 14) + (big ? 60 : 30) * Math.min(1, r.sp / 0.55), a = Math.atan2(-r.v, r.u); g.strokeStyle = '#0f7a4a'; g.fillStyle = '#0f7a4a'; g.lineWidth = big ? 5 : 3; const ex = X(P.x) + Math.cos(a) * L, ey = Y(P.y) + Math.sin(a) * L; g.beginPath(); g.moveTo(X(P.x), Y(P.y)); g.lineTo(ex, ey); g.stroke(); g.beginPath(); g.moveTo(ex + Math.cos(a) * 10, ey + Math.sin(a) * 10); g.lineTo(ex + Math.cos(a + 2.5) * 12, ey + Math.sin(a + 2.5) * 12); g.lineTo(ex + Math.cos(a - 2.5) * 12, ey + Math.sin(a - 2.5) * 12); g.fill(); } });
   const s = gfx.sim; if (s) { g.fillStyle = '#ffcc22'; g.strokeStyle = '#16231f'; g.lineWidth = 2; g.beginPath(); g.arc(X(s.x), Y(s.y), big ? 8 : 4, 0, 7); g.fill(); g.stroke(); }
-  if (big) { g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(x0 + 8, y0 + 8, 230, 30); g.fillStyle = '#16231f'; g.font = `700 16px ${FONT}`; g.fillText(`해수면 높이 (등고선 10 cm) · ${gfx.hemi === 'S' ? '남반구' : '북반구'}`, x0 + 14, y0 + 29); }
+  if (big) { const t = `해수면 높이 (등고선 10 cm) · ${gfx.hemi === 'S' ? '남반구' : '북반구'}`; g.font = `700 16px ${FONT}`; g.fillStyle = 'rgba(255,255,255,.9)'; g.fillRect(x0 + 8, y0 + 8, g.measureText(t).width + 14, 30); g.fillStyle = '#16231f'; g.fillText(t, x0 + 15, y0 + 29); }
 }
 function gfDrawSpiral(g, x0, y0, w, h) {
   const s = gfx.sim; g.fillStyle = '#ffffff'; g.fillRect(x0, y0, w, h); g.strokeStyle = '#c9d2cf'; g.strokeRect(x0, y0, w, h);
   g.fillStyle = '#16231f'; g.font = `800 19px ${FONT}`; g.fillText('처음 6일 동안 부표의 움직임 (확대)', x0 + 12, y0 + 26);
   if (!s || s.path.length < 2) { g.fillStyle = '#a0a8a4'; g.font = `700 17px ${FONT}`; g.fillText('부표를 띄우면 그려져요', x0 + 12, y0 + 60); return; }
   let m = 1e-3; for (const [a, b] of s.path) m = Math.max(m, Math.abs(a), Math.abs(b)); const sc = (Math.min(w, h - 50) / 2 - 16) / m, cx = x0 + w / 2, cy = y0 + 30 + (h - 30) / 2;
-  const E = gfEta(s.x0, s.y0), gl = Math.hypot(E.ex, E.ey) || 1, gx = -E.ex / gl, gy = -E.ey / gl; g.strokeStyle = 'rgba(43,84,201,.25)'; g.lineWidth = 1; for (let k = -6; k <= 6; k++) { const ox = cx + gy * k * 26, oy = cy + gx * k * 26; g.beginPath(); g.moveTo(ox - gx * 400, oy + gy * 400); g.lineTo(ox + gx * 400, oy - gy * 400); g.stroke(); }
+  const E = gfEta(s.x0, s.y0), gl = Math.hypot(E.ex, E.ey) || 1, gx = -E.ex / gl, gy = -E.ey / gl; g.save(); g.beginPath(); g.rect(x0, y0 + 34, w, h - 60); g.clip(); g.strokeStyle = 'rgba(43,84,201,.25)'; g.lineWidth = 1; for (let k = -6; k <= 6; k++) { const ox = cx + gy * k * 26, oy = cy + gx * k * 26; g.beginPath(); g.moveTo(ox - gx * 400, oy + gy * 400); g.lineTo(ox + gx * 400, oy - gy * 400); g.stroke(); }
+  g.restore();
   g.save(); g.beginPath(); g.rect(x0, y0 + 34, w, h - 34); g.clip(); g.strokeStyle = '#16231f'; g.lineWidth = 3; g.beginPath(); s.path.forEach(([a, b], i) => { const px = cx + a * sc, py = cy - b * sc; i ? g.lineTo(px, py) : g.moveTo(px, py); }); g.stroke(); g.restore();
   g.fillStyle = '#ffcc22'; g.beginPath(); g.arc(cx, cy, 6, 0, 7); g.fill(); g.fillStyle = '#56635f'; g.font = `600 15px ${FONT}`; g.fillText(`출발점 · 눈금 폭 약 ${(m * 2).toFixed(m < 1 ? 2 : 0)} km`, x0 + 12, y0 + h - 10);
-  const ar = (ax, ay, col, lab, L) => { const ex = cx + w * 0.32 + ax * L, ey = cy - h * 0.25 - ay * L, bx = cx + w * 0.32, by = cy - h * 0.25; g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 4; g.beginPath(); g.moveTo(bx, by); g.lineTo(ex, ey); g.stroke(); const a = Math.atan2(ey - by, ex - bx); g.beginPath(); g.moveTo(ex + Math.cos(a) * 9, ey + Math.sin(a) * 9); g.lineTo(ex + Math.cos(a + 2.5) * 10, ey + Math.sin(a + 2.5) * 10); g.lineTo(ex + Math.cos(a - 2.5) * 10, ey + Math.sin(a - 2.5) * 10); g.fill(); g.font = `800 15px ${FONT}`; g.fillText(lab, ex + 6, ey + (ay > 0 ? -6 : 16)); };
+  const ar = (ax, ay, col, lab, L) => { const ex = cx + w * 0.32 + ax * L, ey = cy - h * 0.25 - ay * L, bx = cx + w * 0.32, by = cy - h * 0.25; g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 4; g.beginPath(); g.moveTo(bx, by); g.lineTo(ex, ey); g.stroke(); const a = Math.atan2(ey - by, ex - bx); g.beginPath(); g.moveTo(ex + Math.cos(a) * 9, ey + Math.sin(a) * 9); g.lineTo(ex + Math.cos(a + 2.5) * 10, ey + Math.sin(a + 2.5) * 10); g.lineTo(ex + Math.cos(a - 2.5) * 10, ey + Math.sin(a - 2.5) * 10); g.fill(); g.font = `800 15px ${FONT}`; g.fillText(lab, Math.min(ex + 6, x0 + w - 8 - g.measureText(lab).width), ey + (ay > 0 ? -6 : 26)); };
   void gx; const F = gfForces(s), pm = Math.hypot(F.pgx, F.pgy), cm = Math.hypot(F.cox, F.coy), sp = Math.hypot(s.u, s.v);
   if (pm > 0) { ar(F.pgx / pm, F.pgy / pm, '#2b54c9', '수압 경도력', 48); if (cm > 0) ar(F.cox / cm, F.coy / cm, '#d0342c', '전향력', 48 * Math.min(1.5, cm / pm)); if (sp > 1e-4) ar(s.u / sp, s.v / sp, '#1f9f5f', '흐름', 40); }
 }
@@ -2351,7 +2435,7 @@ function htDrawBoard(force) {
     const lvd = HT_GH[htx.gh]; g.fillStyle = '#16231f'; g.font = `800 30px ${FONT}`; g.fillText('온실 효과 시뮬레이션', 30, 50);
     g.fillStyle = '#eef3fa'; rr(g, 24, 74, 560, 230, 16); g.fill();
     g.fillStyle = '#56635f'; g.font = `700 21px ${FONT}`; g.fillText('대기 상태', 44, 118); g.fillText('지표 온도', 44, 176); g.fillText('재방출된 적외선', 44, 234);
-    g.fillStyle = '#16231f'; g.font = `800 24px ${FONT}`; g.fillText(lvd.n, 200, 118); g.fillStyle = '#c0362a'; g.font = `900 36px ${FONT}`; g.fillText(`${htx.T1.toFixed(1)} ℃`, 200, 180); g.fillStyle = '#16231f'; g.font = `800 24px ${FONT}`; g.fillText(`${htx.reemit}개`, 200, 236);
+    g.fillStyle = '#16231f'; g.font = `800 24px ${FONT}`; g.fillText(lvd.n, 222, 118); g.fillStyle = '#c0362a'; g.font = `900 36px ${FONT}`; g.fillText(`${htx.T1.toFixed(1)} ℃`, 222, 180); g.fillStyle = '#16231f'; g.font = `800 24px ${FONT}`; g.fillText(`${htx.reemit}개`, 222, 236);
     g.fillStyle = '#56635f'; g.font = `600 17px ${FONT}`; g.fillText('노란 점: 햇빛(가시광선) · 빨간 점: 지표가 내보내는 적외선', 44, 278);
     g.fillStyle = '#16231f'; g.font = `800 22px ${FONT}`; g.fillText('기록', 30, 350); g.font = `700 17px ${FONT}`; g.fillStyle = '#56635f'; g.fillText('대기 상태', 40, 380); g.fillText('지표 온도', 400, 380);
     HT_GH.forEach((L, i) => { const y = 414 + i * 36, r = htx.recs2[i]; g.fillStyle = i % 2 ? '#f1f3f1' : '#fbfaf5'; g.fillRect(28, y - 26, 560, 34); g.fillStyle = r != null ? '#16231f' : '#a0a8a4'; g.font = `700 18px ${FONT}`; g.fillText(L.n, 40, y); g.fillText(r != null ? `${r.toFixed(1)} ℃` : '-', 400, y); });
@@ -4019,7 +4103,7 @@ function stBuildCloud(G) {
   for (let i = 0; i < pos.count; i++) { const x = pos.getX(i) + cx, h = stHm(x); pos.setY(i, stYc(h) - 0.008); const k = h / 2700; c.setRGB(0.36 + 0.3 * k, 0.55 - 0.1 * k, 0.3 + 0.05 * k); if (k > 0.85) c.lerp(new THREE.Color(0xe8ecef), (k - 0.85) / 0.15); col.push(c.r, c.g, c.b); }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.computeVertexNormals(); const mt = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide })); mt.position.set(cx, 0.0, cz); G.add(mt);
   C.ptex = canvasTex(1024, 580, () => {}); const g = C.ptex.userData.g; g.fillStyle = 'rgba(220,236,250,.55)'; g.fillRect(0, 0, 1024, 580);
-  for (let h = 0; h <= 3000; h += 500) { const y = Math.min(578, Math.max(2, 580 * (1 - h / 3000))); g.strokeStyle = 'rgba(30,40,50,.3)'; g.lineWidth = 2; g.beginPath(); g.moveTo(80, y); g.lineTo(1024, y); g.stroke(); g.fillStyle = '#13201c'; g.font = `800 24px ${FONT}`; g.textAlign = 'right'; g.fillText(`${(h / 1000).toFixed(1)} km`, 76, y + (h === 3000 ? 22 : 8)); g.textAlign = 'left'; }
+  for (let h = 0; h <= 3000; h += 500) { const y = Math.min(578, Math.max(2, 580 * (1 - h / 3000))); g.strokeStyle = 'rgba(30,40,50,.3)'; g.lineWidth = 2; g.beginPath(); g.moveTo(104, y); g.lineTo(1024, y); g.stroke(); g.fillStyle = '#13201c'; g.font = `800 24px ${FONT}`; g.textAlign = 'right'; g.fillText(`${(h / 1000).toFixed(1)} km`, 98, y + (h === 3000 ? 22 : h ? 8 : -4)); g.textAlign = 'left'; }
   g.fillStyle = '#13201c'; g.font = `800 26px ${FONT}`; g.fillText('바람 →', 900, 560); C.ptex.needsUpdate = true;
   const pl = new THREE.Mesh(new THREE.PlaneGeometry(W, 0.255), new THREE.MeshBasicMaterial({ map: C.ptex, transparent: true, toneMapped: false })); pl.position.set(cx, 0.1575, SMK.z0 + 0.002); G.add(pl);
   C.lcl = new THREE.Mesh(new THREE.PlaneGeometry(ST_XPK - SMK.x0 + 0.06, SMK.z1 - SMK.z0), new THREE.MeshBasicMaterial({ color: 0x4a8ad0, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide })); C.lcl.rotation.x = -Math.PI / 2; C.lcl.position.set((SMK.x0 + ST_XPK + 0.06) / 2, 0.1, cz); C.lcl.visible = false; G.add(C.lcl);
@@ -4069,13 +4153,13 @@ function stDrawBoard(force) {
   const g = B.g, W = B.C.cw, H = B.C.ch; g.fillStyle = '#fbfaf5'; g.fillRect(0, 0, W, H);
   if (asx.lvl === 0) {
     g.fillStyle = '#16231f'; g.font = `800 28px ${FONT}`; g.fillText('단열선도', 30, 46);
-    const A = stAxes(g, 90, 70, 610, 680, 10, 18, 500, 1, 50, h => `${h}`); g.fillStyle = '#16231f'; g.font = `700 17px ${FONT}`; g.fillText('높이(m)', 30, 66);
+    const A = stAxes(g, 90, 70, 610, 680, 10, 18, 500, 1, 50, h => `${h}`); g.fillStyle = '#16231f'; g.font = `700 17px ${FONT}`; g.fillText('높이(m)', 98, 90);
     g.save(); g.beginPath(); g.rect(90, 70, 610, 680); g.clip(); for (let Tb = 10; Tb <= 24; Tb++) stLine(g, [[A.X(Tb), A.Y(0)], [A.X(Tb - 5), A.Y(500)]], 'rgba(208,84,44,.28)', 1.5, [6, 6]); for (let Tb = 10; Tb <= 21; Tb++) stLine(g, [[A.X(Tb), A.Y(0)], [A.X(Tb - 2.5), A.Y(500)]], 'rgba(43,111,201,.25)', 1.5, [3, 6]); g.restore();
     for (const k of ['ga', 'na']) { const pr = ST_P[k], sel = k === asx.prof, pts = pr.T.map((T, i) => [A.X(T), A.Y(i * 50)]); stLine(g, pts, pr.col, sel ? 4 : 2, sel ? null : [8, 8]); if (sel) pts.forEach(([x, y]) => { g.fillStyle = pr.col; g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill(); }); g.fillStyle = pr.col; g.font = `900 22px ${FONT}`; g.fillText(pr.n, A.X(pr.T[10]) + 8, A.Y(500) + 24); }
     const h0 = P.drag ? P.h0 : P.test ? P.h - (P.h - (P.h0 ?? P.h)) : null;
     if (P.h0 != null) { const cP = P.typ === 'dry' ? '#d0542c' : '#2b6fc9'; stLine(g, [[A.X(stTe(asx.prof, P.h0)), A.Y(P.h0)], [A.X(stTp(P.h)), A.Y(P.h)]], cP, 4); }
     g.fillStyle = '#16231f'; g.beginPath(); g.arc(A.X(stTp(P.h)), A.Y(P.h), 9, 0, 7); g.fill(); void h0;
-    g.font = `700 17px ${FONT}`; g.fillStyle = '#d0542c'; g.fillText('-- 건조 단열선 (10 ℃/km)', 170, 44); g.fillStyle = '#2b6fc9'; g.fillText('·· 습윤 단열선 (약 5 ℃/km)', 390, 44); g.fillStyle = '#16231f'; g.fillText('● 공기 덩어리', 600, 44);
+    g.font = `700 15px ${FONT}`; let kx = 176; [['-- 건조 단열선 (10 ℃/km)', '#d0542c'], ['·· 습윤 단열선 (약 5 ℃/km)', '#2b6fc9'], ['● 공기 덩어리', '#16231f']].forEach(([t, c]) => { g.fillStyle = c; g.fillText(t, kx, 44); kx += g.measureText(t).width + 18; });
     g.fillStyle = '#16231f'; g.font = `800 24px ${FONT}`; g.fillText('층별 안정도 판정', 760, 46);
     ST_LAY.forEach((L, i) => { const y = 74 + i * 236, d = asx.res[`${L.id}|dry`], w = asx.res[`${L.id}|wet`], c = asx.cls[L.id]; g.fillStyle = i % 2 ? '#f1f4f2' : '#eef3fa'; rr(g, 750, y, 630, 222, 14); g.fill();
       g.fillStyle = ST_P[L.p].col; g.font = `900 22px ${FONT}`; g.fillText(L.n, 770, y + 34); g.fillStyle = '#16231f'; g.font = `700 18px ${FONT}`;
@@ -4096,7 +4180,7 @@ function stDrawBoard(force) {
     sxHint(g, W, H, sm.done ? '기온 분포·굴뚝 높이를 바꿔 4가지를 모두 관찰해요' : `연기가 충분히 퍼질 때까지 기다려요 (${Math.min(12, sm.t).toFixed(0)}/12초)`);
   } else {
     const cl = asx.cl, cc = ST_CC[cl.i], L = stLCL(cc); g.fillStyle = '#16231f'; g.font = `800 28px ${FONT}`; g.fillText(`구름 생성 · ${cc.n} (지표 기온 ${cc.T} ℃, 이슬점 ${cc.Td} ℃)`, 30, 46);
-    const A = stAxes(g, 90, 80, 620, 640, -5, 35, 3000, 5, 500, h => `${(h / 1000).toFixed(1)}`); g.fillStyle = '#16231f'; g.font = `700 17px ${FONT}`; g.fillText('높이(km)', 20, 76);
+    const A = stAxes(g, 90, 80, 620, 640, -5, 35, 3000, 5, 500, h => `${(h / 1000).toFixed(1)}`); g.fillStyle = '#16231f'; g.font = `700 17px ${FONT}`; g.fillText('높이(km)', 98, 100);
     g.fillStyle = '#d0542c'; g.beginPath(); g.arc(A.X(cc.T), A.Y(0), 8, 0, 7); g.fill(); g.fillStyle = '#1f8f5f'; g.beginPath(); g.arc(A.X(cc.Td), A.Y(0), 8, 0, 7); g.fill();
     if (cl.done || cl.run) { const tL = cc.T - 0.01 * L, hE = cl.done ? 2700 : Math.min(2700, cl.t / 7 * 2700); stLine(g, [[A.X(cc.T), A.Y(0)], [A.X(cc.T - 0.01 * Math.min(hE, L)), A.Y(Math.min(hE, L))]], '#d0542c', 4); stLine(g, [[A.X(cc.Td), A.Y(0)], [A.X(cc.Td - 0.002 * Math.min(hE, L)), A.Y(Math.min(hE, L))]], '#1f8f5f', 3, [10, 7]); if (hE > L) stLine(g, [[A.X(tL), A.Y(L)], [A.X(tL - 0.005 * (hE - L)), A.Y(hE)]], '#2b6fc9', 4); if (cl.done) { stLine(g, [[90, A.Y(L)], [710, A.Y(L)]], '#7a8a9a', 2, [4, 6]); g.fillStyle = '#16231f'; g.font = `800 18px ${FONT}`; g.fillText(`응결 고도(구름 밑면) ${(L / 1000).toFixed(1)} km`, A.X(tL) + 14, A.Y(L) - 10); } }
     g.font = `700 18px ${FONT}`; g.fillStyle = '#d0542c'; g.fillText('— 공기 덩어리 기온 (구름 전: 10 ℃/km)', 760, 600); g.fillStyle = '#2b6fc9'; g.fillText('— 구름 속 공기 덩어리 기온 (약 5 ℃/km)', 760, 630); g.fillStyle = '#1f8f5f'; g.fillText('-- 이슬점 (2 ℃/km)', 760, 660);
@@ -4373,13 +4457,13 @@ function tdDrawBoard(force) {
   } else {
     const st = TD_ST.find(s => s.k === tdx.st);
     g.fillStyle = '#16231f'; g.font = `800 28px ${FONT}`; g.fillText(`한 달 조석 변동 · ${st.n} (${st.coast})`, 30, 50);
-    g.fillStyle = '#56635f'; g.font = `600 17px ${FONT}`; g.fillText('가상의 한 달 (1~30일) · 주요 분조를 더한 예측 자료', 30, 80);
+    g.fillStyle = '#56635f'; g.font = `600 17px ${FONT}`; g.textAlign = 'right'; g.fillText('가상의 한 달 (1~30일) · 주요 분조를 더한 예측 자료', 1360, 46); g.textAlign = 'left';
     const { x0, y0, w, h } = TDG1, rng = st.k === 'inc' ? [0, 10] : st.k === 'bus' ? [-0.6, 1.9] : [-0.1, 0.6]; g.fillStyle = '#fff'; g.fillRect(x0, y0, w, h);
     for (let d = 0; d <= 30; d += 5) { const x = x0 + d / 30 * w; g.strokeStyle = '#d5dcd9'; g.beginPath(); g.moveTo(x, y0); g.lineTo(x, y0 + h); g.stroke(); g.fillStyle = '#56635f'; g.font = `600 15px ${FONT}`; g.textAlign = 'center'; g.fillText(`${d + 1}일`, x, y0 + h + 20); g.textAlign = 'left'; }
     for (let k = 0; k <= 4; k++) { const v = rng[0] + (rng[1] - rng[0]) * k / 4, y = y0 + h - k / 4 * h; g.strokeStyle = '#d5dcd9'; g.beginPath(); g.moveTo(x0, y); g.lineTo(x0 + w, y); g.stroke(); g.fillStyle = '#56635f'; g.textAlign = 'right'; g.fillText(`${v.toFixed(st.k === 'inc' ? 0 : 1)} m`, x0 - 6, y + 5); g.textAlign = 'left'; }
     tdDrawCurve(g, st, 0, 720, 720, x0, y0, w, h, rng[0], rng[1], '#1a6ab0', 1.6);
     const X = t => x0 + t / 720 * w; g.strokeStyle = 'rgba(192,54,42,.8)'; g.lineWidth = 2; g.beginPath(); g.moveTo(X(tdx.t), y0); g.lineTo(X(tdx.t), y0 + h); g.stroke();
-    tdx.mm.forEach(m => { const x = X(m.t); g.fillStyle = m.spring ? 'rgba(192,54,42,.15)' : 'rgba(43,84,201,.12)'; g.fillRect(x - 24, y0, 48, h); g.fillStyle = m.spring ? '#c0362a' : '#2b54c9'; g.font = `800 18px ${FONT}`; g.textAlign = 'center'; g.fillText(m.spring ? '사리' : '조금', x, y0 + 22); g.fillText(tdPhaseName(m.age), x, y0 - 28); g.textAlign = 'left'; tdMoonIcon(g, x - 38, y0 - 44, 12, m.age); });
+    tdx.mm.forEach(m => { const x = X(m.t); g.fillStyle = m.spring ? 'rgba(192,54,42,.15)' : 'rgba(43,84,201,.12)'; g.fillRect(x - 24, y0, 48, h); g.fillStyle = m.spring ? '#c0362a' : '#2b54c9'; g.font = `800 18px ${FONT}`; g.textAlign = 'center'; g.fillText(m.spring ? '사리' : '조금', x, y0 + 22); g.fillText(tdPhaseName(m.age), x, y0 - 28); g.textAlign = 'left'; tdMoonIcon(g, x - 36, y0 - 34, 12, m.age); });
     // daily range bars
     g.fillStyle = '#16231f'; g.font = `800 22px ${FONT}`; g.fillText('하루 조차 (가장 높은 물 − 가장 낮은 물)', 30, 540);
     const by0 = 560, bh = 160; g.fillStyle = '#fff'; g.fillRect(x0, by0, w, bh); const rs = []; for (let d = 0; d < 30; d++) { let mx = -9, mn = 99; for (let t = d * 24; t < d * 24 + 24.84; t += 0.1) { const v = tdLevel(st, t); mx = Math.max(mx, v); mn = Math.min(mn, v); } rs.push(mx - mn); } const rmx = Math.max(...rs);
@@ -4623,10 +4707,10 @@ function tsDrawSlab() {
   g.font = `600 16px ${FONT}`; g.fillStyle = '#56635f'; g.fillText('가로 470 km · 깊이는 약 50배, 해수면 높이는 약 수만 배 크게 그렸어요', 20, 58);
   g.font = `700 16px ${FONT}`; g.fillStyle = '#56635f'; for (let d = 0; d <= 6000; d += 2000) { g.fillText(`${d} m`, 4, PY(d) + 5); }
   g.fillStyle = '#16231f'; g.font = `700 16px ${FONT}`; g.textAlign = 'right'; g.fillText('해안 마을 →', W - 10, PY(0) - 60); g.textAlign = 'left'; g.fillText('← 먼바다', 46, PY(0) - 60);
-  for (let x = -400; x <= 0; x += 100) { g.fillStyle = '#56635f'; g.font = `600 14px ${FONT}`; g.textAlign = 'center'; g.fillText(`${-x} km`, PX(x), H - 8); } g.textAlign = 'left';
+  for (let x = -400; x <= 0; x += 100) { g.fillStyle = '#fff'; g.font = `700 16px ${FONT}`; g.textAlign = 'center'; g.fillText(`${-x} km`, PX(x), H - 8); } g.textAlign = 'left';
   const m = Math.floor(tsx.t / 60), sc = Math.floor(tsx.t % 60);
-  if (tsx.quaked) { g.fillStyle = 'rgba(10,16,30,.85)'; rr(g, W - 330, 80, 310, 50, 10); g.fill(); g.fillStyle = '#ffd166'; g.font = `800 26px ${FONT}`; g.fillText(`지진 발생 후 ${m}분 ${String(sc).padStart(2, '0')}초`, W - 316, 114); }
-  if (tsx.alarm) { g.fillStyle = 'rgba(192,40,30,.92)'; rr(g, W - 640, 80, 290, 50, 10); g.fill(); g.fillStyle = '#fff'; g.font = `900 24px ${FONT}`; g.fillText('⚠ 지진 해일 경보 발령', W - 626, 114); }
+  if (tsx.quaked) { g.fillStyle = 'rgba(10,16,30,.85)'; rr(g, W - 330, 10, 310, 50, 10); g.fill(); g.fillStyle = '#ffd166'; g.font = `800 26px ${FONT}`; g.fillText(`지진 발생 후 ${m}분 ${String(sc).padStart(2, '0')}초`, W - 316, 44); }
+  if (tsx.alarm) { g.fillStyle = 'rgba(192,40,30,.92)'; rr(g, W - 640, 10, 290, 50, 10); g.fill(); g.fillStyle = '#fff'; g.font = `900 24px ${FONT}`; g.fillText('⚠ 지진 해일 경보 발령', W - 626, 44); }
   S.tex.needsUpdate = true;
 }
 // coastal town diorama: horizontal 1 m model = 2000 m real, vertical 1 m real = 2.5 mm
@@ -5238,12 +5322,12 @@ function wvDrawFlume() {
       g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 1.6; g.beginPath(); g.ellipse(cx, cy, Math.max(0.6, rA), Math.max(0.6, rB), 0, 0, 7); g.stroke();
       const q = ph - om * t, px = cx - rA * Math.sin(q), py = cy - rB * Math.cos(q); g.fillStyle = df === 0 ? '#ffd166' : '#ffffff'; g.beginPath(); g.arc(px, py, df === 0 ? 6 : 4.5, 0, 7); g.fill(); } }
   // speed markers
-  if (!slope) { const m1 = (X - L) / 2, m2 = m1 + L; [m1, m2].forEach((m, k) => { g.strokeStyle = '#c0362a'; g.setLineDash([10, 8]); g.lineWidth = 2; g.beginPath(); g.moveTo(PX(m), top - 40); g.lineTo(PX(m), botY(m)); g.stroke(); g.setLineDash([]); g.fillStyle = '#c0362a'; g.font = `800 20px ${FONT}`; g.fillText(k ? '도착선' : '출발선', PX(m) + 6, top - 30); });
+  if (!slope) { const m1 = (X - L) / 2, m2 = m1 + L; [m1, m2].forEach((m, k) => { g.strokeStyle = '#c0362a'; g.setLineDash([10, 8]); g.lineWidth = 2; g.beginPath(); g.moveTo(PX(m), Math.max(top - 40, 44)); g.lineTo(PX(m), botY(m)); g.stroke(); g.setLineDash([]); g.fillStyle = '#c0362a'; const py = botY(m) - top > 110 ? botY(m) - 38 : 46; rr(g, PX(m) + 6, py, 76, 30, 8); g.fill(); g.fillStyle = '#fff'; g.font = `800 20px ${FONT}`; g.textAlign = 'center'; g.fillText(k ? '도착선' : '출발선', PX(m) + 44, py + 22); g.textAlign = 'left'; });
     const M = wvx.meas; if (M && M.on) { const xc = clamp((X - L) / 2 + wvC(L, h) * (t - M.t0), 0, X); g.fillStyle = 'rgba(192,54,42,.9)'; g.beginPath(); g.moveTo(PX(xc), PY(etaAt(xc)) - 10); g.lineTo(PX(xc) - 9, PY(etaAt(xc)) - 26); g.lineTo(PX(xc) + 9, PY(etaAt(xc)) - 26); g.fill(); } }
   // labels
   g.fillStyle = '#16231f'; g.font = `800 24px ${FONT}`;
   const ttl = slope ? `해안으로 다가가는 파도 · 먼바다 파장 ${L} m · 주기 ${T.toFixed(1)}초` : `파장 ${L} m · 수심 ${h} m · 수심/파장 = ${(h / L).toFixed(3)} → ${wvType(L, h)}`; g.fillText(ttl, 20, 30);
-  g.font = `600 17px ${FONT}`; g.fillStyle = '#56635f'; g.fillText(`가로 세로 같은 비율 · 파고는 보기 쉽게 키움 · 실제 시간의 ${wvx.tfac.toFixed(1)}배 빠르기`, W - 520, 30);
+  g.font = `600 17px ${FONT}`; g.fillStyle = '#56635f'; { const t = `가로 세로 같은 비율 · 파고는 보기 쉽게 키움 · 실제 시간의 ${wvx.tfac.toFixed(1)}배 빠르기`; g.textAlign = 'right'; g.fillText(t, W - 14, 30); g.textAlign = 'left'; }
   if (slope && wvx.brX != null) { g.fillStyle = '#c0362a'; g.font = `800 22px ${FONT}`; g.fillText('연안 쇄파', PX(wvx.brX) - 20, top + 60); }
   g.setTransform(1, 0, 0, 1, 0, 0); Fl.tex.needsUpdate = true;
 }
@@ -5267,8 +5351,8 @@ function wvDrawProbe(g, x0, y0, w, h, big) {
 function wvDrawOrbitDiagram(g, x0, y0, w, h) {
   const L = wvx.L, hh = wvx.h, k = 2 * Math.PI / L, a = L / 28; g.fillStyle = '#ffffff'; g.fillRect(x0, y0, w, h); g.strokeStyle = '#c9d2cf'; g.strokeRect(x0, y0, w, h);
   g.fillStyle = '#16231f'; g.font = `800 19px ${FONT}`; g.fillText('깊이에 따른 물 입자의 운동 (모양 그대로 확대)', x0 + 12, y0 + 26);
-  const deps = [0, 0.2, 0.45, 0.7, 0.92], sh = Math.sinh(k * hh), A0 = a * Math.cosh(k * hh) / sh, sc = (w / 2 - 40) / Math.max(A0, a) / 1.05, cx = x0 + w / 2;
-  deps.forEach((df, i) => { const z = -df * hh, A = a * Math.cosh(k * (z + hh)) / sh, B = a * Math.sinh(k * (z + hh)) / sh, cy = y0 + 70 + i * (h - 100) / 4; g.strokeStyle = '#1a6ab0'; g.lineWidth = 3; g.beginPath(); g.ellipse(cx, cy, Math.max(1, A * sc), Math.max(1, B * sc * 1), 0, 0, 7); g.stroke(); g.fillStyle = '#56635f'; g.font = `700 15px ${FONT}`; g.fillText(df === 0 ? '해수면' : `깊이 ${(df * hh).toFixed(hh < 10 ? 1 : 0)} m`, x0 + 12, cy + 5); g.fillText(B / A < 0.2 ? '거의 수평 왕복' : B / A > 0.9 ? '원' : '타원', x0 + w - 110, cy + 5); });
+  const deps = [0, 0.2, 0.45, 0.7, 0.92], sh = Math.sinh(k * hh), A0 = a * Math.cosh(k * hh) / sh, sc = Math.min((w / 2 - 135) / A0, 34 / a), cx = x0 + w / 2;
+  deps.forEach((df, i) => { const z = -df * hh, A = a * Math.cosh(k * (z + hh)) / sh, B = a * Math.sinh(k * (z + hh)) / sh, cy = y0 + 78 + i * (h - 108) / 4; g.strokeStyle = '#1a6ab0'; g.lineWidth = 3; g.beginPath(); g.ellipse(cx, cy, Math.max(1, A * sc), Math.max(1, B * sc * 1), 0, 0, 7); g.stroke(); g.fillStyle = '#56635f'; g.font = `700 15px ${FONT}`; g.fillText(df === 0 ? '해수면' : `깊이 ${(df * hh).toFixed(hh < 10 ? 1 : 0)} m`, x0 + 12, cy + 5); g.fillText(B / A < 0.2 ? '거의 수평 왕복' : B / A > 0.9 ? '원' : '타원', x0 + w - 110, cy + 5); });
 }
 function wvDrawBoard(force) {
   const B = wvx.B, sig = `${wvx.lvl}|${wvx.vsig}|${Math.floor((wvx.simT || 0) * 3)}|${wvx.mode}|${wvx.L}|${wvx.h}|${wvx.slope}|${wvx.meas && wvx.meas.on}`;
@@ -5818,6 +5902,7 @@ function startExp(exp, level) {
   for (const st of inputs) if (st.holding) release(st);
   if (deskObj) deskDrop(false);
   state.exp = exp; state.level = level; menuSel = { exp, level };
+  conclOrder.clear();
   if (EXP && EXP.onLeave) EXP.onLeave();
   EXP = EXPS[exp];
   // only the running experiment stays in the scene graph: hidden ones are detached so their objects cost nothing per frame
@@ -6246,7 +6331,7 @@ function renderDrawer() {
   if (drawer.contains(document.activeElement) && document.activeElement.tagName === 'SELECT') return;
   const td = EXP.tableData(), gd = EXP.graphData(), cs = conclState(EXP), ms = EXP.missions();
   const table = td.rows.length ? `<div class="scroll"><table><thead><tr>${td.cols.map(c => `<th>${esc(c.t)}</th>`).join('')}</tr></thead><tbody>${td.rows.map(r => `<tr>${r.map(c => `<td>${c && typeof c === 'object' && c.sw ? `<span class="sw" style="background:${esc(c.sw)}"></span>` : ''}${esc(cellText(c))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : `<p class="empty">${esc(td.empty)}</p>`;
-  const concl = EXP.conclusions().map(sent => `<p class="cl">${sent.map(p => typeof p === 'string' ? esc(p) : `<select data-c="${p.k}" aria-label="빈칸" class="${cs.filled ? (EXP.cAns[p.k] === p.ans ? 'ok' : 'bad') : ''}"><option value="">고르기</option>${p.opts.map(o => `<option${EXP.cAns[p.k] === o ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`).join('')}</p>`).join('');
+  const concl = conclOf(EXP).map(sent => `<p class="cl">${sent.map(p => typeof p === 'string' ? esc(p) : `<select data-c="${p.k}" aria-label="빈칸" class="${cs.filled ? (EXP.cAns[p.k] === p.ans ? 'ok' : 'bad') : ''}"><option value="">고르기</option>${p.opts.map(o => `<option${EXP.cAns[p.k] === o ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`).join('')}</p>`).join('');
   const cmsg = cs.filled ? `<p class="cmsg ${cs.correct ? 'ok' : 'bad'}">${cs.correct ? '결론이 실험 결과와 맞아요.' : '빨간 빈칸을 실험 결과와 비교해 다시 생각해 보세요.'}</p>` : '';
   let pred = '';
   if (false) pred = '';
