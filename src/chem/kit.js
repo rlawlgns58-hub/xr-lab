@@ -420,3 +420,20 @@ function ckBattery(X, P, c) { // c: x, z, label
   for (const [s, col, t] of [[-1, 0xd0342c, '+'], [1, 0x2a3034, '−']]) { ckMesh(g, ckCyl(0.0055, 0.0055, 0.009, 18), ckStd(col, 0.4), s * 0.018, 0.0485, 0); const q = csLabel(t, null, 0.011, s < 0 ? '#d0342c' : '#4a5a63', '#ffffff'); q.position.set(s * 0.018, 0.036, 0.0181); g.add(q); }
   return { g, plus: V3(c.x - 0.018, 0.053, c.z), minus: V3(c.x + 0.018, 0.053, c.z) };
 }
+/* rod that is charged by rubbing it on a cloth. S.rod[name] = 0…1 */
+function ckRod(X, name, c) { // c: x, z, col, label, sign, lv, yAt(h) → height of the tip on the PC, op
+  const root = new THREE.Group(), L = 0.17, m = ckMesh(root, ckCyl(0.0045, 0.0045, L, 18), c.op ? new THREE.MeshPhysicalMaterial({ color: c.col, transparent: true, opacity: c.op, roughness: 0.05, clearcoat: 1 }) : ckStd(c.col, 0.35), 0, 0, L / 2); m.rotation.x = Math.PI / 2; const tag = csLabel(c.label, null, 0.045); tag.rotation.x = -Math.PI / 2; tag.position.set(0, 0.0052, 0.125); root.add(tag);
+  const sg = csLabel(c.sign < 0 ? '−  −  −' : '+  +  +', null, 0.034, c.sign < 0 ? '#2b6fc9' : '#d0342c', '#ffffff'); sg.position.set(0, 0.014, 0.03); root.add(sg); const R = { name, c, root, L, last: V3() }; Object.defineProperty(R, 'q', { get: () => (X.S.rod || {})[name] || 0 });
+  const o = R.o = ckTool(X, 'crod', root, [m], V3(c.x, 0.005, c.z), ckQ(0, c.yaw || 0, 0), { lv: c.lv, tip: V3(0, 0, 0), seg: [V3(0, 0, 0.04), V3(0, 0, L)], anchor: V3(0, 0, 0.13), lie: true, pickMsg: `${c.label}를 들었어요. 천에 대고 문지르면 전하를 띠어요` });
+  o.deskPose = h => { const cl = X.cloth; let y = 0.07; if (cl && Math.abs(h.x - cl.x) < 0.05 && Math.abs(h.z - cl.z) < 0.045) y = 0.013; else if (c.yAt) y = c.yAt(h); root.quaternion.identity(); root.position.set(h.x, y, h.z); };
+  X.parts.push({ lv: c.lv, fresh(S) { S.rod = S.rod || {}; S.rod[name] = 0; }, step(dt) { sg.visible = R.q > 0.45; const p = root.position, cl = X.cloth; if (ckHeld(o) && cl) { const near = Math.abs(p.x - cl.x) < 0.055 && Math.abs(p.z - cl.z) < 0.06 && p.y < 0.05, d = p.distanceTo(R.last); if (near && d < 0.12 && R.q < 1) { const was = R.q; X.S.rod[name] = Math.min(1, was + d / 0.45); if (was < 0.5 && R.q >= 0.5) { tick(1.4); log(`${c.label}가 ${c.sign < 0 ? '(−)' : '(+)'}전하를 띠었어요`, true); X.changed(); } if (d > 0.002 && ckNowGap(X, 'rub', 120)) tone(900 + Math.random() * 500, 500, 0.06, 0.012, 'triangle'); } } R.last.copy(p); } });
+  return R;
+}
+function ckCloth(X, P, c) { // c: x, z, col, label
+  const g = new THREE.PlaneGeometry(0.1, 0.09, 12, 12); g.rotateX(-Math.PI / 2); const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, 0.003 + 0.0016 * Math.sin(p.getX(i) * 130) * Math.cos(p.getZ(i) * 90)); g.computeVertexNormals(); const m = ckMesh(P, g, ckStd(c.col || 0xb58ad0, 0.95, { side: THREE.DoubleSide }), c.x, 0, c.z); m.receiveShadow = true; csFlat(P, c.label || '명주 천', '막대를 대고 문질러요', c.x, c.z + 0.058, 0.075); X.cloth = { x: c.x, z: c.z };
+}
+/* shaking a held thing: cb(amount in seconds). On the PC: hold Space */
+function ckShake(X, o, cb, name = '흔들기') {
+  o.sqName = name; const L = V3(), dp = o.deskPose; o.canSqueeze = () => true; o.deskPose = (h, dt) => { const s = o.squeeze; o.squeeze = false; dp(h, dt); o.squeeze = s; if (s) { const t = performance.now() / 1000; o.root.position.y += 0.03 + 0.014 * Math.sin(t * 34); o.root.position.x += 0.006 * Math.sin(t * 27); } };
+  X.parts.push({ lv: o.lv, step(dt) { if (!ckHeld(o)) { L.copy(o.root.position); return; } const v = o.root.position.distanceTo(L) / Math.max(dt, 1e-3); L.copy(o.root.position); if (o.squeeze || (o.held && v > 0.35 && v < 6)) { cb(dt); if (ckNowGap(X, 'shk', 150)) tone(500 + Math.random() * 300, 380, 0.06, 0.02); } } });
+}

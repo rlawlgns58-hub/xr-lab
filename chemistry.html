@@ -161,6 +161,14 @@ label.nm input{flex:1;font:inherit;font-size:16px;min-height:40px;padding:0 10px
         <svg viewBox="0 0 220 70" aria-hidden="true"><rect x='78' y='38' width='64' height='26' rx='4' fill='#d6ebf4' stroke='#5b7a86' stroke-width='1.6'/><rect x='92' y='8' width='9' height='48' rx='3' fill='#eef8fc' stroke='#5b7a86'/><rect x='119' y='8' width='9' height='48' rx='3' fill='#eef8fc' stroke='#5b7a86'/><rect x='93' y='16' width='7' height='40' fill='#9fd0e6'/><rect x='120' y='26' width='7' height='30' fill='#9fd0e6'/><path d='M96 8 V2 H48 V30' fill='none' stroke='#d0342c' stroke-width='2'/><path d='M124 8 V2 H176 V30' fill='none' stroke='#2a3034' stroke-width='2'/><text x='40' y='46' font-size='14' font-weight='800' fill='#d0342c'>+</text><text x='172' y='46' font-size='14' font-weight='800' fill='#2a3034'>−</text></svg>
         <b>물의 전기 분해</b><span>물 분자의 결합과 전자 · 탐구 활동 · 교과서 58~59쪽</span>
       </button>
+      <button class="pick" role="radio" data-exp="cvsp" aria-checked="false">
+        <svg viewBox="0 0 220 70" aria-hidden="true"><g stroke='#8a979d' stroke-width='3'><path d='M110 36 L110 10 M110 36 L84 48 M110 36 L136 48 M110 36 L116 58'/></g><circle cx='110' cy='36' r='10' fill='#4b5258'/><g fill='#7fc46a'><circle cx='110' cy='9' r='7'/><circle cx='83' cy='49' r='7'/><circle cx='137' cy='49' r='7'/><circle cx='117' cy='60' r='7'/></g><text x='160' y='28' font-size='14' font-weight='800' fill='#a8325f'>109.5°</text></svg>
+        <b>전자쌍 반발과 분자의 구조</b><span>전자쌍 반발 이론 · 해 보기·탐구 활동 · 교과서 74~77쪽</span>
+      </button>
+      <button class="pick" role="radio" data-exp="cpol" aria-checked="false">
+        <svg viewBox="0 0 220 70" aria-hidden="true"><rect x='92' y='2' width='10' height='22' rx='3' fill='#eef8fc' stroke='#5b7a86'/><rect x='93' y='8' width='8' height='15' fill='#9fd0e6'/><path d='M97 26 C97 42 104 50 116 62' fill='none' stroke='#4aa3d8' stroke-width='3'/><rect x='118' y='32' width='70' height='8' rx='4' transform='rotate(-8 118 32)' fill='#2f6fd6'/><text x='126' y='30' font-size='13' font-weight='800' fill='#2b6fc9'>− − −</text></svg>
+        <b>물의 극성과 용해성</b><span>분자의 극성 · 탐구 활동 · 교과서 84~86쪽</span>
+      </button>
     </div>
     <div class="seg" role="radiogroup" aria-label="단계">
       <button role="radio" data-lv="0" aria-checked="true">기본</button>
@@ -662,7 +670,7 @@ let menuUnit = null;
 function drawMenu(g, s) {
   const W = s.cw;
   const grpOf = k => (HUB[k] || 'chem/').split('/')[0], myG = grpOf(state.exp || menuSel.exp);
-  const all = [["cmole", "몰질량 측정 (30쪽)"], ["cstoi", "탄산 칼슘과 염산의 양적 관계 (40쪽)"], ["cwel", "물의 전기 분해 (58쪽)"]].filter(([k]) => grpOf(k) === myG && EXPS[k]);
+  const all = [["cmole", "몰질량 측정 (30쪽)"], ["cstoi", "탄산 칼슘과 염산의 양적 관계 (40쪽)"], ["cwel", "물의 전기 분해 (58쪽)"], ["cvsp", "분자의 구조 (74쪽)"], ["cpol", "물의 극성 (84쪽)"]].filter(([k]) => grpOf(k) === myG && EXPS[k]);
   const units = [...new Set(all.map(([k]) => HUB[k]))].sort();
   if (!units.includes(menuUnit)) menuUnit = HUB[menuSel.exp] || units[0];
   if (HUB[menuSel.exp] !== menuUnit) { const f = all.find(([k]) => HUB[k] === menuUnit); if (f) menuSel.exp = f[0]; }
@@ -1603,7 +1611,7 @@ function imConsole(G, list, rows) {
   return C;
 }
 
-const META = {"cmole": {"lv": ["교과서 탐구 그대로: 카드에서 고른 n(0.1~0.4몰)에 맞추어 염화 나트륨과 설탕의 질량을 계산하고, 시약포지와 전자저울로 그 질량만큼 정확히 덜어 내요.", "물과 에탄올 n몰의 질량을 비커와 스포이트로 정확히 재고, 네 물질 n몰에 들어 있는 분자 수와 질량비를 비교해요."]}, "cstoi": {"lv": ["교과서 탐구 그대로: 탄산 칼슘 1.00 g, 2.00 g, 3.00 g을 염산 80 mL와 반응시키고, 반응 전후의 질량 차이로 발생한 이산화 탄소의 양을 구해요. 두 물질의 몰비를 화학 반응식의 계수비와 비교해요.", "염산의 농도를 0.5 M로 줄이고 탄산 칼슘을 4.00 g까지 늘려요. 어느 순간부터 이산화 탄소가 더 나오지 않는 까닭을 한계 반응물로 설명해요."]}, "cwel": {"lv": ["교과서 탐구 그대로: 황산 나트륨을 녹인 물에 백금 전극을 끼운 빨대 두 개를 세우고 9 V 전지를 연결해요. 두 극에 모인 기체의 부피를 재어 비교하고, 향불로 어떤 기체인지 확인해요.", "BTB 용액을 넣고 분해해 두 극 둘레의 액성을 알아내고, 물 분자 모형이 수소 분자와 산소 분자로 바뀌는 개수의 비를 세어 화학 반응식을 완성해요."]}};
+const META = {"cmole": {"lv": ["교과서 탐구 그대로: 카드에서 고른 n(0.1~0.4몰)에 맞추어 염화 나트륨과 설탕의 질량을 계산하고, 시약포지와 전자저울로 그 질량만큼 정확히 덜어 내요.", "물과 에탄올 n몰의 질량을 비커와 스포이트로 정확히 재고, 네 물질 n몰에 들어 있는 분자 수와 질량비를 비교해요."]}, "cstoi": {"lv": ["교과서 탐구 그대로: 탄산 칼슘 1.00 g, 2.00 g, 3.00 g을 염산 80 mL와 반응시키고, 반응 전후의 질량 차이로 발생한 이산화 탄소의 양을 구해요. 두 물질의 몰비를 화학 반응식의 계수비와 비교해요.", "염산의 농도를 0.5 M로 줄이고 탄산 칼슘을 4.00 g까지 늘려요. 어느 순간부터 이산화 탄소가 더 나오지 않는 까닭을 한계 반응물로 설명해요."]}, "cwel": {"lv": ["교과서 탐구 그대로: 황산 나트륨을 녹인 물에 백금 전극을 끼운 빨대 두 개를 세우고 9 V 전지를 연결해요. 두 극에 모인 기체의 부피를 재어 비교하고, 향불로 어떤 기체인지 확인해요.", "BTB 용액을 넣고 분해해 두 극 둘레의 액성을 알아내고, 물 분자 모형이 수소 분자와 산소 분자로 바뀌는 개수의 비를 세어 화학 반응식을 완성해요."]}, "cvsp": {"lv": ["교과서 해 보기 그대로: 은박 포장지 고리 2개, 3개, 4개로 만든 전자쌍 모형에 정전기를 띤 막대를 가까이 가져가, 반발을 최소로 하는 배치와 각도를 알아봐요.", "교과서 탐구 활동: 루이스 전자점식을 보고 중심 원자에 공유 전자쌍과 비공유 전자쌍을 직접 붙여 BeF₂, BCl₃, CF₄, NF₃, H₂S 분자의 구조와 결합각을 알아내요."]}, "cpol": {"lv": ["교과서 탐구 그대로: 뷰렛 꼭지를 돌려 물을 가늘게 흘리고, 명주 천으로 문지른 플라스틱 막대와 유리 막대를 가까이 대요. 에탄올로도 같은 실험을 해 비교해요.", "물과 헥세인을 시험관에 함께 넣고 황산 구리(Ⅱ) 오수화물과 아이오딘을 녹여, 극성 물질과 무극성 물질이 어디에 녹는지 알아봐요."]}};
 /* ===================================================================
    화학 실험 도구 상자: 그릇·스포이트·약숟가락·전자저울·측정기·기체·입자 모형
    Every chemistry experiment is written on top of these parts (see README.md in src/chem).
@@ -2026,6 +2034,23 @@ function ckBattery(X, P, c) { // c: x, z, label
   for (const [s, col, t] of [[-1, 0xd0342c, '+'], [1, 0x2a3034, '−']]) { ckMesh(g, ckCyl(0.0055, 0.0055, 0.009, 18), ckStd(col, 0.4), s * 0.018, 0.0485, 0); const q = csLabel(t, null, 0.011, s < 0 ? '#d0342c' : '#4a5a63', '#ffffff'); q.position.set(s * 0.018, 0.036, 0.0181); g.add(q); }
   return { g, plus: V3(c.x - 0.018, 0.053, c.z), minus: V3(c.x + 0.018, 0.053, c.z) };
 }
+/* rod that is charged by rubbing it on a cloth. S.rod[name] = 0…1 */
+function ckRod(X, name, c) { // c: x, z, col, label, sign, lv, yAt(h) → height of the tip on the PC, op
+  const root = new THREE.Group(), L = 0.17, m = ckMesh(root, ckCyl(0.0045, 0.0045, L, 18), c.op ? new THREE.MeshPhysicalMaterial({ color: c.col, transparent: true, opacity: c.op, roughness: 0.05, clearcoat: 1 }) : ckStd(c.col, 0.35), 0, 0, L / 2); m.rotation.x = Math.PI / 2; const tag = csLabel(c.label, null, 0.045); tag.rotation.x = -Math.PI / 2; tag.position.set(0, 0.0052, 0.125); root.add(tag);
+  const sg = csLabel(c.sign < 0 ? '−  −  −' : '+  +  +', null, 0.034, c.sign < 0 ? '#2b6fc9' : '#d0342c', '#ffffff'); sg.position.set(0, 0.014, 0.03); root.add(sg); const R = { name, c, root, L, last: V3() }; Object.defineProperty(R, 'q', { get: () => (X.S.rod || {})[name] || 0 });
+  const o = R.o = ckTool(X, 'crod', root, [m], V3(c.x, 0.005, c.z), ckQ(0, c.yaw || 0, 0), { lv: c.lv, tip: V3(0, 0, 0), seg: [V3(0, 0, 0.04), V3(0, 0, L)], anchor: V3(0, 0, 0.13), lie: true, pickMsg: `${c.label}를 들었어요. 천에 대고 문지르면 전하를 띠어요` });
+  o.deskPose = h => { const cl = X.cloth; let y = 0.07; if (cl && Math.abs(h.x - cl.x) < 0.05 && Math.abs(h.z - cl.z) < 0.045) y = 0.013; else if (c.yAt) y = c.yAt(h); root.quaternion.identity(); root.position.set(h.x, y, h.z); };
+  X.parts.push({ lv: c.lv, fresh(S) { S.rod = S.rod || {}; S.rod[name] = 0; }, step(dt) { sg.visible = R.q > 0.45; const p = root.position, cl = X.cloth; if (ckHeld(o) && cl) { const near = Math.abs(p.x - cl.x) < 0.055 && Math.abs(p.z - cl.z) < 0.06 && p.y < 0.05, d = p.distanceTo(R.last); if (near && d < 0.12 && R.q < 1) { const was = R.q; X.S.rod[name] = Math.min(1, was + d / 0.45); if (was < 0.5 && R.q >= 0.5) { tick(1.4); log(`${c.label}가 ${c.sign < 0 ? '(−)' : '(+)'}전하를 띠었어요`, true); X.changed(); } if (d > 0.002 && ckNowGap(X, 'rub', 120)) tone(900 + Math.random() * 500, 500, 0.06, 0.012, 'triangle'); } } R.last.copy(p); } });
+  return R;
+}
+function ckCloth(X, P, c) { // c: x, z, col, label
+  const g = new THREE.PlaneGeometry(0.1, 0.09, 12, 12); g.rotateX(-Math.PI / 2); const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, 0.003 + 0.0016 * Math.sin(p.getX(i) * 130) * Math.cos(p.getZ(i) * 90)); g.computeVertexNormals(); const m = ckMesh(P, g, ckStd(c.col || 0xb58ad0, 0.95, { side: THREE.DoubleSide }), c.x, 0, c.z); m.receiveShadow = true; csFlat(P, c.label || '명주 천', '막대를 대고 문질러요', c.x, c.z + 0.058, 0.075); X.cloth = { x: c.x, z: c.z };
+}
+/* shaking a held thing: cb(amount in seconds). On the PC: hold Space */
+function ckShake(X, o, cb, name = '흔들기') {
+  o.sqName = name; const L = V3(), dp = o.deskPose; o.canSqueeze = () => true; o.deskPose = (h, dt) => { const s = o.squeeze; o.squeeze = false; dp(h, dt); o.squeeze = s; if (s) { const t = performance.now() / 1000; o.root.position.y += 0.03 + 0.014 * Math.sin(t * 34); o.root.position.x += 0.006 * Math.sin(t * 27); } };
+  X.parts.push({ lv: o.lv, step(dt) { if (!ckHeld(o)) { L.copy(o.root.position); return; } const v = o.root.position.distanceTo(L) / Math.max(dt, 1e-3); L.copy(o.root.position); if (o.squeeze || (o.held && v > 0.35 && v < 6)) { cb(dt); if (ckNowGap(X, 'shk', 150)) tone(500 + Math.random() * 300, 380, 0.06, 0.02); } } });
+}
 
 {
   const SUB = [{ k: 'NaCl', nm: '염화 나트륨', f: 'NaCl', M: 58.4 }, { k: 'C12H22O11', nm: '설탕', f: 'C₁₂H₂₂O₁₁', M: 342.3 }, { k: 'H2O', nm: '물', f: 'H₂O', M: 18.0 }, { k: 'C2H5OH', nm: '에탄올', f: 'C₂H₅OH', M: 46.1 }];
@@ -2187,6 +2212,134 @@ function ckBattery(X, P, c) { // c: x, z, label
     [[O2, '(+)극', '산소 O₂', '#ff9d8a'], [H2, '(−)극', '수소 H₂', '#8fd0ff']].forEach(([t, n, nm, c], i) => { const x = 60 + i * 410; g.strokeStyle = '#4b6470'; g.lineWidth = 3; g.strokeRect(x, 140, 90, 330); g.fillStyle = c; g.fillRect(x + 3, 143, 84, Math.max(2, t.ml / 5 * 324)); g.fillStyle = '#9fb3bb'; g.font = `600 20px ${FONT}`; for (let k = 0; k <= 5; k++) { g.fillRect(x + 90, 141 + k * 65.6, 10, 2); g.fillText(k, x + 106, 149 + k * 65.6); } g.fillStyle = '#fff'; g.font = `800 32px ${FONT}`; g.fillText(n, x + 144, 210); g.fillStyle = c; g.font = `800 50px ${FONT}`; g.fillText(`${t.ml.toFixed(1)}`, x + 144, 282); g.font = `700 28px ${FONT}`; g.fillText('mL', x + 236, 282); g.fillStyle = '#c9d6da'; g.fillText(t.id ? nm : '기체 ?', x + 144, 340); if (l && t.q > 4) { g.fillText(n === '(+)극' ? '노란색' : '파란색', x + 144, 386); } });
     g.fillStyle = '#c9d6da'; g.font = `700 29px ${FONT}`; g.fillText(l ? `물 분자 ${12 - 2 * (X.nr || 0)}개, 수소 ${2 * (X.nr || 0)}개, 산소 ${X.nr || 0}개` : O2.ml > 0.4 ? `부피비 (+) : (−) = 1 : ${(H2.ml / O2.ml).toFixed(1)}` : '기체가 모이면 부피비가 나와요', 34, 560);
   }
+}
+
+{
+  const S3 = Math.sqrt(3) / 2, TET = [[0, 1, 0], [0.9428, -0.3333, 0], [-0.4714, -0.3333, 0.8165], [-0.4714, -0.3333, -0.8165]], GEN = { 1: [[0, 1, 0]], 2: [[1, 0, 0], [-1, 0, 0]], 3: [[1, 0, 0], [-0.5, 0, S3], [-0.5, 0, -S3]], 4: TET };
+  const NM = [['(가)', 2, 180, '직선형'], ['(나)', 3, 120, '평면 삼각형'], ['(다)', 4, 109.5, '정사면체']], MX = [-0.17, 0, 0.17], MY = 0.125, MZ = -0.12, LL = 0.05;
+  const pyr = (a, n) => { const t = a * Math.PI / 180, s = n === 3 ? Math.sin(t / 2) / S3 : Math.sin(t / 2), c = Math.sqrt(1 - s * s); return n === 3 ? [0, 1, 2].map(i => [s * Math.cos(i * 2.0944), -c, s * Math.sin(i * 2.0944)]) : [[s, -c, 0], [-s, -c, 0]]; };
+  const MOL = [
+    { f: 'BeF₂', c: 'Be', l: 'F', b: 2, n: 0, a: 180, g: '직선형', col: 0x8fbf5a, B: GEN[2] }, { f: 'BCl₃', c: 'B', l: 'Cl', b: 3, n: 0, a: 120, g: '평면 삼각형', col: 0xe7a7a0, B: GEN[3] }, { f: 'CF₄', c: 'C', l: 'F', b: 4, n: 0, a: 109.5, g: '정사면체형', col: 0x4b5258, B: TET },
+    { f: 'NF₃', c: 'N', l: 'F', b: 3, n: 1, a: 102, g: '삼각뿔형', col: 0x3f63d6, B: pyr(102, 3), N: [[0, 1, 0]] }, { f: 'H₂S', c: 'S', l: 'H', b: 2, n: 2, a: 92, g: '굽은 형', col: 0xe2c02c, B: pyr(92, 2), N: [[0, 0.52, 0.854], [0, 0.52, -0.854]] }], LC = { F: 0x9be07a, Cl: 0x3fae49, H: 0xf4f6f7 }, LR = { F: 0.0095, Cl: 0.012, H: 0.0075 }, C1 = V3(0, 0.135, -0.1);
+  const v3 = a => V3(...a);
+  ckExp({
+    key: 'cvsp', name: '전자쌍 반발과 분자의 구조', lv: META.cvsp.lv, fresh: () => ({ md: [0, 0, 0], mol: 0, at: [] }), keep: ['mol'],
+    card: [['전자쌍의 배치 알아보기', '전자쌍 사이의 반발이 가장 작아지도록 배치된다', '정전기가 튈 수 있으니 막대를 얼굴에 가까이 대지 않아요'], ['분자의 구조 만들기', '비공유 전자쌍이 있으면 결합각이 109.5°보다 작아진다', '모형 조각을 던지지 않아요']],
+    build(X, G, L) {
+      const A = L[0], bar = ckMesh(A, ckBox(0.46, 0.006, 0.008), M.steel, 0, 0.245, MZ); void bar; for (const s of [-1, 1]) { ckMesh(A, ckCyl(0.004, 0.004, 0.245, 12), M.steel, s * 0.225, 0.1225, MZ); ckMesh(A, ckCyl(0.026, 0.03, 0.008), M.dark, s * 0.225, 0.004, MZ); }
+      X.md = NM.map(([t, n], i) => {
+        const g = new THREE.Group(); g.position.set(MX[i], MY, MZ); A.add(g); ckMesh(A, ckCyl(0.0004, 0.0004, 0.245 - MY, 6), ckStd(0xffffff), MX[i], (0.245 + MY) / 2, MZ); ckMesh(g, new THREE.SphereGeometry(0.0035, 14, 10), M.steel);
+        const loops = Array.from({ length: n }, (_, k) => { const h = new THREE.Group(), m = ckMesh(h, new THREE.TorusGeometry(LL / 2, 0.0011, 8, 48), new THREE.MeshStandardMaterial({ color: 0xe8edf0, metalness: 0.9, roughness: 0.28 }), 0, LL / 2, 0); m.scale.set(0.42, 1, 2.6); m.userData.noRest = h.userData.noRest = true; g.add(h); return { h, d: v3([0.25 * Math.cos(k * 6.28 / n), -1, 0.25 * Math.sin(k * 6.28 / n)]).normalize() }; });
+        const tg = csLabel(`${t} 고리 ${n}개`, null, 0.06); tg.position.set(MX[i], 0.03, MZ + 0.0); A.add(tg); ckMesh(A, ckBox(0.004, 0.02, 0.004), M.dark, MX[i], 0.01, MZ - 0.004); return { g, loops, n, k: 0, t: 0 };
+      });
+      ckCloth(X, A, { x: -0.26, z: 0.08, label: '털가죽', col: 0xa9805a }); X.rod = ckRod(X, 'r', { x: -0.05, z: 0.09, col: 0x2f6fd6, label: '플라스틱 막대', sign: -1, lv: 0, yaw: Math.PI / 2 * -1, yAt: h => h.z < -0.02 ? 0.115 : 0.07 });
+      ckScreen(X, A, { x: 0.36, z: -0.12, ry: -0.6, w: 0.24, cw: 820, ch: 600, lv: 0, key: () => X.md.map(m => m.k.toFixed(1)).join() + X.S.recs.length, draw: (g, W, H) => draw0(X, g, W, H) });
+      /* level 2: central atom on a turntable */
+      const B = L[1], tt = new THREE.Group(); tt.position.set(0, 0, C1.z); B.add(tt); const disc = ckMesh(tt, ckCyl(0.045, 0.048, 0.012, 48), ckStd(0x3a4246, 0.5), 0, 0.006, 0), grip = ckMesh(tt, ckBox(0.012, 0.006, 0.02), ckStd(0xd9822b, 0.5), 0, 0.015, 0.034); ckMesh(tt, ckCyl(0.0022, 0.0022, C1.y - 0.02, 10), M.steel, 0, C1.y / 2, 0); X.tt = tt; X.yaw = 0.5;
+      X.turn = turnPart(X, [disc, grip], { root: tt, axis: 'y', rMin: 0.01, seg: [V3(0, 0.012, 0.02), V3(0, 0.012, 0.045)], c: () => V3(0, 0.012, C1.z), knob: true, msg: '회전판을 잡았어요. 돌리면 모형이 돌아가요', turn(d) { X.yaw += d; }, tap() { X.yaw += Math.PI / 6; } }); X.turn.lv = 1;
+      X.ca = ckMesh(B, new THREE.SphereGeometry(0.0145, 28, 20), ckStd(0x4b5258, 0.35), C1.x, C1.y, C1.z); X.pc = {}; X.tools = {};
+      const mk = (id, lone, i) => {
+        const r = new THREE.Group(), ms = []; let ball = null; if (!lone) { ms.push(ckMesh(r, ckCyl(0.0028, 0.0028, 0.04, 12), M.steel, 0, 0.027, 0)); ball = ckMesh(r, new THREE.SphereGeometry(1, 24, 18), ckStd(0x9be07a, 0.35), 0, 0.05, 0); ms.push(ball); for (const s of [-1, 1]) ckMesh(r, new THREE.SphereGeometry(0.0024, 10, 8), ckStd(0xffd23e, 0.3), s * 0.0036, 0.027, 0); }
+        else { const m = ckMesh(r, new THREE.SphereGeometry(1, 24, 18), new THREE.MeshPhysicalMaterial({ color: 0xb98af0, transparent: true, opacity: 0.55, roughness: 0.2, depthWrite: false }), 0, 0.027, 0); m.scale.set(0.0115, 0.0185, 0.0115); ms.push(m); for (const s of [-1, 1]) ckMesh(r, new THREE.SphereGeometry(0.0026, 10, 8), ckStd(0xffd23e, 0.3), s * 0.0045, 0.031, 0); }
+        const o = ckTool(X, 'cpair', r, ms, lone ? V3(0.13 + i * 0.045, 0.012, 0.06) : V3(-0.27 + i * 0.045, 0.012, 0.06), null, { lv: 1, seg: [V3(0, 0.01, 0), V3(0, 0.05, 0)], anchor: V3(0, 0.03, 0), pickMsg: lone ? '비공유 전자쌍을 들었어요. 중심 원자에 붙여요' : '공유 전자쌍으로 결합한 원자를 들었어요. 중심 원자에 붙여요', settle: () => {
+          if (r.position.distanceTo(C1) > 0.075) { o.free = false; animTo(o, o.homeP.clone(), o.homeQ.clone(), 0.35); return; } const S = X.S, m = MOL[S.mol], nb = S.at.filter(k => k[0] === 'b').length, nl = S.at.length - nb;
+          if (lone ? nl >= m.n : nb >= m.b) { X.warn(lone ? `${m.f}의 중심 원자에 있는 비공유 전자쌍 수를 전자점식에서 다시 세어 봐요` : `${m.f}의 공유 전자쌍 수를 전자점식에서 다시 세어 봐요`); o.free = false; animTo(o, o.homeP.clone(), o.homeQ.clone(), 0.35); return; }
+          recordUndo('전자쌍 붙이기'); S.at.push(id); o.free = true; o.anim = null; const d = r.position.clone().sub(C1); X.pc[id].d.copy(d.lengthSq() < 1e-6 ? V3(0, 1, 0) : d.normalize()); tick(1.3); full(X); X.changed(); } });
+        o.deskPose = h => { r.quaternion.identity(); const n = Math.hypot(h.x - C1.x, h.z - C1.z) < 0.07; r.position.set(h.x, n ? C1.y + 0.01 : 0.04, h.z); }; X.pc[id] = { id, r, o, ball, lone, d: V3(0, 1, 0) }; X.tools[id] = o;
+      };
+      for (let i = 0; i < 4; i++) mk('b' + i, false, i); for (let i = 0; i < 2; i++) mk('l' + i, true, i); csFlat(B, '공유 전자쌍 + 원자', null, -0.2, 0.095, 0.11); csFlat(B, '비공유 전자쌍', null, 0.155, 0.095, 0.09);
+      MOL.forEach((m, i) => ckButton(X, B, { x: -0.13 + i * 0.065, z: 0.19, w: 0.056, d: 0.028, label: m.f, col: 0xa8325f, lv: 1, click: () => { recordUndo('분자 고르기'); X.S.mol = i; X.S.at = []; X.look(); log(`${m.f}를 만들어요. 화면의 전자점식에서 중심 원자 둘레의 전자쌍을 세어요`, true); X.changed(); } }));
+      ckScreen(X, B, { x: 0.32, z: -0.15, ry: -0.5, w: 0.27, cw: 860, ch: 640, lv: 1, key: () => X.S.mol + X.S.at.join() + X.S.recs.length, draw: (g, W, H) => draw1(X, g, W, H) }); ckGear(X, 0.33, 0.12, 0);
+    },
+    look(X) { const m = MOL[X.S.mol]; X.ca.material.color.set(m.col); for (const k in X.pc) { const p = X.pc[k]; if (p.ball) { p.ball.material.color.set(LC[m.l]); p.ball.scale.setScalar(LR[m.l]); } if (!X.S.at.includes(k) && !ckHeld(p.o) && p.r.position.distanceTo(C1) < 0.02) { p.o.free = false; sendHome(p.o); } } },
+    step(X, dt, now, l) {
+      const S = X.S; if (!l) {
+        const R = X.rod; X.md.forEach((m, i) => {
+          _k1.set(MX[i], MY, MZ); const p = R.root.position, b = _k2.set(0, 0, R.L).applyQuaternion(R.root.quaternion), t = clamp(_k3.copy(_k1).sub(p).dot(b) / b.lengthSq(), 0, 1), d = _k3.copy(p).addScaledVector(b, t).distanceTo(_k1), q = R.q > 0.45 ? R.q : 0, want = q * clamp((0.125 - d) / 0.045, 0, 1); m.k += (want - m.k) * Math.min(1, dt * 3.2); if (d < 0.08 && !q && ckHeld(R.o) && ckNowGap(X, 'noq', 5000)) X.warn('막대가 전하를 띠지 않아 고리가 그대로예요. 털가죽에 문질러요');
+          m.loops.forEach((q2, k) => { const a = _k1.set(0.25 * Math.cos(k * 6.28 / m.n), -1, 0.25 * Math.sin(k * 6.28 / m.n)).normalize(), T = GEN[m.n][k], b2 = _k2.set(T[0], T[1], T[2]); if (m.n === 3) b2.applyAxisAngle(_k3.set(1, 0, 0), 1.0); q2.d.copy(a).lerp(b2, m.k).normalize(); q2.h.quaternion.setFromUnitVectors(_k3.set(0, 1, 0), q2.d); });
+          m.g.rotation.y = 0.25 * Math.sin(now / 900 + i) * (0.3 + m.k); m.t = m.k > 0.85 ? m.t + dt : 0; if (m.t > 0.8 && !S.md[i]) { recordUndo('배치 기록'); S.md[i] = 1; chime(); log(`${NM[i][0]} 고리 ${m.n}개는 서로 ${NM[i][2]}°로 벌어졌어요`, true); X.rec({ i }); }
+        }); return;
+      }
+      X.tt.rotation.y = X.yaw; const m = MOL[S.mol], bs = S.at.filter(k => k[0] === 'b'), ls = S.at.filter(k => k[0] === 'l'), done = bs.length === m.b && ls.length === m.n, gen = GEN[Math.max(1, S.at.length)] || TET;
+      for (const k of S.at) { const p = X.pc[k]; if (ckHeld(p.o)) { S.at.splice(S.at.indexOf(k), 1); X.changed(); break; } const T = done ? k[0] === 'b' ? m.B[bs.indexOf(k)] : m.N[ls.indexOf(k)] : gen[S.at.indexOf(k)]; _k1.set(T[0], T[1], T[2]).applyAxisAngle(_k2.set(0, 1, 0), X.yaw); if (_k1.dot(p.d) < -0.98) p.d.x += 0.2; p.d.lerp(_k1, Math.min(1, dt * 5)).normalize(); p.o.anim = null; p.r.position.copy(C1); p.r.quaternion.setFromUnitVectors(_k3.set(0, 1, 0), p.d); }
+    },
+    steps: (X, l) => { const S = X.S; return l ? [...MOL.map((m, i) => [`${m.f} 만들기: 전자점식 보고 전자쌍 붙이기`, S.recs.some(r => r.i === i), S.recs.some(r => r.i === i) ? `${m.a}°` : ''])] : [['보안경·실험용 장갑 착용하기', S.f.gear], ['플라스틱 막대를 털가죽에 문질러 대전시키기', X.rod.q > 0.45 || S.recs.length], ...NM.map((n, i) => [`${n[0]} 고리 ${n[1]}개에 막대를 가까이 가져가기`, S.md[i], S.md[i] ? `${n[2]}°` : ''])]; },
+    mis: [[['고리 2·3·4개의 배치 알아내기', 2, 3, 4]], [['비공유 전자쌍이 없는 분자 셋 만들기', 0, 1, 2], ['비공유 전자쌍이 있는 분자 둘 만들기', 3, 4]]],
+    cond: (X, l) => l ? `만드는 분자 ${MOL[X.S.mol].f}` : '털가죽으로 문지른 플라스틱 막대', read: (X, l) => l ? `전자쌍 ${X.S.at.length}개` : `막대 전하 ${Math.round(X.rod.q * 100)} %`,
+    table: (X, l) => l ? { cols: [['분자', 100], ['공유 전자쌍', 150], ['비공유 전자쌍', 170], ['결합각', 110], ['분자의 구조', 170]], rows: X.S.recs.map(r => MOL[r.i]).map(m => [m.f, `${m.b}`, `${m.n}`, `${m.a}°`, m.g]), empty: '분자를 완성하면 자동으로 기록돼요' } : { cols: [['모형', 120], ['고리(전자쌍) 수', 200], ['고리 사이의 각', 200], ['배치', 180]], rows: X.S.recs.map(r => NM[r.i]).map(n => [n[0], `${n[1]}개`, `${n[2]}°`, n[3]]), empty: '고리가 다 벌어지면 자동으로 기록돼요' },
+    graph: (X, l) => ({ title: l ? '분자의 결합각' : '전자쌍 수와 각도', draw(g, x, y, w, h) { const R = X.S.recs.map(r => l ? [MOL[r.i].f, MOL[r.i].a, MOL[r.i].n] : [NM[r.i][1] + '개', NM[r.i][2], 0]); g.font = `600 15px ${FONT}`; if (!R.length) { g.fillStyle = '#8a9692'; g.fillText('기록이 생기면 막대가 그려져요', x + 20, y + h / 2); return; } const n = l ? 5 : 3, by = y + h - 26; R.forEach((r, i) => { const cx = x + w * (i + 0.5) / n, bh = r[1] / 190 * (h - 56); g.fillStyle = r[2] ? '#7a5cc8' : '#1f9f8f'; g.fillRect(cx - 18, by - bh, 36, bh); g.fillStyle = '#3d4a46'; g.textAlign = 'center'; g.fillText(r[0], cx, by + 18); g.fillText(`${r[1]}°`, cx, by - bh - 7); g.textAlign = 'left'; }); } }),
+    concl: (X, l) => l ? ['중심 원자에 공유 전자쌍만 4개 있는 CF₄는 {정사면체형|평면 사각형|삼각뿔형}이고 결합각은 109.5°이다.', 'NF₃는 전자쌍이 4개이지만 비공유 전자쌍이 1개 있어 {삼각뿔형|평면 삼각형|정사면체형}이다.', '비공유 전자쌍은 공유 전자쌍보다 반발하는 힘이 {더 커서|더 작아서} 결합각을 작게 만든다.', '원자 세 개로 된 분자라도 BeF₂는 직선형, H₂S는 {굽은 형|직선형|평면 삼각형}이다.'] : ['막대를 가까이 하면 고리들은 {같은 종류|서로 다른 종류}의 전하를 띠어 서로 밀어낸다.', '전자쌍이 2개이면 180°, 3개이면 {120°|90°|109.5°}로 배치된다.', '전자쌍 4개는 평면의 90°보다 {정사면체 꼴 109.5°|직선 180°}로 놓일 때 반발이 가장 작다.', '중심 원자 둘레의 전자쌍은 서로 가능한 한 {멀리|가까이} 떨어져 있으려고 한다.'],
+    help: ['플라스틱 막대를 집어 털가죽 위에서 여러 번 왔다 갔다 문질러요. 막대에 − 표시가 뜨면 공중에 매단 은박 고리에 가까이 가져가 잠시 기다려요.', '아래 버튼에서 분자를 고르고, 화면의 전자점식에서 중심 원자 둘레의 전자쌍을 세어요. 조각을 집어 중심 원자에 가까이 놓으면 붙고, 전자쌍끼리 밀어내며 자리를 잡아요. 아래 회전판을 돌리면 여러 방향에서 볼 수 있어요.'],
+    how: { hand: [{ i: 'pinch', t: '집어서 대기', d: '막대나 조각을 집어 모형에 가까이 가져가요' }, { i: 'poke', t: '버튼', d: '검지 끝으로 톡 눌러요' }] }
+  });
+  function full(X) { const S = X.S, m = MOL[S.mol], nb = S.at.filter(k => k[0] === 'b').length; if (nb !== m.b || S.at.length - nb !== m.n) return; chime(); log(`${m.f} 완성! 결합각 ${m.a}°, ${m.g}이에요`, true); if (!S.recs.some(r => r.i === S.mol)) X.rec({ i: S.mol }); }
+  function draw0(X, g, W, H) { g.fillStyle = '#fff'; g.font = `800 40px ${FONT}`; g.fillText('전자쌍 모형의 배치', 34, 62); g.fillStyle = '#9fb3bb'; g.font = `600 27px ${FONT}`; g.fillText('고리 하나 = 전자쌍 하나', 34, 106); NM.forEach((n, i) => { const y = 136 + i * 146, k = X.md[i].k, on = X.S.md[i]; g.fillStyle = k > 0.3 ? '#24404a' : '#1b2a30'; rr(g, 24, y, W - 48, 130, 16); g.fill(); g.fillStyle = '#fff'; g.font = `800 34px ${FONT}`; g.fillText(`${n[0]} 고리 ${n[1]}개`, 48, y + 56); g.fillStyle = '#c9d6da'; g.font = `600 27px ${FONT}`; g.fillText(on ? n[3] : k > 0.1 ? '서로 밀어내고 있어요' : '아래로 늘어져 있어요', 48, y + 100); g.textAlign = 'right'; g.fillStyle = on ? '#7dffb2' : '#ffd166'; g.font = `800 46px ${FONT}`; g.fillText(on ? `${n[2]}°` : '?°', W - 52, y + 80); g.textAlign = 'left'; }); }
+  function draw1(X, g, W, H) {
+    const m = MOL[X.S.mol], ok = X.S.recs.some(r => r.i === X.S.mol), nb = X.S.at.filter(k => k[0] === 'b').length; g.fillStyle = '#fff'; g.font = `800 40px ${FONT}`; g.fillText(`${m.f}의 루이스 전자점식`, 34, 62); const cx = 300, cy = 320, D = 128, P = { 2: m.n ? [[1, 0], [0, 1]] : [[1, 0], [-1, 0]], 3: m.n ? [[1, 0], [-1, 0], [0, 1]] : [[0, -1], [-1, 0], [1, 0]], 4: [[1, 0], [-1, 0], [0, 1], [0, -1]] }[m.b], NP = m.n === 2 ? [[-1, 0], [0, -1]] : m.n ? [[0, -1]] : [];
+    const dot = (x, y, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill(); }, pair = (x, y, h, c) => { dot(x + (h ? 0 : -12), y + (h ? -12 : 0), c); dot(x + (h ? 0 : 12), y + (h ? 12 : 0), c); }; g.textAlign = 'center'; g.font = `800 66px ${FONT}`; g.fillStyle = '#fff'; g.fillText(m.c, cx, cy + 23);
+    for (const [a, b] of P) { const x = cx + a * D, y = cy + b * D; g.fillStyle = '#fff'; g.fillText(m.l, x, y + 23); pair(cx + a * D * 0.53, cy + b * D * 0.5, !!a, '#ffd23e'); if (m.l !== 'H') for (const [c, d] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (c !== -a || d !== -b) pair(x + c * 48, y + d * 42, !!c, '#8fd0ff'); } for (const [a, b] of NP) pair(cx + a * 52, cy + b * 46, !!a, '#c9a0ff'); g.textAlign = 'left';
+    const t = [['붙인 공유 전자쌍', `${nb}개`, '#ffd23e'], ['붙인 비공유 전자쌍', `${X.S.at.length - nb}개`, '#c9a0ff'], ['결합각', ok ? `${m.a}°` : '?', '#7dffb2'], ['분자의 구조', ok ? m.g : '?', '#7dffb2']]; t.forEach(([a, b, c], i) => { const y = 160 + i * 116; g.fillStyle = '#9fb3bb'; g.font = `600 27px ${FONT}`; g.fillText(a, 570, y); g.fillStyle = c; g.font = `800 40px ${FONT}`; g.fillText(b, 570, y + 48); });
+  }
+}
+
+{
+  const LQ = [['물', 'w', 1, [0.72, 0.88, 1, 0.45]], ['에탄올', 'e', 0.72, [0.9, 0.93, 0.98, 0.35]]], BX = [-0.09, 0.1], BZ = -0.13, TY = 0.17, RD = [['r', '플라스틱 막대', '(−)'], ['g', '유리 막대', '(+)']];
+  const TB = [['ta', '황산 구리', 'CuSO₄·5H₂O'], ['ti', '아이오딘', 'I₂']], TBH = 0.09;
+  ckExp({
+    key: 'cpol', name: '물의 극성과 용해성', lv: META.cpol.lv, fresh: () => ({ hx: { ta: 0, ti: 0 }, mx: { ta: 0, ti: 0 }, pw: { ta: 0, ti: 0 } }),
+    card: [['물줄기에 대전체 대 보기', '극성 분자는 (+)전하와 (−)전하 모두에 끌린다', '유리 막대가 깨지지 않게 조심해요'], ['극성과 용해성', '극성은 극성끼리, 무극성은 무극성끼리 잘 섞인다', '헥세인은 불에 잘 타고, 아이오딘은 피부에 묻지 않게 해요']],
+    color: (X, k, s) => { if (k === 'ta') { const q = Math.min(1, X.S.pw.ta) * X.S.mx.ta; return [0.82 - 0.7 * q, 0.93 - 0.45 * q, 1, 0.34 + 0.4 * q]; } if (k === 'ti') { const q = Math.min(1, X.S.pw.ti) * X.S.mx.ti; return [0.9, 0.93 - 0.1 * q, 1 - 0.32 * q, 0.34 + 0.06 * q]; } return (s.n.e || 0) > (s.n.w || 0) ? LQ[1][3] : LQ[0][3]; },
+    build(X, G, L) {
+      const A = L[0]; ckCloth(X, A, { x: -0.27, z: 0.1, label: '명주 천' }); X.bu = []; X.J = [];
+      LQ.forEach(([nm, k, , col], i) => {
+        ckVessel(X, 'bk' + i, { shape: 'beaker', r: 0.034, h: 0.05, x: BX[i], z: BZ, lab: '받는 비커', lw: 0.045, lv: 0, name: '받는 비커', max: 150 });
+        const m = new THREE.Mesh(new THREE.BufferGeometry(), ckLiq(col.slice(0, 3), 0.75)); m.userData.noRest = true; m.frustumCulled = false; A.add(m); const J = { m, x: 0, z: 0, f: 0 }; X.J.push(J);
+        const B = ckBurette(X, 'bu' + i, { x: BX[i], z: BZ, lv: 0, y: TY, r: 0.0075, h: 0.17, scale: 25, max: 28, name: `${nm} 뷰렛`, init: { ml: 26, n: { [k]: 26 } }, tapOpen: 0.6, rate: 3, jet(dt, rate, b) { J.f = rate; const q = ckTake(b.v.s, rate * dt), t = X.vs['bk' + i], p = t.root.position, lx = BX[i] + J.x, lz = BZ + J.z; if (Math.hypot(p.x - lx, p.z - lz) < 0.036) { if (t.s.ml + q.ml < t.max) ckGive(t.s, q); } else if (ckNowGap(X, 'jm' + i, 3500)) X.warn('물줄기가 비커 밖으로 나갔어요. 막대를 조금 멀리 해요'); } });
+        X.bu.push(B); const tg = csLabel(nm, null, 0.045); tg.position.set(BX[i], 0.022, BZ + 0.058); A.add(tg);
+      });
+      ckVessel(X, 'rw', { shape: 'beaker', r: 0.024, h: 0.055, x: 0.22, z: 0.02, lab: '물', lv: 0, name: '물 비커', init: { ml: 60, n: { w: 60 } } }); ckVessel(X, 're', { shape: 'beaker', r: 0.024, h: 0.055, x: 0.22, z: 0.1, lab: '에탄올', lv: 0, name: '에탄올 비커', init: { ml: 60, n: { e: 60 } } });
+      const y = h => 0.115; X.rods = [ckRod(X, 'r', { x: -0.12, z: 0.06, col: 0x2f6fd6, label: '플라스틱 막대', sign: -1, lv: 0, yAt: y }), ckRod(X, 'g', { x: -0.05, z: 0.06, col: 0xdff2ff, op: 0.55, label: '유리 막대', sign: 1, lv: 0, yAt: y })];
+      ckScreen(X, A, { x: 0.33, z: -0.18, ry: -0.5, w: 0.24, cw: 820, ch: 600, lv: 0, key: () => X.S.recs.length + X.J.map(j => (j.x * 200).toFixed(0) + (j.f > 0)).join(), draw: (g, W, H) => draw0(X, g, W, H) });
+      /* level 2 */
+      const B = L[1], sl = ckRack(X, B, { x: -0.03, z: -0.05, n: 2, dx: 0.085 }); X.sl = sl; X.top = {};
+      TB.forEach(([nm, sub], i) => {
+        const k = TB[i][0], v = ckVessel(X, k, { shape: 'tube', r: 0.0105, h: TBH, x: sl[i].x, y: sl[i].y, z: sl[i].z, lv: 1, max: 24, lw: 0.03, name: `시험관 ${'AB'[i]}`, keepIn: '시험관은 똑바로 세워 들어요. 흔들려면 흔들기를 해요' });
+        const t = csLabel('AB'[i], null, 0.012, '#23292c', '#ffffff'); t.position.set(0, TBH * 0.86, 0.0125); v.root.add(t); const top = ckMesh(v.root, ckCyl(0.0104, 0.0104, 1, 30), ckLiq([0.95, 0.95, 0.9], 0.3)); top.userData.noRest = true; top.renderOrder = 3; top.visible = false; const cr = ckMesh(v.root, new THREE.SphereGeometry(0.006, 14, 8, 0, 7, 0, Math.PI / 2), ckStd(i ? 0x2a1838 : 0x1f63d6, 0.4), 0, 0.0035, 0); cr.scale.set(1, 0.4, 1); cr.visible = false; X.top[k] = { top, cr };
+        ckShake(X, v.o, dt => shake(X, k, dt), '흔들기'); void nm; void sub;
+      });
+      ckDropper(X, 'dw', { x: -0.27, z: -0.12, lab: '증류수', sub: 'H₂O · 극성', n: { w: 1 }, cap: 5, drop: 0.1, fast: true, lv: 1, col: [0.8, 0.92, 1, 0.35] }); ckDropper(X, 'dh', { x: -0.27, z: 0.0, lab: '헥세인', sub: 'C₆H₁₄ · 무극성', n: { hx: 1 }, cap: 5, drop: 0.1, fast: true, lv: 1, glass: 0x8a5a2a });
+      ckJar(X, 'cu', { x: 0.13, z: -0.07, k: 'CuSO4', col: 0x1f63d6, lab: '황산 구리(Ⅱ) 오수화물', sub: 'CuSO₄·5H₂O', lv: 1, r: 0.024, h: 0.034 }); ckJar(X, 'i2', { x: 0.13, z: 0.02, k: 'I2', col: 0x2a1838, lab: '아이오딘', sub: 'I₂', lv: 1, r: 0.024, h: 0.034 }); ckHolder(X, 'sp', { x: 0.0, z: 0.1, cap: 0.3, yaw: 0.4, lv: 1 });
+      ckScreen(X, B, { x: 0.33, z: -0.16, ry: -0.5, w: 0.26, cw: 860, ch: 620, lv: 1, key: () => JSON.stringify([X.S.hx, X.S.pw, X.S.recs.length]) + TB.map(t => X.S.mx[t[0]].toFixed(1)), draw: (g, W, H) => draw1(X, g, W, H) }); ckGear(X, 0.35, 0.06);
+    },
+    onMix(X, to, from, ml) { if (from === 'dh' && X.S.hx[to] != null) { const s = X.vs[to].s; s.ml = Math.max(0, s.ml - ml); s.n.hx = 0; X.S.hx[to] += ml; } },
+    onPowder(X, to, k, g) { if ((to === 'ta') !== (k === 'CuSO4')) { if (ckNowGap(X, 'wp', 4000)) X.warn(`시험관 ${to === 'ta' ? 'A에는 황산 구리(Ⅱ)' : 'B에는 아이오딘'}을 넣어요`); X.vs[to].s.n[k] = 0; return; } X.S.pw[to] = Math.min(1, X.S.pw[to] + g / 0.24); },
+    place(X, v) { return !!(X.lv() && X.sl && X.S.pw[v.name] != null && ckSnap(X, v.o, X.sl)); },
+    step(X, dt, now, l) {
+      const S = X.S; if (!l) {
+        X.J.forEach((J, i) => {
+          const B = X.bu[i], fl = B.open() > 0.02 && B.v.s && B.v.s.ml > 0 ? J.f || 0 : 0; let tx = 0, tz = 0, best = null;
+          X.rods.forEach((R, j) => { if (!ckHeld(R.o) || R.q < 0.4) return; const b = _k1.set(0, 0, R.L).applyQuaternion(R.root.quaternion), p = R.root.position, at = _k2.set(BX[i], 0.115, BZ), t = clamp(_k3.copy(at).sub(p).dot(b) / b.lengthSq(), 0, 1), c = _k3.copy(p).addScaledVector(b, t), dx = c.x - BX[i], dz = c.z - BZ, d = Math.hypot(dx, dz), f = clamp((0.07 - d) / 0.05, 0, 1) * R.q * clamp(1 - Math.abs(c.y - 0.115) / 0.07, 0, 1); if (f > 0) { const n = Math.max(d, 0.004); tx += dx / n * f * 0.026 * LQ[i][2]; tz += dz / n * f * 0.026 * LQ[i][2]; if (f > 0.35) best = j; } });
+          J.x += (tx - J.x) * Math.min(1, dt * 7); J.z += (tz - J.z) * Math.min(1, dt * 7); J.m.visible = fl > 0.02;
+          if (J.m.visible) { const y1 = Math.max(0.004, X.vs['bk' + i].surf()), pt = [], n = 8, wob = 0.0002 * Math.sin(now / 40); for (let k = 0; k <= n; k++) { const u = k / n; pt.push(V3(BX[i] + J.x * u ** 1.7 + wob * u, TY - (TY - y1) * u, BZ + J.z * u ** 1.7)); } J.m.geometry.dispose(); J.m.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pt), 14, 0.0007 + 0.0011 * Math.sqrt(Math.min(1, fl / 2)), 8); if (ckNowGap(X, 'wat', 170)) tone(700 + Math.random() * 500, 420, 0.08, 0.008); }
+          J.h = best != null && J.m.visible && Math.hypot(J.x, J.z) > 0.006 ? (J.h || 0) + dt : 0; if (J.h > 0.9) { const id = i + RD[best][0]; if (!S.recs.some(r => r.id === id)) { recordUndo('관찰 기록'); chime(); log(`${LQ[i][0]} 줄기가 ${RD[best][1]} 쪽으로 휘었어요`, true); X.rec({ id, i, j: best }); } }
+          J.f = fl;
+        }); return;
+      }
+      for (const [k] of TB) { const v = X.vs[k], T = X.top[k], h0 = v.hOf(v.s.ml), h1 = v.hOf(v.s.ml + S.hx[k]); T.top.visible = h1 - h0 > 0.0006; if (T.top.visible) { T.top.scale.y = h1 - h0; T.top.position.y = (h0 + h1) / 2; } const q = Math.min(1, S.pw[k]) * S.mx[k]; if (k === 'ti') { T.top.material.color.setRGB(0.95 - 0.42 * q, 0.95 - 0.8 * q, 0.92 - 0.32 * q); T.top.material.opacity = 0.3 + 0.5 * q; } T.cr.visible = S.pw[k] > 0.02 && S.mx[k] < 0.97; T.cr.scale.setScalar(Math.max(0.01, (1 - S.mx[k]) * Math.cbrt(S.pw[k]))); T.cr.scale.y *= 0.4;
+        if (S.mx[k] > 0.95 && !S.recs.some(r => r.k === k)) { recordUndo('관찰 기록'); chime(); log(k === 'ta' ? '아래쪽 물 층만 파랗게 되었어요. 황산 구리(Ⅱ)는 물에 녹았어요' : '위쪽 헥세인 층이 보라색이 되었어요. 아이오딘은 헥세인에 녹았어요', true); X.rec({ k }); } }
+    },
+    steps: (X, l) => { const S = X.S, has = id => S.recs.some(r => r.id === id); if (l) { const lay = TB.filter(([k]) => X.vs[k].s.ml > 2.5 && S.hx[k] > 2.5).length; if (lay === 2) S.f.lay = 1; return [['보안경·실험용 장갑 착용하기', S.f.gear], ['시험관 A, B에 물과 헥세인을 3 mL 넘게 넣기', S.f.lay, `${lay}/2`], ['A에 황산 구리(Ⅱ), B에 아이오딘 넣기', S.pw.ta > 0.5 && S.pw.ti > 0.5], ['시험관 A를 흔들어 섞고 관찰하기', S.recs.some(r => r.k === 'ta')], ['시험관 B를 흔들어 섞고 관찰하기', S.recs.some(r => r.k === 'ti')]]; } return [['보안경·실험용 장갑 착용하기', S.f.gear], ['뷰렛 꼭지를 돌려 물을 가늘게 흘리기', S.recs.length || X.J[0].f > 0.05], ['문지른 플라스틱 막대를 물줄기에 대기', has('0r')], ['문지른 유리 막대를 물줄기에 대기', has('0g')], ['에탄올 줄기에 두 막대를 대 보기', has('1r') && has('1g'), `${+has('1r') + has('1g')}/2`]]; },
+    mis: [[['두 막대에 대한 물줄기의 움직임 관찰하기', 2, 3], ['에탄올 줄기의 움직임 관찰하기', 4]], [['두 물질이 어느 층에 녹는지 알아내기', 3, 4]]],
+    cond: (X, l) => l ? '물(아래층) + 헥세인(위층)' : '명주 천으로 문지른 막대', read: (X, l) => l ? `섞은 정도 A ${Math.round(X.S.mx.ta * 100)} %, B ${Math.round(X.S.mx.ti * 100)} %` : `휜 거리 ${(Math.max(...X.J.map(j => Math.hypot(j.x, j.z))) * 1000).toFixed(0)} mm`,
+    table: (X, l) => l ? { cols: [['시험관', 100], ['넣은 물질', 210], ['물 층', 170], ['헥세인 층', 170], ['녹인 용매', 150]], rows: X.S.recs.map(r => r.k === 'ta' ? ['A', '황산 구리(Ⅱ)', '파란색', '변화 없음', '물(극성)'] : ['B', '아이오딘', '거의 무색', '보라색', '헥세인(무극성)']), empty: '흔들어 섞으면 자동으로 기록돼요' } : { cols: [['액체', 120], ['막대', 180], ['막대의 전하', 160], ['액체 줄기', 230]], rows: X.S.recs.map(r => [LQ[r.i][0], RD[r.j][1], RD[r.j][2], '막대 쪽으로 끌려옴']), empty: '줄기가 휘면 자동으로 기록돼요' },
+    graph: (X, l) => l ? { title: '용매에 녹는 정도(개념)', draw(g, x, y, w, h) { const R = X.S.recs.map(r => r.k), by = y + h - 26; [['ta', '황산 구리(Ⅱ)', 0.95, 0.02, '#1f63d6'], ['ti', '아이오딘', 0.05, 0.9, '#8a3fb0']].forEach(([k, n, a, b, c], i) => { const cx = x + w * (0.27 + i * 0.46); g.textAlign = 'center'; g.font = `600 15px ${FONT}`; [['물', a, -26], ['헥세인', b, 26]].forEach(([t, v, d]) => { const bh = (R.includes(k) ? v : 0) * (h - 74); g.fillStyle = R.includes(k) ? c : '#d5dbd8'; g.fillRect(cx + d - 17, by - 18 - Math.max(2, bh), 34, Math.max(2, bh)); g.fillStyle = '#3d4a46'; g.fillText(t, cx + d, by - 2); }); g.fillText(n, cx, by + 18); g.textAlign = 'left'; }); } } : { title: '줄기가 휜 정도', draw(g, x, y, w, h) { const by = y + h - 26; LQ.forEach((q, i) => RD.forEach((r, j) => { const on = X.S.recs.some(z => z.i === i && z.j === j), cx = x + w * (0.14 + 0.24 * (i * 2 + j)), bh = on ? q[2] * (h - 80) : 2; g.fillStyle = on ? (j ? '#d0584a' : '#2b6fc9') : '#d5dbd8'; g.fillRect(cx - 17, by - 18 - bh, 34, bh); g.fillStyle = '#3d4a46'; g.font = `600 14px ${FONT}`; g.textAlign = 'center'; g.fillText(r[2], cx, by - 2); g.fillText(q[0], cx, by + 17); g.textAlign = 'left'; })); } },
+    concl: (X, l) => l ? ['물 층은 헥세인 층의 {아래쪽|위쪽}에 있고, 두 액체는 서로 섞이지 않는다.', '황산 구리(Ⅱ)는 {물|헥세인}에, 아이오딘은 {헥세인|물}에 잘 녹는다.', '물은 극성, 헥세인은 {무극성|극성} 분자로 이루어진 용매이다.', '극성이 {비슷한|크게 다른} 물질끼리 잘 섞이거나 녹는다.'] : ['(−)전하를 띤 플라스틱 막대를 대면 물줄기는 막대 쪽으로 {끌려온다|밀려난다}.', '(+)전하를 띤 유리 막대를 대면 물줄기는 막대 쪽으로 {끌려온다|밀려난다}.', '이것은 물 분자에 부분적인 (+)전하와 (−)전하를 띠는 부분이 {모두 있기|하나도 없기} 때문이다.', '에탄올 줄기도 막대에 끌려오므로 에탄올은 {극성|무극성} 분자이다.'],
+    help: ['뷰렛 아래의 파란 꼭지를 잡고 돌려 물을 가늘게 흘려요. 막대를 천에 여러 번 문질러 전하를 띠게 한 뒤, 물줄기 옆에 닿지 않게 가까이 대고 잠시 기다려요. 물이 줄면 비커의 물을 깔때기에 부어 채워요.', '스포이트로 물과 헥세인을 3 mL쯤씩 넣고, 약숟가락으로 시약을 조금 넣어요. 시험관을 집어 흔들면 섞여요. PC에서는 들고 있는 동안 스페이스를 눌러요.'],
+    how: { hand: [{ i: 'pinch', t: '꼭지 돌리기·막대 문지르기', d: '꼭지를 잡아 돌리고, 막대는 천 위에서 왔다 갔다 해요' }] }
+  });
+  function shake(X, k, dt) { const S = X.S; if (X.vs[k].s.ml < 1 || S.hx[k] < 1) { if (ckNowGap(X, 'nl', 3500)) X.warn('물과 헥세인을 먼저 넣어요'); return; } if (S.pw[k] < 0.5) { if (ckNowGap(X, 'np', 3500)) X.warn('녹일 물질을 먼저 넣어요'); return; } S.mx[k] = Math.min(1, S.mx[k] + dt / 3); }
+  function draw0(X, g, W, H) { g.fillStyle = '#fff'; g.font = `800 38px ${FONT}`; g.fillText('막대를 대면 줄기는 어디로?', 34, 60); LQ.forEach((q, i) => { const J = X.J[i], y = 96 + i * 246; g.fillStyle = '#1b2a30'; rr(g, 24, y, W - 48, 230, 16); g.fill(); g.fillStyle = '#fff'; g.font = `800 34px ${FONT}`; g.fillText(q[0], 48, y + 50); g.fillStyle = J.f > 0.02 ? '#8fd0ff' : '#8fa1a9'; g.font = `600 26px ${FONT}`; g.fillText(J.f > 0.02 ? '흐르는 중' : '꼭지를 열어요', 48, y + 90); RD.forEach((r, j) => { const on = X.S.recs.some(z => z.i === i && z.j === j); g.fillStyle = '#c9d6da'; g.font = `600 28px ${FONT}`; g.fillText(`${r[1]} ${r[2]}`, 250, y + 80 + j * 72); g.textAlign = 'right'; g.fillStyle = on ? '#7dffb2' : '#ffd166'; g.font = `800 32px ${FONT}`; g.fillText(on ? '끌려옴' : '?', W - 54, y + 80 + j * 72); g.textAlign = 'left'; }); }); }
+  function draw1(X, g, W, H) { const S = X.S; g.fillStyle = '#fff'; g.font = `800 38px ${FONT}`; g.fillText('어느 층에 녹았을까요?', 34, 60); TB.forEach(([k, nm, f], i) => { const x = 50 + i * 410, on = S.recs.some(r => r.k === k), q = S.mx[k] * Math.min(1, S.pw[k]); g.fillStyle = '#fff'; g.font = `800 32px ${FONT}`; g.fillText(`${'AB'[i]}  ${nm}`, x, 118); g.fillStyle = '#9fb3bb'; g.font = `600 25px ${FONT}`; g.fillText(f, x, 154); const c = (a, b) => a.map((v, j) => Math.round(v + (b[j] - v) * q)); const up = S.hx[k] > 0.5, lo = X.vs[k].s.ml > 0.5; g.fillStyle = up ? `rgb(${k === 'ti' ? c([220, 222, 210], [138, 63, 176]) : [220, 222, 210]})` : '#1b2a30'; g.fillRect(x, 180, 150, 150); g.fillStyle = lo ? `rgb(${k === 'ta' ? c([190, 222, 245], [40, 110, 225]) : c([190, 222, 245], [226, 214, 170])})` : '#1b2a30'; g.fillRect(x, 334, 150, 150); g.fillStyle = '#c9d6da'; g.font = `700 27px ${FONT}`; g.fillText('헥세인', x + 168, 248); g.fillText('무극성', x + 168, 284); g.fillText('물', x + 168, 402); g.fillText('극성', x + 168, 438); g.fillStyle = on ? '#7dffb2' : '#ffd166'; g.font = `800 29px ${FONT}`; g.fillText(on ? (k === 'ta' ? '물에 녹음' : '헥세인에 녹음') : S.pw[k] > 0.5 ? '흔들어 섞어요' : '시약을 넣어요', x, 548); }); }
 }
 
 const EXPS = CKX, LVMAP = CKLV;
@@ -2672,7 +2825,7 @@ startEl.querySelectorAll('.seg button').forEach(b => b.addEventListener('click',
 $('#btnStart').addEventListener('click', () => { ensureAudio(); startEl.hidden = true; startExp(stSel.exp, stSel.level); if (innerWidth >= 1200 && drawer.hidden) toggleDrawer(true); });
 $('#btnMenu').addEventListener('click', () => { stSel.exp = state.exp; stSel.level = state.level; stUnit = HUB[state.exp]; renderStart(); startEl.hidden = false; });
 // launcher (index.html): subject -> unit -> experiment
-const HUB = {"cmole": "chem/c1", "cstoi": "chem/c1", "cwel": "chem/c2"};
+const HUB = {"cmole": "chem/c1", "cstoi": "chem/c1", "cwel": "chem/c2", "cvsp": "chem/c2", "cpol": "chem/c2"};
 const QP = new URLSearchParams(location.search), Q_EXP = HUB[QP.get('exp')] ? QP.get('exp') : null;
 function goHub() { location.href = 'index.html#' + (HUB[state.exp || stSel.exp] || ''); }
 $('#btnHome').addEventListener('click', goHub); $('#stHome').addEventListener('click', goHub);
