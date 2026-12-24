@@ -6223,6 +6223,7 @@ async function enterXR(mode) {
   if (QP.get('diag')) setTimeout(() => { if (renderer.xr.isPresenting) diagStart(); }, 5000);
   else setTimeout(() => { if (renderer.xr.isPresenting) howtoOpen(false); }, 1200);
   placed = false; markScreens();
+  { const ref = renderer.xr.getReferenceSpace(); if (ref && ref.addEventListener) ref.addEventListener('reset', () => { if (!renderer.xr.isPresenting) return; placed = false; if (typeof IMM !== 'undefined' && IMM.on) setTimeout(immAnchor, 60); }); } // 헤드셋의 화면 재정렬(갤럭시 XR: 오른쪽 터치패드 길게)
   if (userQuality) setTimeout(() => log('VR에서는 부드럽게 움직이도록 보통 화질로 시작해요. 메뉴에서 고화질로 바꿀 수 있어요', true), 1500);
   session.addEventListener('end', () => {
     arMode = false; room.visible = bench.visible = true; scene.background = BG; renderer.setClearColor(0x000000, 1);

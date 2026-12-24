@@ -93,6 +93,10 @@ a.start:hover{filter:brightness(1.08)}
 .note{margin:22px 0 0;font-size:14px;color:var(--mute)}
 footer{margin-top:34px;font-size:13px;color:var(--mute);line-height:1.6}
 @media (max-width:600px){.wrap{padding:22px 14px 40px}h1{font-size:24px}.subj{min-height:0}}
+a.tut{display:flex;align-items:center;gap:16px;padding:16px 20px;margin:0 0 24px;border-radius:18px;background:var(--soft);border:2px solid var(--acc);color:var(--ink);text-decoration:none}
+a.tut:hover{filter:brightness(1.03)}a.tut b{display:block;font-size:18px;font-weight:900}a.tut span span{color:var(--sub);font-size:15px}
+.tuti{flex:none;padding:10px 12px;border-radius:12px;background:var(--acc);color:#fff;font-weight:900}a.tut .go{margin-left:auto;flex:none;font-weight:900;color:var(--acc2)}
+@media (max-width:600px){a.tut .go{display:none}}
 </style>
 </head>
 <body>
@@ -328,7 +332,7 @@ function crumb(sub, unit) {
 }
 function home() {
   $('#view').className = '';
-  $('#view').innerHTML = `<h2>과목을 고르세요</h2><p class="lead">과목 → 단원 → 실험 순서로 골라요.</p><div class="grid g2 gs">` +
+  $('#view').innerHTML = `<a class="tut" href="tutorial.html"><span class="tuti" aria-hidden="true">처음</span><span><b>VR이 처음이라면 · 기본 기능 튜토리얼</b><span>화면 맞추기, 집기, 밀기, 돌리기, 스포이트 짜기까지 동작 9가지를 먼저 익혀요.</span></span><span class="go">시작 →</span></a><h2>과목을 고르세요</h2><p class="lead">과목 → 단원 → 실험 순서로 골라요.</p><div class="grid g2 gs">` +
     Object.entries(SUBJ).map(([k, s]) => {
       const n = s.units.reduce((a, u) => a + u.exps.length, 0), nu = s.units.filter(u => u.exps.length).length;
       return `<button class="card subj ${s.cls}" data-s="${k}"><div class="ico">${ICON[s.icon]}</div><div><b>${s.name}</b><span class="grade">${s.grade}</span></div><p>${esc(s.desc)}</p><div class="meta">단원 ${nu}개 · 실험 ${n}개 →</div></button>`;
