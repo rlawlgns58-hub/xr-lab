@@ -795,7 +795,14 @@ function undo() { glideArm(); const h = hist.past.pop(); if (!h) { log('되돌�
 function redo() { glideArm(); const h = hist.future.pop(); if (!h) { log('다시 실행할 동작이 없어요'); return; } hist.past.push({ label: h.label, s: EXP.snapshot() }); EXP.restore(h.s); checkMissions(true); log(`다시 실행했어요: ${h.label}`, true); renderBar(); }
 const logs = [];
 let lastLogT = 0, lastLogText = '';
+function josa(t) { // picks 을/를, 이/가, 은/는, 으로/로 from the last syllable of the word (a note in brackets is skipped)
+  return String(t).replace(/(\S)((?:\s?\([^()]*\))?)(을\(를\)|이\(가\)|은\(는\)|\(으\)로)/g, (m, c, par, j) => {
+    const k = c.charCodeAt(0), f = k >= 0xAC00 && k <= 0xD7A3 ? (k - 0xAC00) % 28 : /[0-9]/.test(c) ? [21, 8, 0, 16, 0, 0, 1, 8, 8, 0][+c] : -1;
+    return f < 0 ? m : c + par + (j === '(으)로' ? (f === 0 || f === 8 ? '로' : '으로') : j.split('(')[f ? 0 : 1].replace(')', ''));
+  });
+}
 function log(text, force = false) {
+  text = josa(text);
   const now = performance.now();
   if (!force && text === lastLogText && now - lastLogT < 1500) return;
   lastLogT = now; lastLogText = text; logs.push(text); if (logs.length > 30) logs.shift();
@@ -1391,7 +1398,7 @@ const BOTTLE_Z = -0.13;
 const ACID_LV = [
   { HCl: 1.0, NaOH: 1.0, desc: '같은 농도(1.0 M)의 염산과 수산화 나트륨으로 BTB 용액의 산성·중성·염기성 색을 만들고, 중화 반응에서 온도가 어떻게 변하는지 알아봐요.' },
   { HCl: 1.0, NaOH: 0.5, desc: '염산(1.0 M)과 수산화 나트륨(0.5 M)의 농도가 달라요. 중화에 필요한 방울 수를 찾고 중화점의 온도와 페놀프탈레인 색 변화도 확인해요.' },
-  { HCl: null, NaOH: 0.5, desc: '농도를 모르는 염산을 0.5 M 수산화 나트륨으로 적정해요. 중화점까지의 방울 수로 염산 농도를 구하고, 온도 변화 그래프를 그려요.' }
+  { HCl: null, NaOH: 0.5, desc: '농도를 모르는 염산 5방울을 0.5 M 수산화 나트륨으로 적정해요. 중화점까지의 방울 수로 염산 농도를 구하고, 온도 변화 그래프를 그려요.' }
 ];
 function pHof(w) { if (w.vol <= 0) return null; const V = w.vol / 1000, d = (w.nH - w.nOH) / V; return -Math.log10((d + Math.sqrt(d * d + 4e-14)) / 2); }
 function transColor(ind, volML, pH, out, boost = 1) {
@@ -1558,9 +1565,10 @@ function acidEvent(ev) {
   if (ev.t === 'add') {
     const w = wells[ev.j], r = RMAP[ev.r];
     recordUndo(`${w.j + 1}번 홈 ${r.name} 한 방울`);
-    const over = addToWell(w, ev.r, ev.ml);
+    const pH0 = pHof(w), over = addToWell(w, ev.r, ev.ml), pH1 = pHof(w);
     if (over > 1e-6) { spill(w.x + (rand() - 0.5) * 0.02, P.H, w.z + P.rb + 0.003, r); log(`${w.j + 1}번 홈이 가득 찼어요`); }
     else { log(`${w.j + 1}번 홈에 ${r.name} 한 방울 (이 홈 ${w.n[ev.r]}방울째)`, true); plume(w, r, ev.x, ev.z); ripple(w, ev.x, ev.z); plink(0.9 + rand() * 0.25); }
+    if (state.level === 2 && ev.r === 'NaOH' && pH0 != null && pH0 < 6.2 && pH1 > 7.8) log('한 방울 사이에 중화점을 지나쳤어요. 새 홈에 염산을 5방울 넣고 하면 딱 맞는 방울 수를 찾을 수 있어요', true);
     checkMissions();
   } else if (ev.t === 'reset') {
     recordUndo('홈판 비우기');
@@ -1705,7 +1713,7 @@ acid.setLevel = function (lv) {
   for (const a of [this.drops, this.fx, this.spills]) { for (const d of a) AG.remove(d.m); a.length = 0; }
   for (const o of droppers) { o.fill = DROPPER_ML; o.squeeze = false; sendHome(o); }
   thermo.well = -1; thermo.reading = ROOM_T; sendHome(thermo);
-  this.cAns = {}; this.showPH = false;
+  this.got = {}; this.cAns = {}; this.showPH = false;
 };
 acid.conditionText = () => `염산 ${RMAP.HCl.conc} · 수산화 나트륨 ${RMAP.NaOH.conc} · BTB · 페놀프탈레인`;
 acid.readingText = () => `온도 ${thermo.reading.toFixed(1)} °C`;
@@ -1749,7 +1757,8 @@ acid.missions = function () {
   let L;
   if (lv === 0) L = [['BTB로 산성 색(노란색) 만들기', W.some(w => w.ind.BTB && ph(w) < 6)], ['BTB로 중성 색(초록색) 만들기', W.some(w => w.ind.BTB && w.n.HCl && w.n.NaOH && near7(w))], ['BTB로 염기성 색(파란색) 만들기', W.some(w => w.ind.BTB && ph(w) > 8)], ['결론 빈칸을 모두 맞게 채우기', cs.correct]];
   else if (lv === 1) L = [['염산 4방울을 BTB로 중화하기 (초록색)', W.some(w => w.n.HCl === 4 && w.ind.BTB && near7(w))], ['페놀프탈레인이 붉게 변하는 순간 찾기', W.some(w => w.ind.PP && w.n.HCl && ph(w) > 8.2)], ['중화된 홈의 온도를 온도계로 재기', W.some(w => w.n.HCl && w.n.NaOH && w.maxT != null && w.maxT > ROOM_T + 0.8)], ['결론 빈칸을 모두 맞게 채우기', cs.correct]];
-  else L = [['미지 염산을 지시약으로 적정해 중화점 찾기', W.some(w => w.n.HCl && (w.ind.BTB || w.ind.PP) && w.n.NaOH && near7(w))], ['적정하며 온도 변화 그래프 그리기 (3점 이상)', W.some(w => Object.keys(w.series).length >= 3)], ['염산 농도를 계산해 결론에 쓰기', this.cAns.a === `${this.truth.toFixed(1)} M`], ['결론 빈칸을 모두 맞게 채우기', cs.correct]];
+  else L = [['미지 염산 5방울을 지시약으로 적정해 중화점 찾기', W.some(w => w.n.HCl && (w.ind.BTB || w.ind.PP) && w.n.NaOH && near7(w))], ['적정하며 온도 변화 그래프 그리기 (3점 이상)', W.some(w => Object.keys(w.series).length >= 3)], ['염산 농도를 계산해 결론에 쓰기', this.cAns.a === `${this.truth.toFixed(1)} M`], ['결론 빈칸을 모두 맞게 채우기', cs.correct]];
+  const got = this.got || (this.got = {}); L.forEach((m, i) => { if (i < (lv === 2 ? 2 : 3)) { if (m[1]) got[i] = 1; m[1] = got[i]; } });
   return L.map(([t, done]) => ({ t, done: !!done }));
 };
 acid.actions = () => [
@@ -1765,13 +1774,13 @@ acid.bar = () => [
 acid.barAction = id => { if (id === 'put') deskDrop(); else if (id === 'reset') acidEvent({ t: 'reset' }); else if (id === 'ph') { acid.showPH = !acid.showPH; markScreens(); } };
 acid.hold = (id, on) => { if (id === 'drop' && deskObj) setSqueeze(deskObj, on); };
 acid.help = ['<b>마우스·터치</b>: 스포이트나 온도계를 누르면 집어 듭니다. 홈 위에서 누르거나 Space 키를 누르면 한 방울 떨어집니다. 오른쪽 클릭이나 Esc는 제자리로 돌려놓기, 빈 곳을 끌면 시점이 돌아갑니다.', '<b>손 인식</b>: 엄지와 검지로 꼬집어 집습니다. 짤 때는 중지를 엄지에 톡 붙였다 떼거나, 반대 손 검지로 스포이트 고무를 누르세요. 한 번에 한 방울씩 떨어져요.', '<b>컨트롤러</b>: 트리거(또는 그립)로 집고, 나머지 버튼으로 짭니다.', '스포이트를 놓으면 자기 병으로 돌아가 다시 채워져요. 온도계는 홈 가까이에서 놓으면 꽂힙니다.', '<b>되돌리기</b>: Ctrl+Z, 다시 실행: Ctrl+Shift+Z'];
-acid.snapshot = () => ({ wells: wells.map(w => ({ vol: w.vol, nH: w.nH, nOH: w.nOH, ind: { ...w.ind }, T: w.T, n: { ...w.n }, maxT: w.maxT, series: { ...w.series } })), cAns: { ...acid.cAns } });
+acid.snapshot = () => ({ wells: wells.map(w => ({ vol: w.vol, nH: w.nH, nOH: w.nOH, ind: { ...w.ind }, T: w.T, n: { ...w.n }, maxT: w.maxT, series: { ...w.series } })), cAns: { ...acid.cAns }, got: { ...acid.got } });
 acid.restore = s => {
   s.wells.forEach((d, j) => {
     const w = wells[j]; Object.assign(w, { vol: d.vol, nH: d.nH, nOH: d.nOH, T: d.T, maxT: d.maxT, tagKey: '' }); w.ind = { ...d.ind }; w.n = { ...d.n }; w.series = { ...d.series };
     if (w.vol > 0) { refreshWell(w); w.col.copy(w.tgt); w.a = w.ta; } else { w.disc.visible = false; w.tag.visible = false; }
   });
-  acid.cAns = { ...s.cAns }; markScreens();
+  acid.cAns = { ...s.cAns }; acid.got = { ...s.got }; markScreens();
 };
 
 /* ======================================================================
@@ -2103,7 +2112,7 @@ em.restore = s => {
 /* ======================================================================
    SHARED — 테이프 통 간이 발전기 (코일 + 자석 젓가락 + LED)
    ====================================================================== */
-const GEN_K = 1.6e-4, GEN_R = 60, MAGF = { neo: 1, ferrite: 0.35 }, GEN_RW = { 200: 0.029, 400: 0.033, 800: 0.039 }, LED_VF = [1.8, 2.0];
+const GEN_K = 2.4e-4, GEN_R = 60, MAGF = { neo: 1, ferrite: 0.35 }, GEN_RW = { 200: 0.029, 400: 0.033, 800: 0.039 }, LED_VF = [1.8, 2.0];
 const woodTex = canvasTex(256, 32, (g, w, h) => { g.fillStyle = '#d9b98a'; g.fillRect(0, 0, w, h); for (let i = 0; i < 40; i++) { g.strokeStyle = `rgba(150,105,60,${0.15 + rand() * 0.2})`; g.lineWidth = 1 + rand() * 1.5; g.beginPath(); const y = rand() * h; g.moveTo(0, y); g.bezierCurveTo(w * 0.3, y + rand() * 6 - 3, w * 0.6, y + rand() * 6 - 3, w, y + rand() * 4 - 2); g.stroke(); } });
 M.wood = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.7 });
 M.blueSpool = new THREE.MeshPhysicalMaterial({ color: 0x1f5fd6, roughness: 0.35, clearcoat: 0.5, side: THREE.DoubleSide });
@@ -2737,7 +2746,7 @@ function buildEsc() {
   xg.lockLight = new THREE.Mesh(new THREE.SphereGeometry(0.018, 16, 12), new THREE.MeshBasicMaterial({ color: 0xff2a1a, toneMapped: false })); xg.lockLight.position.set(-0.78, 0.18, -0.6); door.add(xg.lockLight);
 }
 function escCheckParts() {
-  if (xg.times.parts || !xg.parts.every(p => p.inZone)) return;
+  if (xg.times.parts || !xg.parts.every(p => p.inZone && !p.held && !p.desk)) return;
   xg.times.parts = escElapsed();
   for (const p of xg.parts) p.root.visible = false;
   xg.G.root.visible = true; xg.zone.visible = false; shadowDirty = true; pickFor = null;
@@ -2790,7 +2799,8 @@ xg.update = function (dt, now) {
   for (const p of this.parts) p.halo.material.opacity = p.held || p.desk || p.inZone ? 0 : pulse;
   // generator
   if (G.root.visible) G.update(dt, this.spinHold ? 50 : 0);
-  const target = G.root.visible ? clamp(G.glow[0] * 3, 0, 1) : 0;
+  this.lit = Math.max(G.glow[0], (this.lit || 0) * Math.exp(-dt / 0.25));
+  const target = G.root.visible ? clamp(this.lit * 3, 0, 1) : 0;
   this.reveal += (target - this.reveal) * Math.min(1, dt / 0.25);
   this.note.material.opacity = t.note ? Math.max(0.6, this.reveal) : this.reveal;
   if (!t.note && t.parts && this.reveal > 0.35) { this.seen += dt; if (this.seen > 0.8) { t.note = escElapsed(); log(`메모가 보여요! "비밀번호 앞 두 자리: ${this.code[0]} ${this.code[1]}"`, true); chime(); checkMissions(); markScreens(); } }
@@ -2817,7 +2827,7 @@ xg.update = function (dt, now) {
 xg.needShadow = () => Math.abs(xg.crankW) > 0.3 || (xg.G.root.visible && Math.abs(xg.G.w) > 0.3);
 xg.setLevel = function (lv) {
   this.t0 = performance.now(); this.pausedFor = 0; this.times = {}; this.hist = []; this.charge = 0; this.powered = false; this.failed = false; this.remain = ESC_LV[lv].limit;
-  this.hints = 0; this.wrong = 0; this.entered = ''; this.msg = ''; this.reveal = 0; this.seen = 0; this.doorT = null; this.cAns = {};
+  this.hints = 0; this.wrong = 0; this.entered = ''; this.msg = ''; this.reveal = 0; this.lit = 0; this.seen = 0; this.doorT = null; this.cAns = {};
   this.crankW = 0; this.crankTh = 0; this.spinHold = false; this.crankHold = false; this.lastRev = 0;
   const pool = ESC_Q.slice().sort(() => Math.random() - 0.5); this.qs = pool.slice(0, 2); this.solved = [false, false];
   const d1 = 1 + Math.floor(Math.random() * 9), d2 = Math.floor(Math.random() * 10);
@@ -5370,7 +5380,7 @@ function cuWearGear() { if (cu.gloves) return; recordUndo('보안경·장갑 착
 /* --- step card --- */
 function cuSteps() {
   const lv = state.level, pc = cu.wire, d0 = cu.dishes[0], cs = conclState(cu), sandP = Math.round(100 * pc.sand.reduce((a, b) => a + b, 0) / CU_SB);
-  const inDish = pc.dish === d0 || pc.loc === 'dish' || d0.contact, wet = d0.contact && d0.vol >= 12, tm = Math.floor(cuMaxT() / 60);
+  const inDish = pc.dish === d0 || pc.loc === 'dish' || d0.contact || cuMaxT() >= 60, tm = Math.floor(cuMaxT() / 60), wet = (d0.contact && d0.vol >= 12) || tm >= 1;
   if (lv === 2) return [
     { t: '보안경·실험용 장갑 착용하기', done: cu.gloves },
     ...cu.dishes.map(d => ({ t: `${d.label.t}: ${CU_ION[d.piece.metal].metal} 조각 ← ${CU_SOL[d.lv3.sol].short}`, done: (d.solIn[d.lv3.sol] || 0) >= 6, v: `${Math.round(d.solIn[d.lv3.sol] || 0)} mL` })),
@@ -6132,7 +6142,7 @@ function oxSteps() {
     { t: '식힌 뒤 반응 후 질량 재기', done: ox.mAfter != null, v: ox.mAfter != null ? `${ox.mAfter.toFixed(3)} g` : '' },
     { t: '결론 빈칸 채우기', done: cs.correct }];
   return [...base,
-    { t: '고무마개를 막고 스탠드에 고정하기', done: ox.stop.on && T.loc === 'clamp' },
+    { t: '고무마개를 막고 스탠드에 고정하기', done: (ox.stop.on && T.loc === 'clamp') || heatM >= 1 },
     { t: '고무관 끝을 석회수에 넣기', done: ox.end.inLime || T.heat > 0 },
     { t: '알코올램프로 가열하며 관찰하기', done: heatM >= 4, v: `${Math.min(4, heatM)}/4분` },
     { t: '고무관 먼저 빼고 불 끄기', done },
@@ -6208,7 +6218,7 @@ ox.update = function (dt, now) {
   { const lo = ox.lighter.o; if ((lo.held || lo.desk) && !L.capOn && !L.lit) { const tip = tipLab(lo); if (tip.distanceTo(oxWick()) < 0.022) { ox.lighter.dwell += dt; if (ox.lighter.dwell > 0.25) { ox.lighter.dwell = 0; oxIgnite(); } } else ox.lighter.dwell = 0; } }
   // spatula
   { const o = ox.spat; if (o.held || o.desk) { const tip = tipLab(o);
-    if (!o.kindLoad) { const d = ox.dishes.find(dd => oxNear(tip, dd, 0.026) && tip.y < 0.014); if (d) { o.kindLoad = d.k; o.load.visible = true; o.load.material.color.setHex(d.k === 'CuO' ? 0x1b1716 : 0x2c2c2a); tick(1.1); log(`${OX_SCOOP[d.k].name}을 한 숟가락 떴어요. 세워 든 시험관 입구에 대요`); } }
+    if (!o.kindLoad) { const d = ox.dishes.find(dd => oxNear(tip, dd, 0.026) && tip.y < 0.014); if (d) { o.kindLoad = d.k; o.load.visible = true; o.load.material.color.setHex(d.k === 'CuO' ? 0x1b1716 : 0x2c2c2a); tick(1.1); log(`${OX_SCOOP[d.k].name}을(를) 한 숟가락 떴어요. 세워 든 시험관 입구에 대요`); } }
     else if (V3(0, 1, 0).applyQuaternion(o.root.quaternion).y < -0.3) { o.kindLoad = null; o.load.visible = false; log('약숟가락을 뒤집어 가루를 쏟았어요'); }
     else if (T.loc !== 'moving' && !ox.stop.on && oxTubeUp() > 0.5) { const m = oxMouth(); if (Math.hypot(tip.x - m.x, tip.z - m.z) < 0.016 && Math.abs(tip.y - m.y) < 0.03) { o.dwell += dt; if (o.dwell > 0.3) { o.dwell = 0; oxAddPowder(o.kindLoad); o.kindLoad = null; o.load.visible = false; } } else o.dwell = 0; }
   } }
@@ -6245,7 +6255,7 @@ function oxAddPowder(k) {
   const T = ox.tube, s = OX_SCOOP[k]; recordUndo(`${s.name} 넣기`);
   if (k === 'CuO') T.nCuO += s.g / s.M; else T.nC += s.g / s.M; T.scoops[k]++;
   oxPowderUpdate(true); tone(520, 300, 0.12, 0.04, 'triangle');
-  log(`시험관에 ${s.name}을 넣었어요 (${T.scoops[k]}숟가락)`, true); oxChanged();
+  log(`시험관에 ${s.name}을(를) 넣었어요 (${T.scoops[k]}숟가락)`, true); oxChanged();
 }
 
 /* --- experiment interface --- */
@@ -6921,9 +6931,9 @@ function caSteps() {
   const lv = state.level, cs = conclState(ca), [A, B, C] = ca.beakers, rec = v => ca.recs.some(r => r.id === v.id);
   if (lv === 1) { const ok = ca.trials.some(t => t.ok), O = ca.outer, cao = O.added && O.added.CaO || 0;
     return [{ t: '보안경·마스크·보호 장갑 착용하기', done: ca.gloves },
-      { t: '발열 용기에 넣을 산화 칼슘 양 정하기', done: cao > 5, v: cao > 0 ? `${cao.toFixed(1)} g` : '' },
+      { t: '발열 용기에 넣을 산화 칼슘 양 정하기', done: cao > 5 || ok, v: cao > 0 ? `${cao.toFixed(1)} g` : '' },
       { t: '작은 비커에 물과 음식을 넣어 발열 용기 안에 두기', done: !!(ca.inner.nest && ca.eggs.some(e => e.in === ca.inner)) || ok },
-      { t: '발열 용기에 물을 부어 반응시키기', done: (O.waterIn || 0) > 10, v: O.waterIn ? `${Math.round(O.waterIn)} mL` : '' },
+      { t: '발열 용기에 물을 부어 반응시키기', done: (O.waterIn || 0) > 10 || ok, v: O.waterIn ? `${Math.round(O.waterIn)} mL` : '' },
       { t: '음식을 꺼내 익은 정도 평가하기', done: ok, v: ca.trials.length ? `${ca.trials.length}번 시도` : '' },
       { t: '결과를 바탕으로 결론 빈칸 채우기', done: cs.correct }]; }
   if (lv === 2) { const has = k => ca.recs.some(r => r.k === k);
@@ -6935,7 +6945,7 @@ function caSteps() {
       { t: '결과를 비교해 결론 빈칸 채우기', done: cs.correct }]; }
   const near = (v, g) => Math.abs((v.added && v.added.CaO || 0) - g) <= 2;
   return [{ t: '보안경·마스크·보호 장갑 착용하기', done: ca.gloves },
-    { t: '비커에 산화 칼슘 10 g, 20 g, 30 g 넣기', done: near(A, 10) && near(B, 20) && near(C, 30), v: ca.beakers.map(v => (v.added && v.added.CaO || 0).toFixed(0)).join('/') + ' g' },
+    { t: '비커에 산화 칼슘 10 g, 20 g, 30 g 넣기', done: (near(A, 10) && near(B, 20) && near(C, 30)) || (rec(A) && rec(B) && rec(C)), v: ca.beakers.map(v => (v.added && v.added.CaO || 0).toFixed(0)).join('/') + ' g' },
     { t: '처음 물의 온도 재기', done: ca.waterT0 != null, v: ca.waterT0 != null ? `${ca.waterT0.toFixed(1)} °C` : '' },
     { t: '10 g 비커에 물 100 mL를 넣고 최고 온도 재기', done: rec(A), v: A.rec ? `${A.rec.ext.toFixed(1)} °C` : '' },
     { t: '20 g·30 g 비커도 같은 방법으로 재기', done: rec(B) && rec(C), v: [B, C].map(v => v.rec ? v.rec.ext.toFixed(0) : '–').join(' / ') + ' °C' },
@@ -7291,7 +7301,7 @@ function moCut() {
 function moPushCls(vp) { return vp < 0.18 ? '천천히' : vp >= 0.3 ? '빠르게' : '보통'; }
 function moLaunch(S) {
   const A = moSyrAxis(), syr = mo.syr, tipP = A.o.clone().addScaledVector(A.d, MO0.straw1);
-  moDetach(S.o); S.xs = null; const vp = S.pushT > 0 ? S.pushI / S.pushT : syr.vp;
+  moDetach(S.o); S.o.root.position.copy(A.o).addScaledVector(A.d, S.xs); S.xs = null; const vp = S.pushT > 0 ? S.pushI / S.pushT : syr.vp;
   S.fly = { v: A.d.clone().multiplyScalar(S.us), start: tipP, t: 0, hops: 0, slide: false, pts: [], rec: { pos: S.pos0, vp, cls: moPushCls(vp), held: !syr.inCradle || syr.o.held || syr.o.desk } };
   S.o.free = true; tone(700, 1500, 0.09, 0.05, 'triangle'); tone(180, 90, 0.12, 0.05, 'sawtooth');
   mo.trail.count = 0;
@@ -8623,8 +8633,8 @@ function ioSteps() {
       { t: '결론 빈칸 채우기', done: cs.correct }]; }
   if (lv === 2) { const R = io.recs2, wet = ioPath(), both = io.spots.some(s => s.ion === 'cu') && io.spots.some(s => s.ion === 'mn'), fw = io.wet.length ? Math.min(...[...Array(IO2.nx).keys()].map(i => { let s = 0; for (let j = 0; j < IO2.nz; j++) s += io.wet[j * IO2.nx + i]; return s / IO2.nz; })) : 0;
     return [{ t: '보안경·실험용 장갑 착용하기', done: io.gear },
-      { t: '거름종이를 질산 칼륨 수용액으로 적시기', done: fw > 0.55, v: `${Math.round(Math.min(1, fw / 0.55) * 100)}%` },
-      { t: '가운데에 황산 구리(Ⅱ)·과망가니즈산 칼륨 떨어뜨리기', done: both },
+      { t: '거름종이를 질산 칼륨 수용액으로 적시기', done: fw > 0.55 || R.length > 0, v: `${Math.round(Math.min(1, fw / 0.55) * 100)}%` },
+      { t: '가운데에 황산 구리(Ⅱ)·과망가니즈산 칼륨 떨어뜨리기', done: both || R.length > 0 },
       { t: '집게 전극을 양 끝에 물리고 전원 켜기', done: io.psuState.on && io.I > 0.05 || R.length > 0, v: io.I > 0.05 ? `${io.I.toFixed(1)} mA` : '' },
       { t: '파란색·보라색이 움직인 방향 관찰하기', done: R.length > 0, v: R[0] ? `파란색 → ${R[0].cuTo}` : '' },
       { t: '극을 바꿔 다시 관찰하기', done: new Set(R.map(r => r.plus)).size > 1 },
@@ -9883,7 +9893,7 @@ function cbDropE(e) {
   if (!best) { if (lv === 1 && S.atoms.some((A, j) => j !== e.origin && Math.hypot(p.x - A.x, p.z - A.z) < CB_R[cbOuter(A.el)] + 0.01)) cbWarn('전자를 다른 원자에 주면 공유가 아니에요. 두 모형판을 겹치게 놓고 초록 부분에 놓아요'); else if (lv === 0) cbWarn('전자는 원자의 바깥 껍질 빈자리에 놓아요'); cbSnapE(e); return; }
   const same = best.a != null ? E.loc.a === best.a && E.loc.s === best.s : E.loc.b === best.b && E.loc.s === best.s;
   if (!same) { E.loc = best; tick(0.9);
-    if (best.a != null && best.a !== e.origin) { const A = S.atoms[best.a], O = S.atoms[e.origin]; log(`${CB_EL[O.el].name}의 전자 1개를 ${CB_EL[A.el].name}로 옮겼어요`); if (CB_EL[A.el].metal && !CB_EL[O.el].metal) cbWarn('금속 원자는 전자를 얻기보다 잃기 쉬워요'); }
+    if (best.a != null && best.a !== e.origin) { const A = S.atoms[best.a], O = S.atoms[e.origin]; log(`${CB_EL[O.el].name}의 전자 1개를 ${CB_EL[A.el].name}(으)로 옮겼어요`); if (CB_EL[A.el].metal && !CB_EL[O.el].metal) cbWarn('금속 원자는 전자를 얻기보다 잃기 쉬워요'); }
     else if (best.b) log('전자를 두 원자가 겹친 곳에 놓았어요'); }
   cbSnapE(e); cbChanged();
 }
@@ -10533,7 +10543,7 @@ function dnDropPart(B) {
   if (s) {
     if (s.k !== 's' && S.aslot.s == null) { dnWarn('당을 먼저 가운데에 놓아요. 인산과 염기는 당에 결합해요'); dnPartRest(B); if (old) S.aslot[old] = null; dnChanged(); return; }
     if (old && old !== s.k) S.aslot[old] = null; S.aslot[s.k] = B.j; B.o.free = false; animTo(B.o, DN.asm.clone().add(s.p), new THREE.Quaternion(), 0.15, () => dnCheckBuilt());
-    tick(0.9); log(s.k === 's' ? '당을 가운데에 놓았어요' : s.k === 'p' ? '인산을 당의 5′ 쪽에 결합했어요' : `염기 ${DN_NAME[B.k]}를 당에 결합했어요`); dnChanged(); return;
+    tick(0.9); log(s.k === 's' ? '당을 가운데에 놓았어요' : s.k === 'p' ? '인산을 당의 5′ 쪽에 결합했어요' : `염기 ${DN_NAME[B.k]}을(를) 당에 결합했어요`); dnChanged(); return;
   }
   if (old) S.aslot[old] = null; dnPartRest(B); dnChanged();
 }

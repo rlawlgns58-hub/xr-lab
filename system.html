@@ -790,7 +790,14 @@ function undo() { glideArm(); const h = hist.past.pop(); if (!h) { log('되돌�
 function redo() { glideArm(); const h = hist.future.pop(); if (!h) { log('다시 실행할 동작이 없어요'); return; } hist.past.push({ label: h.label, s: EXP.snapshot() }); EXP.restore(h.s); checkMissions(true); log(`다시 실행했어요: ${h.label}`, true); renderBar(); }
 const logs = [];
 let lastLogT = 0, lastLogText = '';
+function josa(t) { // picks 을/를, 이/가, 은/는, 으로/로 from the last syllable of the word (a note in brackets is skipped)
+  return String(t).replace(/(\S)((?:\s?\([^()]*\))?)(을\(를\)|이\(가\)|은\(는\)|\(으\)로)/g, (m, c, par, j) => {
+    const k = c.charCodeAt(0), f = k >= 0xAC00 && k <= 0xD7A3 ? (k - 0xAC00) % 28 : /[0-9]/.test(c) ? [21, 8, 0, 16, 0, 0, 1, 8, 8, 0][+c] : -1;
+    return f < 0 ? m : c + par + (j === '(으)로' ? (f === 0 || f === 8 ? '로' : '으로') : j.split('(')[f ? 0 : 1].replace(')', ''));
+  });
+}
 function log(text, force = false) {
+  text = josa(text);
   const now = performance.now();
   if (!force && text === lastLogText && now - lastLogT < 1500) return;
   lastLogT = now; lastLogText = text; logs.push(text); if (logs.length > 30) logs.shift();
@@ -2212,7 +2219,7 @@ function htStepCol(dt) {
   const key = Math.round(htx.T1 * 10); if (C.tKey !== key) { C.tKey = key; csSetLabel(C.tLab, '지표 온도', `${htx.T1.toFixed(1)} ℃`); }
   if (!htx.recT && Math.abs(htx.T1 - lvd.T) < 0.25) { htx.recT = true; const was = !!htx.recs2[htx.gh]; htx.recs2[htx.gh] = lvd.T; if (!was) { chime(); log(`${lvd.n}: 지표 온도가 ${lvd.T.toFixed(1)} ℃에서 평형을 이뤘어요`, true); } htx.changed(); }
 }
-function htGH(i) { if (htx.lvl !== 1) return; recordUndo('온실 기체'); htx.gh = i; htx.recT = false; htx.C.mol.forEach((m, k) => { m.visible = k < HT_GH[i].m; }); plink(); log(`${HT_GH[i].n}로 바꿨어요. 지표 온도가 어떻게 변하는지 봐요`, true); for (let k = 0; k < HT_GH.length; k++) htx.gbtn[k].userData.sel(k === i); htx.changed(); }
+function htGH(i) { if (htx.lvl !== 1) return; recordUndo('온실 기체'); htx.gh = i; htx.recT = false; htx.C.mol.forEach((m, k) => { m.visible = k < HT_GH[i].m; }); plink(); log(`${HT_GH[i].n}(으)로 바꿨어요. 지표 온도가 어떻게 변하는지 봐요`, true); for (let k = 0; k < HT_GH.length; k++) htx.gbtn[k].userData.sel(k === i); htx.changed(); }
 /* ---------- board ---------- */
 function htBoardClick(px, py) {
   if (htx.lvl !== 0) return; const hit = htx.boxes && htx.boxes.find(b => px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h); if (hit) htSel(hit.q);
@@ -2657,7 +2664,7 @@ function irMarkShadow(ph) {
   log(ph === 'S' ? `S파는 진앙 거리 약 ${Math.round(R.dirMax)}°보다 먼 곳에 도달하지 못해요 — S파 암영대 약 ${Math.round(R.dirMax)}°~180°. S파가 외핵을 지나지 못하기 때문이에요` : `P파는 약 ${Math.round(R.dirMax)}°~${Math.round(R.coreMin)}°에 거의 도달하지 않아요 — P파 암영대. 외핵에서 P파가 느려지며 꺾이기 때문이에요. 그 안 110° 부근의 약한 P파는 내핵을 지나온 파예요`, true);
   irChanged();
 }
-function irPickScen(k) { if (irx.lvl === 0) return; irx.scen = k; irx.qanim = false; plink(); log(`${IR_SC.find(s => s.k === k).n}로 바꿨어요. [지진 발생]을 눌러요`, true); for (const s of IR_SC) irx.sbtn[s.k].userData.sel(s.k === k); irChanged(); }
+function irPickScen(k) { if (irx.lvl === 0) return; irx.scen = k; irx.qanim = false; plink(); log(`지구 모형을 '${IR_SC.find(s => s.k === k).n}'에 맞게 바꿨어요. [지진 발생]을 눌러요`, true); for (const s of IR_SC) irx.sbtn[s.k].userData.sel(s.k === k); irChanged(); }
 /* ---------- card / graph ---------- */
 function irSteps() {
   if (irx.lvl === 0) { const n3 = IR_B.slice(1).filter(b => irx.found[b.k]).length; return [
@@ -3381,7 +3388,7 @@ function poIdentify(m) {
   if (!pox.slide || !poFocused()) return poWarn('박편을 올리고 초점을 맞춘 뒤 십자선 가운데 광물을 감별해요');
   const r = poRock(), u = Math.round(pox.pan.x * POW), v = Math.round(pox.pan.y * POW), real = r.idx[clamp(v, 0, POW - 1) * POW + clamp(u, 0, POW - 1)], ok = real === m || (m === 2 && real === 2);
   recordUndo('광물 감별'); pox.recs.push({ no: pox.recs.length + 1, lv: 1, k: 'id', r: r.k, m, ok, real });
-  if (ok) { pox.found.add(m); chime(); log(`정답! 십자선 가운데는 ${PO_MIN[m].n}이에요 — ${PO_MIN[m].id}`, true); }
+  if (ok) { pox.found.add(m); chime(); log(`정답! 십자선 가운데는 ${PO_MIN[m].n}${PO_MIN[m].n === '흑운모' ? '예요' : '이에요'} — ${PO_MIN[m].id}`, true); }
   else { tone(300, 220, 0.18, 0.05, 'square'); log(`아니에요. 개방 니콜과 직교 니콜을 번갈아 보고, 재물대를 돌려 가며 감별표의 특징과 비교해 봐요`, true); }
   poChanged();
 }

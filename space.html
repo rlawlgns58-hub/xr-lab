@@ -786,7 +786,14 @@ function undo() { glideArm(); const h = hist.past.pop(); if (!h) { log('되돌�
 function redo() { glideArm(); const h = hist.future.pop(); if (!h) { log('다시 실행할 동작이 없어요'); return; } hist.past.push({ label: h.label, s: EXP.snapshot() }); EXP.restore(h.s); checkMissions(true); log(`다시 실행했어요: ${h.label}`, true); renderBar(); }
 const logs = [];
 let lastLogT = 0, lastLogText = '';
+function josa(t) { // picks 을/를, 이/가, 은/는, 으로/로 from the last syllable of the word (a note in brackets is skipped)
+  return String(t).replace(/(\S)((?:\s?\([^()]*\))?)(을\(를\)|이\(가\)|은\(는\)|\(으\)로)/g, (m, c, par, j) => {
+    const k = c.charCodeAt(0), f = k >= 0xAC00 && k <= 0xD7A3 ? (k - 0xAC00) % 28 : /[0-9]/.test(c) ? [21, 8, 0, 16, 0, 0, 1, 8, 8, 0][+c] : -1;
+    return f < 0 ? m : c + par + (j === '(으)로' ? (f === 0 || f === 8 ? '로' : '으로') : j.split('(')[f ? 0 : 1].replace(')', ''));
+  });
+}
 function log(text, force = false) {
+  text = josa(text);
   const now = performance.now();
   if (!force && text === lastLogText && now - lastLogT < 1500) return;
   lastLogT = now; lastLogText = text; logs.push(text); if (logs.length > 30) logs.shift();
@@ -3102,7 +3109,7 @@ function bnLS() { const pts = bnPts(); const n = pts.length; if (n < 3) return n
 function bnPts() { const out = []; for (const i of bnx.plotted) { const d = BN_DATA[i]; out.push([Math.log10(d[0]), bnLogL(d[1])], [Math.log10(d[2]), bnLogL(d[3])]); } return out; }
 function bnFitCheck() { const ls = bnLS(), L = bnLine(); if (!ls || bnx.plotted.size < 8) return; if (Math.abs(L.a - ls.a) < 0.4 && Math.abs((L.a * 0.3 + L.b) - (ls.a * 0.3 + ls.b)) < 0.35) { if (!bnx.fitOk) { bnx.fitOk = true; chime(); log(`막대가 점들의 경향에 잘 맞아요. 기울기 a ≈ ${L.a.toFixed(2)}`, true); } } }
 function bnPlot(i = bnx.cur) {
-  if (bnx.plotted.has(i)) { bnWarn(`쌍성 ${i + 1}은 이미 찍었어요. [다음 쌍성]`); return; }
+  if (bnx.plotted.has(i)) { bnWarn(`쌍성 ${i + 1}은(는) 이미 찍었어요. [다음 쌍성]`); return; }
   recordUndo('점 찍기'); bnx.plotted.add(i); bnAddBeads(i); plink();
   const d = BN_DATA[i]; log(`쌍성 ${i + 1}: A (log M ${Math.log10(d[0]).toFixed(2)}, log L ${bnLogL(d[1]).toFixed(2)}), B (log M ${Math.log10(d[2]).toFixed(2)}, log L ${bnLogL(d[3]).toFixed(2)})`, true);
   bnx.cur = (i + 1) % BN_DATA.length; bnFitCheck(); bnChanged();

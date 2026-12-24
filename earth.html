@@ -762,7 +762,14 @@ function undo() { glideArm(); const h = hist.past.pop(); if (!h) { log('되돌�
 function redo() { glideArm(); const h = hist.future.pop(); if (!h) { log('다시 실행할 동작이 없어요'); return; } hist.past.push({ label: h.label, s: EXP.snapshot() }); EXP.restore(h.s); checkMissions(true); log(`다시 실행했어요: ${h.label}`, true); renderBar(); }
 const logs = [];
 let lastLogT = 0, lastLogText = '';
+function josa(t) { // picks 을/를, 이/가, 은/는, 으로/로 from the last syllable of the word (a note in brackets is skipped)
+  return String(t).replace(/(\S)((?:\s?\([^()]*\))?)(을\(를\)|이\(가\)|은\(는\)|\(으\)로)/g, (m, c, par, j) => {
+    const k = c.charCodeAt(0), f = k >= 0xAC00 && k <= 0xD7A3 ? (k - 0xAC00) % 28 : /[0-9]/.test(c) ? [21, 8, 0, 16, 0, 0, 1, 8, 8, 0][+c] : -1;
+    return f < 0 ? m : c + par + (j === '(으)로' ? (f === 0 || f === 8 ? '로' : '으로') : j.split('(')[f ? 0 : 1].replace(')', ''));
+  });
+}
 function log(text, force = false) {
+  text = josa(text);
   const now = performance.now();
   if (!force && text === lastLogText && now - lastLogT < 1500) return;
   lastLogT = now; lastLogText = text; logs.push(text); if (logs.length > 30) logs.shift();
@@ -1805,7 +1812,7 @@ function updatePouring(o, dt) {
   if (rate > 0.5) {
     if (!o.pouring) { o.pouring = true; o.poured = 0; recordUndo(o.kind === 'beaker' ? '소금물 붓기' : '물 붓기'); }
     const accepted = tgt ? acceptPour(o, tgt, rate * dt) : 0;
-    if (!tgt) { if (o.kind === 'beaker') deep.b.vol = Math.max(0, deep.b.vol - rate * dt); spillWarn(); }
+    if (!tgt) { if (o.kind === 'beaker') { const b = deep.b, fr = Math.min(1, rate * dt / Math.max(1e-6, b.vol)), out = b.saltIn * fr; b.vol = Math.max(0, b.vol - rate * dt); b.saltIn -= out; b.salt = Math.max(0, b.salt - out); beakerEmptied(false); } spillWarn(); }
     else if (accepted <= 0) rate = 0;
     o.poured += accepted;
     showStream(o, p, tgt ? tgt.surf : 0.0005, rate);
@@ -1817,6 +1824,11 @@ function updatePouring(o, dt) {
 }
 let lastSpill = 0;
 function spillWarn() { const n = performance.now(); if (n - lastSpill > 2500) { lastSpill = n; log('앗, 바깥으로 쏟아지고 있어요! 비커·칸막이 칸·수조 입구 위에서 기울여요', true); } }
+function beakerEmptied(used) { // nothing left in the beaker: the next mix starts from clean water
+  const b = deep.b; if (b.vol > 0.5 || b.ice.length) return;
+  if (used) deep.comp.base = (deep.comp.base || 0) + deep.recipe.salt;
+  deep.recipe = { salt: 0, drops: 0 }; Object.assign(b, { vol: 0, salt: 0, saltIn: 0, dye: 0, mix: 1, T: ROOM_T }); deep.f.water = deep.f.mixed = deep.f.cold = false;
+}
 function acceptPour(o, t, ml) {
   const b = deep.b, tank = deep.tank, comp = deep.comp;
   if (t.k === 'beaker') {
@@ -1848,7 +1860,8 @@ function acceptPour(o, t, ml) {
     const S = b.vol > 0 ? b.saltIn / (b.vol / 1000) : 0, dye = b.dye * 0.1 * b.mix + b.dye * 0.1 * (1 - b.mix) * 0.6;
     const nv = comp.vol + add; comp.S = (comp.S * comp.vol + S * add) / nv; comp.T = (comp.T * comp.vol + b.T * add) / nv; comp.dye = (comp.dye * comp.vol + Math.min(1, dye) * add) / nv;
     comp.vol = nv; const fr = add / Math.max(1, b.vol), out = b.saltIn * fr; b.saltIn -= out; b.salt = Math.max(0, b.salt - out); b.vol -= add;
-    comp.recipe = { salt: deep.recipe.salt, T: comp.T, drops: deep.recipe.drops };
+    comp.recipe = { salt: (comp.base || 0) + deep.recipe.salt, T: comp.T, drops: deep.recipe.drops };
+    beakerEmptied(true);
     return add;
   }
   return 0;
@@ -2211,7 +2224,7 @@ deep.conclusions = () => {
 deep.missions = function () {
   const T = this.trials, lv = state.level, cs = conclState(this), st = this.b ? deepSteps() : [];
   let L;
-  if (lv === 0) L = [['소금물 만들기 (물·소금·색소·얼음)', st.slice(0, 5).every(s => s[1])], ['수조에 물 채우고 칸막이 칸에 소금물 담기', st[5] && st[5][1] && st[6][1]], ['칸막이를 들어 올려 소금물의 움직임 관찰하기', T.length > 0], ['결론 빈칸을 모두 맞게 채우기', cs.correct]];
+  if (lv === 0) L = [['소금물 만들기 (물·소금·색소·얼음)', T.length > 0 || st.slice(0, 5).every(s => s[1])], ['수조에 물 채우고 칸막이 칸에 소금물 담기', T.length > 0 || (st[5] && st[5][1] && st[6][1])], ['칸막이를 들어 올려 소금물의 움직임 관찰하기', T.length > 0], ['결론 빈칸을 모두 맞게 채우기', cs.correct]];
   else if (lv === 1) L = [['소금 양을 바꿔 2번 이상 비교하기', new Set(T.filter(t => t.salt > 0).map(t => t.salt)).size >= 2], ['따뜻한 맹물(소금 0)로 실험하기', T.some(t => t.salt === 0 && t.T >= 35)], ['얼음물(맹물)로 실험하기', T.some(t => t.salt === 0 && t.T <= 10)], ['결론 빈칸을 모두 맞게 채우기', cs.correct]];
   else L = [['노란 진한 소금물로 아래층 만들기', this.tank && this.tank.ylevel >= YEL_H - 0.05], ['파란 소금물이 중간층으로 퍼지게 하기', T.some(t => t.layered && t.mode === '중간층')], ['파란 소금물이 바닥까지 가라앉게 하기', T.some(t => t.layered && t.mode === '바닥')], ['결론 빈칸을 모두 맞게 채우기', cs.correct]];
   return L.map(([t, done]) => ({ t, done: !!done }));
@@ -3063,7 +3076,7 @@ ecx.conclusions = () => state.level === 0 ? [
 ecx.missions = function () {
   const lv = state.level, R = (ecx.recs || []).filter(r => r.lv === lv), cs = conclState(ecx), f = ecx.f || {};
   const L = lv === 0 ? [
-    ['실내 불을 끄고 공의 그림자 만들기', f.shadow && ecx.dark],
+    ['실내 불을 끄고 공의 그림자 만들기', f.darkShadow = !!(f.darkShadow || (f.shadow && ecx.dark))],
     ['본그림자에서 사진 찍기 (전구가 안 보임)', R.some(r => r.zone === 'umbra')],
     ['반그림자에서 사진 찍기 (전구 일부만 보임)', R.some(r => r.zone === 'pen')],
     ['LED 점광원의 그림자와 비교하기', f.led],
@@ -4271,7 +4284,7 @@ function rkSettle(o) {
   if (s.hideIn) o.root.visible = false;
   plink(); looseCheck();
   if (s.k === 'tray') rkClassify(o, s);
-  else if (s.k === 'stage') { rkx.obs.add(o.type); log(`관찰대에 ${rkx.named.has(o.type) ? RK_T[o.type].n : '표본'}을 올렸어요. 화면에서 특징을 살펴봐요`, true); }
+  else if (s.k === 'stage') { rkx.obs.add(o.type); log(`관찰대에 ${rkx.named.has(o.type) ? RK_T[o.type].n : '표본'}을(를) 올렸어요. 화면에서 특징을 살펴봐요`, true); }
   else if (s.k === 'drum') log('드럼에 넣었어요. 드럼을 잡고 돌려 풍화·침식시켜요. 한두 바퀴 돌리고 놓으면 자갈, 세 바퀴쯤 돌리면 모래가 돼요', true);
   else if (s.k === 'comp') log(RK_T[o.type].grp === 'sedi' ? '다짐 통에 넣었어요. 누름 막대를 잡고 아래로 눌러요' : '다짐 통에는 퇴적물(모래·자갈)을 넣어요', true);
   else if (s.k === 'press') log('프레스에 올렸어요. 빨간 손잡이를 잡고 아래로 끌어내려요', true);
