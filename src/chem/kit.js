@@ -473,3 +473,11 @@ function ckStir(X, name, c) { // c: x, z, lv, cb
   o.deskPose = h => { let v = null; for (const k in X.vs) { const w = X.vs[k]; if (isShown(w.root) && w.rm > 0.015 && !ckHeld(w.o) && Math.hypot(h.x - w.root.position.x, h.z - w.root.position.z) < w.rm) v = w; } o.tv = v; const a = performance.now() / 1000 * 11, k = v && o.squeeze ? v.rAt(0.01) * 0.55 : 0; root.quaternion.copy(ckQ(0.12, 0, -0.16)); root.position.set(h.x + Math.cos(a) * k, v ? v.root.position.y + 0.006 : 0.05, h.z + Math.sin(a) * k); };
   X.parts.push({ lv: c.lv, step(dt) { const p = root.position, d = p.distanceTo(L) / Math.max(dt, 1e-3); L.copy(p); if (!ckHeld(o)) return; const v = ckInside(X, p); if (v && v.s.ml > 1 && d > 0.05 && d < 5) { c.cb(v, dt); t += dt; if (t > 0.3) { t = 0; tone(2600 + Math.random() * 900, 2000, 0.05, 0.012, 'triangle'); } } } }); return o;
 }
+/* pH of a mixture at 25 ℃. q: { sa, sb: mmol of strong acid / base, wa: [[mmol acid + base form, Ka, mmol of the salt (base form) put in], …] }, V in mL. Charge balance, solved by halving */
+function ckPH(q, V) {
+  if (!(V > 0)) return 7; const net = ((q.sa || 0) - (q.sb || 0) - (q.wa || []).reduce((a, w) => a + (w[2] || 0), 0)) / V; let lo = -1, hi = 15;
+  for (let i = 0; i < 44; i++) { const p = (lo + hi) / 2, H = 10 ** -p; let f = H - 1e-14 / H - net; for (const w of q.wa || []) f -= w[0] / V * w[1] / (w[1] + H); if (f > 0) lo = p; else hi = p; } return (lo + hi) / 2;
+}
+const ckBTB = p => p < 6 ? [0.95, 0.8, 0.15] : p < 7 ? ckMix([0.95, 0.8, 0.15], [0.25, 0.68, 0.3], p - 6) : p < 7.8 ? ckMix([0.25, 0.68, 0.3], [0.12, 0.32, 0.85], (p - 7) / 0.8) : [0.12, 0.32, 0.85];
+/* 0 … 1: how pink phenolphthalein is */
+const ckPink = p => 1 / (1 + 10 ** (1.3 * (9.1 - p)));
