@@ -1,0 +1,16 @@
+[
+ {"id":"chem","name":"화학","grade":"고2 일반 선택","file":"chemistry.html","icon":"cmole","desc":"몰과 화학 반응식, 분자의 구조와 극성, 화학 평형, 중화 적정","units":[
+  {"id":"c1","no":"Ⅰ","name":"화학의 언어","exps":["cmole","cstoi"]},
+  {"id":"c2","no":"Ⅱ","name":"물질의 구조와 성질","exps":["cwel","cvsp","cpol"]},
+  {"id":"c3","no":"Ⅲ","name":"화학 평형","exps":["ceq","cleq","clpt"]},
+  {"id":"c4","no":"Ⅳ","name":"역동적인 화학 반응","exps":["cstd","cph","cneu","cvin"]}]},
+ {"id":"rxn","name":"화학 반응의 세계","grade":"고2·3 진로 선택","file":"reaction.html","icon":"rxnS","desc":"산 염기 평형, 산화·환원 반응과 전지, 탄소 화합물의 합성","units":[
+  {"id":"r1","no":"Ⅰ","name":"산 염기 평형","exps":["rka","rtc","rhyd","rbuf"]},
+  {"id":"r2","no":"Ⅱ","name":"산화·환원 반응","exps":["rzcu","rcell","rplat"]},
+  {"id":"r3","no":"Ⅲ","name":"탄소 화합물과 반응","exps":["rsil","rnyl","rasp"]}]},
+ {"id":"mat","name":"물질과 에너지","grade":"고2·3 진로 선택","file":"matter.html","icon":"matS","desc":"기체·액체·고체, 용액의 성질, 반응 엔탈피와 자발성, 반응 속도","units":[
+  {"id":"m1","no":"Ⅰ","name":"물질의 세 가지 상태","exps":["mgas","mmw","mmix","mvap","mxtal"]},
+  {"id":"m2","no":"Ⅱ","name":"용액의 성질","exps":["msurf","mbp","mosm"]},
+  {"id":"m3","no":"Ⅲ","name":"화학 변화의 자발성","exps":["mhess","mspon"]},
+  {"id":"m4","no":"Ⅳ","name":"반응 속도","exps":["mrate","mord","mfac"]}]}
+]
