@@ -348,13 +348,13 @@ function railHowto() {
 const heldBy = o => !!o && !!(o.held || o.desk);
 function railTick(X) { if (X.rails) for (const r of X.rails) r.pose(); }
 function canvasTex(w, h, draw, opt = {}) {
-  const c = document.createElement('canvas'); c.width = w; c.height = h;
-  const g = c.getContext('2d'); draw(g, w, h);
+  const c = document.createElement('canvas'); const ss = opt.ss || 1; c.width = Math.round(w * ss); c.height = Math.round(h * ss); // ss: finer canvas, same drawing units
+  const g = c.getContext('2d'); if (ss !== 1) g.scale(ss, ss); draw(g, w, h);
   const t = new THREE.CanvasTexture(c);
   if (opt.srgb !== false) t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = maxAniso;
   if (opt.repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(opt.repeat[0], opt.repeat[1]); }
-  t.userData.g = g; texLimit(t, w, h); return t;
+  t.userData.g = g; texLimit(t, c.width, c.height); return t;
 }
 
 /* canvas-texture upload limiter: big canvases that are redrawn often are sent to the GPU at most ~10–20 times a second
@@ -372,6 +372,42 @@ function texFlush() { // runs right before each render; in VR the uploads of one
     const u = t.userData; if (now - u.lastUp < u.minMs || (any && u.px > room)) continue;
     any = true; room -= u.px; u.lastUp = now; t.version++; t.source.needsUpdate = true; TEX_Q.delete(t);
   }
+}
+/* ---- name tags ----
+   The words fill the tag and the tag is only as wide as its words. When an experiment opens, tags whose words are still too small to read
+   from the seat grow, as far as the tags next to them leave room. */
+function lbPaint(g, cw, ch, text, sub, bg, fg, subFg = '#56635f', rad = 22, edge = false) {
+  const two = ch > 120 && !!sub, W = cw - 36; g.clearRect(0, 0, cw, ch); fitFont(g, text, 900, two ? 66 : 82, W);
+  const f1 = g.font, fs = parseFloat(/([\d.]+)px/.exec(f1)[1]), tw = g.measureText(text).width; let f2 = '', sw = 0;
+  if (two) { fitFont(g, sub, 700, 44, W); f2 = g.font; sw = g.measureText(sub).width; }
+  const pw = clamp(Math.max(tw, sw) + 60, ch * 1.1, cw), x = (cw - pw) / 2;
+  g.fillStyle = bg; rr(g, x, 0, pw, ch, rad); g.fill(); if (edge) { g.strokeStyle = 'rgba(0,0,0,.12)'; g.lineWidth = 3; rr(g, x + 2, 2, pw - 4, ch - 4, rad - 2); g.stroke(); }
+  g.textAlign = 'center'; g.fillStyle = fg; g.font = f1; g.fillText(text, cw / 2, (two ? 48 : ch / 2) + fs * 0.35); if (two) { g.fillStyle = subFg; g.font = f2; g.fillText(sub, cw / 2, 128); } g.textAlign = 'left';
+  return { cw, ch, pw, fs };
+}
+function lbTex(cw, ch, ...a) { let lb; const t = canvasTex(cw, ch, g => { lb = lbPaint(g, cw, ch, ...a); }); t.userData.lb = lb; return t; }
+function lbSet(t, ...a) { const { width: cw, height: ch } = t.image; t.userData.lb = lbPaint(t.userData.g, cw, ch, ...a); t.needsUpdate = true; }
+const LBF = { wait: 0, eye: new THREE.Vector3(0, 0.48, 0.45), rad: 0.0062, max: 1.8 };
+function labelFit() {
+  if (!EXP) return; const L = [], m = new THREE.Matrix4(), v = new THREE.Vector3(), X = new THREE.Vector3(), Y = new THREE.Vector3(), C = new THREE.Vector3();
+  const box = (r, k) => { let a0 = 9, a1 = -9, e0 = 9, e1 = -9; for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { v.copy(r.C).addScaledVector(r.X, i * k / 2).addScaledVector(r.Y, j * k / 2 + (r.up ? (k - 1) / 2 : 0)).sub(LBF.eye); const a = Math.atan2(v.x, -v.z), e = Math.atan2(v.y, Math.hypot(v.x, v.z)); a0 = Math.min(a0, a); a1 = Math.max(a1, a); e0 = Math.min(e0, e); e1 = Math.max(e1, e); } return [a0, a1, e0, e1]; };
+  const over = (p, q) => Math.max(0, Math.min(p[1], q[1]) - Math.max(p[0], q[0])) * Math.max(0, Math.min(p[3], q[3]) - Math.max(p[2], q[2]));
+  const visit = o => {
+    if (!o.visible) return; const t = o.isMesh && o.material && o.material.map, lb = t && t.userData && t.userData.lb;
+    if (lb && o.geometry.type === 'PlaneGeometry') {
+      const P = o.userData.lb0 || (o.userData.lb0 = { w: o.geometry.parameters.width, h: o.geometry.parameters.height, k: 1 }); m.multiplyMatrices(labInv, o.matrixWorld);
+      X.setFromMatrixColumn(m, 0).multiplyScalar(P.w * lb.pw / lb.cw); Y.setFromMatrixColumn(m, 1).multiplyScalar(P.h); C.setFromMatrixPosition(m);
+      const r = { o, P, X: X.clone(), Y: Y.clone(), C: C.clone(), up: Y.y > 0.35 * Y.length(), k: 1 }; v.copy(C).sub(LBF.eye); const d = v.length(); v.multiplyScalar(1 / d);
+      const a = Math.sqrt(Math.max(0, Y.lengthSq() - Y.dot(v) ** 2)) * lb.fs / lb.ch / d; r.need = d < 1.6 && a > 0.0012 ? clamp(LBF.rad / a, 1, LBF.max) : 1; r.b = box(r, 1); L.push(r);
+    }
+    for (const c of o.children) visit(c);
+  };
+  EXP.g.updateMatrixWorld(true); visit(EXP.g);
+  for (const r of L.slice().sort((a, b) => b.need - a.need)) {
+    if (r.need < 1.05) continue;
+    for (let k = r.need; k > 1.05; k -= 0.08) { const b = box(r, k); if (L.every(q => q === r || over(b, q.b) <= over(r.b, q.b) + 1e-7)) { r.k = k; r.b = b; break; } }
+  }
+  for (const { o, P, k, up } of L) if (Math.abs(k - P.k) > 0.01) { o.geometry.dispose(); o.geometry = new THREE.PlaneGeometry(P.w * k, P.h * k); if (up) o.geometry.translate(0, P.h * (k - 1) / 2, 0); P.k = k; if (k > 1) o.userData.noRest = true; }
 }
 function rr(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 function fitFont(g, text, weight, size, maxW) { let s = size; do { g.font = `${weight} ${s}px ${FONT}`; s -= 2; } while (g.measureText(text).width > maxW && s > 10); }
@@ -496,7 +532,7 @@ function drawPT(g, w) {
 const wall = { w: 0.62, cx: 0, cy: 0.8, z: -0.606 };
 function buildWallBoard() {
   const g = new THREE.Group(); g.position.set(wall.cx, wall.cy, wall.z); labRoot.add(g); wall.g = g;
-  wall.fallTex = canvasTex(640, 560, () => {});
+  wall.fallTex = canvasTex(640, 560, () => {}, { ss: 2 });
   wall.face = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: wall.fallTex, toneMapped: false })); wall.face.position.z = 0.012; g.add(wall.face);
   wall.back = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 0.012), new THREE.MeshStandardMaterial({ color: 0xb9c2c6, roughness: 0.35, metalness: 0.4 })); wall.back.position.z = 0.0055; g.add(wall.back);
   const lip = new THREE.Mesh(new THREE.BoxGeometry(1, 0.012, 0.03), wall.back.material); wall.lip = lip; g.add(lip);
@@ -556,6 +592,10 @@ function makeSubScreen(cw, ch, w, h, parent, draw, live) {
   s.mesh.userData.screen = s; s.mesh.position.z = 0.0002; parent.add(s.mesh); screens.push(s); return s;
 }
 function redraw(s) { s.buttons = []; const g = s.tex.userData.g; g.clearRect(0, 0, s.cw, s.ch); s.draw(g, s); if (s.hover || s.mark) hoverMark(s); s.tex.needsUpdate = true; s.dirty = false; s.last = performance.now(); }
+function screenRes(s, k) { // the enlarged copy in front of the eyes needs a finer board than the one across the bench
+  const c = s.tex.image, w = Math.round(s.cw * k); if (c.width === w) return; s.tex.dispose(); c.width = w; c.height = Math.round(s.ch * k); s.tex.userData.g.scale(k, k);
+  if (s.tex.userData.px) { s.tex.userData.px = c.width * c.height; s.tex.userData.minMs = k > 1 ? 250 : s.cw * s.ch > 1e6 ? 100 : 60; s.tex.userData.lastUp = 0; } redraw(s);
+}
 function markScreens() { for (const s of screens) s.dirty = true; drawerDirty = true; }
 function sbtn(s, g, id, x, y, w, h, label, o = {}) {
   const hov = false; // hover and press feedback: see hoverMark()
@@ -619,7 +659,8 @@ function drawGuideScreen(g, s) {
   if (s.page === 'pred' && EXP.predict) return EXP.drawPredict(g, s);
   const ms = EXP.missions();
   g.fillStyle = '#6a7773'; g.font = `700 24px ${FONT}`; g.fillText('미션', 44, 160);
-  const nLoose = looseGrabs().length; sbtn(s, g, 'tidy', W - 32 - 200, 126, 200, 50, nLoose ? `정리 (${nLoose})` : '정리', { size: 24, disabled: !nLoose, click: tidyUp });
+  const nLoose = looseGrabs().length; if (renderer.xr.isPresenting) sbtn(s, g, 'pass', W - 32 - 416, 126, 200, 50, '다음 사람', { size: 24, click: passOpen });
+  sbtn(s, g, 'tidy', W - 32 - 200, 126, 200, 50, nLoose ? `정리 (${nLoose})` : '정리', { size: 24, disabled: !nLoose, click: tidyUp });
   ms.forEach((m, i) => { const y = 202 + i * 54; checkMark(g, 62, y - 9, 18, m.done); g.fillStyle = m.done ? '#7b8682' : '#13201c'; fitFont(g, m.t, m.done ? 500 : 700, 29, W - 140); g.fillText(m.t, 96, y); });
   g.fillStyle = '#eef2f0'; rr(g, 32, 424, W - 64, 196, 20); g.fill();
   g.fillStyle = '#6a7773'; g.font = `700 22px ${FONT}`; g.fillText('진행 기록', 54, 460);
@@ -743,14 +784,26 @@ function drawTable(g, x, y, w, cols, rows, minRows, rh, empty) {
   if (!rows.length && empty) { g.fillStyle = '#8a9692'; g.font = `500 25px ${FONT}`; g.fillText(empty, x + 14, y + hh + rh * 0.65); }
 }
 function niceMax(v) { for (const m of [0.5, 1, 2, 5, 10, 20, 50]) if (v <= m) return m; return Math.ceil(v / 10) * 10; }
+function roomyText(g, W, H, draw) { // words of a small graph that would land on each other step aside: a row up in the upper half, a row down in the lower half
+  const own = g.fillText, B = [];
+  g.fillText = (t, x, y) => {
+    t = String(t); const a = g.textAlign, w = g.measureText(t).width, h = parseFloat(/([\d.]+)px/.exec(g.font)[1]), l = a === 'center' ? w / 2 : a === 'right' ? w : 0;
+    let x0 = x - l; if (x0 + w > W + 2) x0 = Math.max(0, W + 2 - w);
+    const hit = yy => B.some(b => x0 < b[1] + 2 && x0 + w > b[0] - 2 && yy > b[3] - b[4] * 0.8 && yy - h * 0.8 < b[3]);
+    if (y < 24) y += /^[−-]?[\d.,]+( ?[a-z%°]+)?$/i.test(t) ? (hit(y - 1) ? 3 : 0) : -5; // the name of the upright axis sits just above its highest number
+    else if (w && hit(y)) { const s = y < H / 2 ? -1 : 1, y2 = y + s * (h + 1); if (!hit(y2)) y = y2; }
+    B.push([x0, x0 + w, 0, y, h]); own.call(g, t, x0 + l, y);
+  };
+  try { draw(); } finally { delete g.fillText; }
+}
 function drawGraph(g, x, y, w, h, gd) {
   g.fillStyle = '#f6f8f7'; rr(g, x, y, w, h, 16); g.fill();
   g.fillStyle = '#4d5a56'; fitFont(g, gd.title, 700, 23, w - 30); g.fillText(gd.title, x + 16, y + 34);
-  if (gd.draw) { g.save(); gd.draw(g, x + 6, y + 44, w - 12, h - 50); g.restore(); return; }
+  if (gd.draw) { const k = 1.25; g.save(); g.translate(x + 6, y + 52); g.scale(k, k); roomyText(g, (w - 12) / k, (h - 74) / k, () => gd.draw(g, 0, 0, (w - 12) / k, (h - 74) / k)); g.restore(); return; } // drawn enlarged so that the axis words can be read from the seat
   const px = x + 70, py = y + 54, pw = w - 92, ph = h - 104;
   const { xMin, xMax, yMin, yMax } = gd;
   const X = v => px + (v - xMin) / (xMax - xMin || 1) * pw, Y = v => py + ph - (v - yMin) / (yMax - yMin || 1) * ph;
-  g.strokeStyle = '#dde3e1'; g.lineWidth = 1.5; g.font = `500 18px ${FONT}`; g.fillStyle = '#7b8682';
+  g.strokeStyle = '#dde3e1'; g.lineWidth = 1.5; g.font = `600 20px ${FONT}`; g.fillStyle = '#56635f';
   for (let i = 0; i <= 4; i++) { const v = yMin + (yMax - yMin) * i / 4, yy = Y(v); g.beginPath(); g.moveTo(px, yy); g.lineTo(px + pw, yy); g.stroke(); g.textAlign = 'right'; g.fillText(gd.yFmt ? gd.yFmt(v) : v.toFixed(1), px - 8, yy + 6); }
   g.textAlign = 'center';
   for (let i = 0; i <= 4; i++) { const v = xMin + (xMax - xMin) * i / 4; g.fillText(gd.xFmt ? gd.xFmt(v) : String(Math.round(v)), X(v), py + ph + 24); }
@@ -762,7 +815,7 @@ function drawGraph(g, x, y, w, h, gd) {
   g.lineJoin = 'round';
   for (const sr of SER) { if (!sr.pts.length) continue; g.strokeStyle = sr.color || '#0e7a66'; g.lineWidth = sr.dash ? 3 : 4; g.setLineDash(sr.dash ? [10, 7] : []); g.beginPath(); sr.pts.forEach(([a, b], i) => { const xx = X(Math.min(a, xMax)), yy = Y(b); i ? g.lineTo(xx, yy) : g.moveTo(xx, yy); }); g.stroke(); }
   g.setLineDash([]);
-  if (gd.series && gd.series.some(sr => sr.label)) { let lx = px + pw - 6; g.font = `700 18px ${FONT}`; g.textAlign = 'right'; for (const sr of gd.series.slice().reverse()) { if (!sr.label) continue; g.fillStyle = '#4d5a56'; g.fillText(sr.label, lx, y + 34); const tw = g.measureText(sr.label).width; g.fillStyle = sr.color; g.fillRect(lx - tw - 26, y + 24, 18, 6); lx -= tw + 40; } g.textAlign = 'left'; }
+  if (gd.series && gd.series.some(sr => sr.label)) { g.font = `700 18px ${FONT}`; const lw = gd.series.reduce((a, sr) => a + (sr.label ? g.measureText(sr.label).width + 40 : 0), 0); g.font = `700 23px ${FONT}`; const tw = g.measureText(gd.title).width; g.font = `700 18px ${FONT}`; if (lw > pw + 52 - tw - 24) { const ly = y + 60; g.fillStyle = 'rgba(246,248,247,.9)'; g.fillRect(px + pw - lw - 6, ly - 20, lw + 12, 26); let lx = px + pw - 6; g.textAlign = 'right'; for (const sr of gd.series.slice().reverse()) { if (!sr.label) continue; g.fillStyle = '#4d5a56'; g.fillText(sr.label, lx, ly); const w2 = g.measureText(sr.label).width; g.fillStyle = sr.color; g.fillRect(lx - w2 - 26, ly - 10, 18, 6); lx -= w2 + 40; } g.textAlign = 'left'; } else { let lx = px + pw - 6; g.textAlign = 'right'; for (const sr of gd.series.slice().reverse()) { if (!sr.label) continue; g.fillStyle = '#4d5a56'; g.fillText(sr.label, lx, y + 34); const tw = g.measureText(sr.label).width; g.fillStyle = sr.color; g.fillRect(lx - tw - 26, y + 24, 18, 6); lx -= tw + 40; } g.textAlign = 'left'; } }
   if (gd.dots) { g.fillStyle = gd.color || '#0e7a66'; for (const [a, b] of gd.pts) { g.beginPath(); g.arc(X(a), Y(b), 7, 0, 7); g.fill(); } }
 }
 
@@ -852,9 +905,9 @@ function zvOpen(panel) {
     const s = panel.userData.screen; if (s) { const b = screenBtnAt(s, u * s.cw, (1 - v) * s.ch); if (b) clickScreen(s, b.id); return; }
     const o = panel.userData.owner; if (o && o.onClick) { panel.updateMatrixWorld(true); o.onClick(panel.localToWorld(new THREE.Vector3((u - 0.5) * p.width, (v - 0.5) * p.height, 0)).applyMatrix4(labInv)); }
   } };
-  scene.add(G); ZOOMV.open = { src: panel, G, picks: [face, x] }; sharpenText(); pickFor = null; tick(1.1);
+  scene.add(G); ZOOMV.open = { src: panel, G, picks: [face, x] }; if (panel.userData.screen) screenRes(panel.userData.screen, 1.4); sharpenText(); pickFor = null; tick(1.1);
 }
-function zvClose() { const m = ZOOMV.open; if (!m) return; scene.remove(m.G); m.G.traverse(o => { if (o.geometry) o.geometry.dispose(); }); ZOOMV.open = null; pickFor = null; }
+function zvClose() { const m = ZOOMV.open; if (!m) return; scene.remove(m.G); m.G.traverse(o => { if (o.geometry) o.geometry.dispose(); }); ZOOMV.open = null; pickFor = null; if (m.src.userData.screen) screenRes(m.src.userData.screen, 1); }
 addEventListener('keydown', e => { if (e.key === 'Escape' && ZOOMV.open) zvClose(); });
 
 function own(o, meshes, list) { for (const m of meshes) { m.userData.owner = o; list.push(m); } }
@@ -1041,15 +1094,27 @@ function glideEnd() { for (const [o, r] of glide.run) if (r.to) { o.position.cop
 /* resolution: when the headset cannot hold its frame rate, draw into a smaller part of the eye buffer within the same session, and
    grow back once there is room */
 const dynRes = {
-  s: 1, slow: 0, good: 0, cap: 1, hold: 0, ok: false,
+  s: 1, slow: 0, good: 0, cap: 1, hold: 0, ok: false, n: 0, full: 0, miss: 0, wait: 40, grew: false,
   can() { return typeof XRView !== 'undefined' && 'requestViewportScale' in XRView.prototype; },
-  reset() { this.s = this.cap = 1; this.slow = this.good = this.hold = 0; this.ok = false; },
-  apply(frame) { if (!this.can()) return; const ref = renderer.xr.getReferenceSpace(), pose = ref && frame.getViewerPose(ref); if (!pose) return; for (const v of pose.views) v.requestViewportScale(this.s); this.ok = true; },
+  reset() { let v = 1; try { v = parseFloat(localStorage.getItem('xrlab.dyn')) || 1; } catch (e) { /* storage off */ } this.s = clamp(v + 0.04, 0.7, 1); this.cap = 1; this.slow = this.good = this.hold = this.n = this.full = this.miss = 0; this.wait = 40; this.grew = this.ok = false; }, // starts near the size that ran well last time
+  apply(frame) {
+    if (!this.can()) return; const ref = renderer.xr.getReferenceSpace(), pose = ref && frame.getViewerPose(ref); if (!pose) return;
+    const full = this.n++ < 10; for (const v of pose.views) v.requestViewportScale(full ? 1 : this.s);
+    const c = renderer.xr.getCamera().cameras[0], w = c && c.viewport ? c.viewport.z : 0; // some browsers take the request and draw at full size anyway: then this control must not hold the other steps back
+    if (full) this.full = Math.max(this.full, w); else if (this.s < 0.97 && this.full) this.miss = w > this.full * 0.995 ? this.miss + 1 : 0;
+    this.ok = this.miss < 30;
+  },
+  save() { if (this.ok && this.n > 600) try { localStorage.setItem('xrlab.dyn', String(Math.round(this.s * 100) / 100)); } catch (e) { /* storage off */ } },
   step(dt, load) { // load = measured frame time / target; true while this control is still handling the slowdown
     if (!this.ok) return false;
     this.hold += dt; if (this.hold < 0.5) return this.s > 0.71;
-    if (load > 1.12) { this.good = 0; this.slow += dt; if (this.slow > 0.35 && this.s > 0.71) { this.cap = this.s - 0.04; this.s = Math.max(0.7, this.s - 0.08); this.slow = this.hold = 0; perf.ema = 0; perf.t = 0; } }
-    else { this.slow = 0; if (load < 1.05) this.good += dt; if (this.good > 6 && this.s < this.cap) { this.s = Math.min(this.cap, this.s + 0.04); this.good = this.hold = 0; } else if (this.good > 40) { this.cap = 1; this.good = 0; } }
+    if (load > 1.12) {
+      this.good = 0; this.slow += dt;
+      if (this.slow > 0.35 && this.s > 0.71) { if (this.grew) this.wait = Math.min(600, this.wait * 2); this.grew = false; this.cap = this.s - 0.04; this.s = Math.max(0.7, this.s - (load > 1.5 ? 0.14 : 0.08)); this.slow = this.hold = 0; perf.ema = 0; perf.t = 0; }
+    } else {
+      this.slow = 0; if (load < 1.05) this.good += dt;
+      if (this.good > 6 && this.s < this.cap) { this.s = Math.min(this.cap, this.s + 0.04); this.grew = true; this.good = this.hold = 0; } else if (this.good > this.wait) { this.cap = 1; this.good = 0; } // each failed try waits twice as long, so the picture does not stumble again and again
+    }
     return this.s > 0.71;
   }
 };
@@ -1140,6 +1205,7 @@ function xrPerfTick(dt) {
   }
 }
 function xrPerfEnd() { // remember for the next VR session
+  dynRes.save();
   const cur = xrScale.get();
   if (perf.lvl >= 2) xrScale.set(Math.max(0.8, cur - 0.1));
   else if (perf.lvl === 0 && perf.good > 60 && cur < 1) xrScale.set(Math.min(1, cur + 0.05));
@@ -1300,7 +1366,25 @@ function hIcon(g, kind, cx, cy, S) { // simple pictograms, drawn in a 100x100 bo
   }
   g.restore();
 }
+/* next person: the group shares one headset, so an experiment can be handed over in the middle or started again */
+function passOpen() {
+  if (!renderer.xr.isPresenting || !howto.scr) return; for (const st of inputs) if (st.holding) release(st); zvClose();
+  howto.pass = true; howto.open = true; howto.scr.group.visible = true; howto.scr.dirty = true; pickFor = null; log('헤드셋을 다음 사람에게 건네주세요', true);
+}
+function passDone(again) {
+  howto.pass = false; const E = EXP; if (again) startExp(E.key, state.level); reSeat(); howtoOpen(true);
+  log(again ? '실험을 처음부터 다시 시작해요' : '앞 사람이 하던 실험을 이어서 해요', true);
+}
+function drawPass(g, s) {
+  const W = s.cw, H = s.ch; g.fillStyle = 'rgba(250,251,249,.98)'; rr(g, 0, 0, W, H, 40); g.fill(); g.fillStyle = '#0e7a66'; rr(g, 0, 0, W, 14, 7); g.fill();
+  g.textAlign = 'center'; g.fillStyle = '#13201c'; g.font = `900 76px ${FONT}`; g.fillText('다음 사람 차례예요', W / 2, 190);
+  const ms = EXP.missions(); g.fillStyle = '#0e7a66'; g.font = `800 40px ${FONT}`; g.fillText(`${EXP.name} · 미션 ${ms.filter(m => m.done).length}/${ms.length}`, W / 2, 268);
+  g.fillStyle = '#46524e'; g.font = `600 42px ${FONT}`; g.fillText('헤드셋을 건네주세요.', W / 2, 390); g.fillText('새로 쓴 사람이 아래에서 하나를 고르면', W / 2, 452); g.fillText('실험대가 눈앞으로 오고 조작법이 나와요.', W / 2, 514); g.textAlign = 'left';
+  sbtn(s, g, 'ps-go', 60, 610, 800, 200, '이어서 하기', { primary: true, size: 58, click: () => passDone(false) });
+  sbtn(s, g, 'ps-re', 890, 610, 450, 200, '처음부터 다시', { size: 46, click: () => passDone(true) });
+}
 function drawHowto(g, s) {
+  if (howto.pass) return drawPass(g, s);
   const W = s.cw, H = s.ch, items = howtoItems(howto.mode);
   g.fillStyle = 'rgba(250,251,249,.98)'; rr(g, 0, 0, W, H, 40); g.fill();
   g.fillStyle = '#0e7a66'; rr(g, 0, 0, W, 14, 7); g.fill();
@@ -1351,7 +1435,7 @@ function howtoOpen(force) {
     howto.seen[EXP.key] = true; howto.dmode = howto.dmode || 'mouse'; howtoDom(); $('#howto').hidden = false; $('#htOk').focus();
   }
 }
-function howtoClose() { howto.open = false; if (howto.scr) { howto.scr.group.visible = false; } pickFor = null; $('#howto').hidden = true; markScreens(); }
+function howtoClose() { howto.open = howto.pass = false; if (howto.scr) { howto.scr.group.visible = false; } pickFor = null; $('#howto').hidden = true; markScreens(); }
 function setQuality(hq) {
   highQuality = hq;
   applyGlass();
@@ -1388,10 +1472,10 @@ const FS = { ok: true };
 function snRand(seed) { let s = seed >>> 0; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; }
 function csLabel(text, sub, w = 0.06, bg = '#ffffff', fg = '#13201c') {
   const cw = 512, ch = sub ? 150 : 104;
-  const t = canvasTex(cw, ch, g => { g.fillStyle = bg; rr(g, 0, 0, cw, ch, 22); g.fill(); g.fillStyle = fg; g.textAlign = 'center'; fitFont(g, text, 900, 56, cw - 30); g.fillText(text, cw / 2, sub ? 68 : 72); if (sub) { g.fillStyle = '#56635f'; fitFont(g, sub, 700, 36, cw - 30); g.fillText(sub, cw / 2, 124); } g.textAlign = 'left'; });
+  const t = lbTex(cw, ch, text, sub, bg, fg);
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w * ch / cw), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false })); m.renderOrder = 6; m.userData.noRest = true; return m;
 }
-function csSetLabel(m, text, sub, bg = '#ffffff') { const tx = m.material.map, g = tx.userData.g, cw = 512, ch = tx.image.height; g.clearRect(0, 0, cw, ch); g.fillStyle = bg; rr(g, 0, 0, cw, ch, 22); g.fill(); g.fillStyle = '#13201c'; g.textAlign = 'center'; fitFont(g, text, 900, 56, cw - 30); g.fillText(text, cw / 2, ch > 120 ? 68 : 72); if (sub && ch > 120) { g.fillStyle = '#56635f'; fitFont(g, sub, 700, 36, cw - 30); g.fillText(sub, cw / 2, 124); } g.textAlign = 'left'; tx.needsUpdate = true; }
+function csSetLabel(m, text, sub, bg = '#ffffff') { lbSet(m.material.map, text, sub, bg, '#13201c'); }
 function csFlat(parent, text, sub, x, z, w) { const m = csLabel(text, sub, w); m.rotation.x = -Math.PI / 2; m.position.set(x, 0.0009, z); m.renderOrder = 1; parent.add(m); return m; }
 
 /* ===================================================================
@@ -1441,10 +1525,10 @@ renderer.xr.addEventListener('sessionstart', () => { if (IMM.on) setTimeout(() =
 /* helpers for scenes */
 function imLabel(text, sub, w, bg = 'rgba(10,16,30,.78)', fg = '#e9f2ef') {
   const cw = 512, ch = sub ? 150 : 104;
-  const t = canvasTex(cw, ch, g => { g.fillStyle = bg; rr(g, 0, 0, cw, ch, 26); g.fill(); g.fillStyle = fg; g.textAlign = 'center'; fitFont(g, text, 900, 58, cw - 30); g.fillText(text, cw / 2, sub ? 68 : 72); if (sub) { g.fillStyle = '#a9b8c8'; fitFont(g, sub, 700, 38, cw - 30); g.fillText(sub, cw / 2, 124); } g.textAlign = 'left'; });
+  const t = lbTex(cw, ch, text, sub, bg, fg, '#a9b8c8', 26);
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w * ch / cw), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false })); m.renderOrder = 8; m.userData.noRest = true; m.userData.bg = bg; m.userData.fg = fg; return m;
 }
-function imSetLabel(m, text, sub) { m.userData.t1 = text; const tx = m.material.map, g = tx.userData.g, cw = 512, ch = tx.image.height; g.clearRect(0, 0, cw, ch); g.fillStyle = m.userData.bg; rr(g, 0, 0, cw, ch, 26); g.fill(); g.fillStyle = m.userData.fg; g.textAlign = 'center'; fitFont(g, text, 900, 58, cw - 30); g.fillText(text, cw / 2, ch > 120 ? 68 : 72); if (sub && ch > 120) { g.fillStyle = '#a9b8c8'; fitFont(g, sub, 700, 38, cw - 30); g.fillText(sub, cw / 2, 124); } g.textAlign = 'left'; tx.needsUpdate = true; }
+function imSetLabel(m, text, sub) { m.userData.t1 = text; lbSet(m.material.map, text, sub, m.userData.bg, m.userData.fg, '#a9b8c8', 26); }
 function imStars(n, R, seed, size = 2, op = 0.9) {
   const Rn = snRand(seed), pos = [], col = [];
   for (let i = 0; i < n; i++) { const u = Rn() * 2 - 1, th = Rn() * Math.PI * 2, s = Math.sqrt(1 - u * u); pos.push(R * s * Math.cos(th), R * u, R * s * Math.sin(th)); const t = Rn(), b = 0.5 + 0.5 * Rn(); col.push(b * (0.8 + 0.2 * t), b * (0.85 + 0.1 * t), b); }
@@ -1638,7 +1722,7 @@ function csBuildBoard(G) {
   Bd.g = new THREE.Group(); Bd.g.position.set(CSB.P.x, CSB.y, CSB.P.z); G.add(Bd.g);
   Bd.g.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(V3(0, 0.48, 0.45), V3(CSB.P.x, CSB.y, CSB.P.z), UP));
   const back = new THREE.Mesh(new RoundedBoxGeometry(CSB.w + 0.016, CSB.h + 0.016, 0.01, 2, 0.005), M.dark); back.position.z = -0.0055; back.castShadow = true; Bd.g.add(back);
-  Bd.tex = canvasTex(600, 440, () => {}); Bd.face = new THREE.Mesh(new THREE.PlaneGeometry(CSB.w, CSB.h), new THREE.MeshBasicMaterial({ map: Bd.tex, toneMapped: false })); Bd.face.position.z = 0.0002; Bd.g.add(Bd.face);
+  Bd.tex = canvasTex(600, 440, () => {}, { ss: 1.4 }); Bd.face = new THREE.Mesh(new THREE.PlaneGeometry(CSB.w, CSB.h), new THREE.MeshBasicMaterial({ map: Bd.tex, toneMapped: false })); Bd.face.position.z = 0.0002; Bd.g.add(Bd.face);
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, CSB.y - 0.08, 10), M.steel); pole.position.set(CSB.P.x, (CSB.y - 0.08) / 2, CSB.P.z); G.add(pole);
   const pb = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.038, 0.006, 32), M.dark); pb.position.set(CSB.P.x, 0.003, CSB.P.z); G.add(pb);
   const tl = csLabel('10만 년 뒤 예측 하늘판', '핀을 옮겨 별의 10만 년 뒤 위치를 꽂아요', 0.15); tl.position.set(0, CSB.h / 2 + 0.03, 0.001); Bd.g.add(tl);
@@ -1819,7 +1903,7 @@ function csGraphDraw(g, x, y, w, h) {
 
 /* ================= experiment interface ================= */
 function buildCons() {
-  csx.cardTex = canvasTex(640, 640, () => {});
+  csx.cardTex = canvasTex(640, 640, () => {}, { ss: 2 });
   csx.G0 = new THREE.Group(); csx.G1 = new THREE.Group(); CSG.add(csx.G0, csx.G1);
   csx.T = csBuildModel(CSG); csx.Bd = csBuildBoard(csx.G1); csx.V = csBuildView(CSG);
   // console
@@ -2392,7 +2476,7 @@ function snGraphDraw(g, x, y, w, h) {
 
 /* ================= experiment interface ================= */
 function buildSun() {
-  snx.cardTex = canvasTex(640, 640, () => {});
+  snx.cardTex = canvasTex(640, 640, () => {}, { ss: 2 });
   snx.G0 = new THREE.Group(); snx.G1 = new THREE.Group(); SNG.add(snx.G0, snx.G1);
   snx.S = snBuildScope(snx.G0); const acc = snBuildAcc(snx.G0); snx.flt = acc.flt; snx.ph = acc.ph; snx.V = snBuildView(snx.G0); snx.P = snBuildComp(snx.G1);
   snx.phScr.material = new THREE.MeshBasicMaterial({ map: snx.V.phTex, toneMapped: false });
@@ -2555,7 +2639,7 @@ function pxBtn(G, label, pos, col, onClick, w = 0.06) {
 }
 function pxPanel(G, P, y, w, cw, ch, onClick) {
   const V = { cw, ch, w, h: w * ch / cw };
-  V.tex = canvasTex(cw, ch, () => {});
+  V.tex = canvasTex(cw, ch, () => {}, { ss: cw * ch < 720000 ? 1.25 : 1 });
   V.g = new THREE.Group(); V.g.position.copy(P); G.add(V.g); V.head = new THREE.Group(); V.head.position.y = y; V.g.add(V.head);
   const back = new THREE.Mesh(new RoundedBoxGeometry(w + 0.016, V.h + 0.016, 0.01, 3, 0.006), M.dark); back.position.z = -0.0055; back.castShadow = true; V.head.add(back);
   V.face = new THREE.Mesh(new THREE.PlaneGeometry(w, V.h), new THREE.MeshBasicMaterial({ map: V.tex, toneMapped: false })); V.face.position.z = 0.0002; V.head.add(V.face);
@@ -2824,7 +2908,7 @@ function pxGraphDraw(g, x, y, w, h) {
 
 /* ================= experiment interface ================= */
 function buildParx() {
-  pxx.cardTex = canvasTex(640, 640, () => {});
+  pxx.cardTex = canvasTex(640, 640, () => {}, { ss: 2 });
   pxx.G0 = new THREE.Group(); pxx.G1 = new THREE.Group(); PXG.add(pxx.G0, pxx.G1);
   pxx.B = pxBuildBasic(pxx.G0); pxx.A = pxBuildAdv(pxx.G1);
   pxx.V = pxPanel(pxx.G0, V3(0.44, 0, -0.33), 0.23, 0.3, PXV.cw, PXV.ch, pxViewClick);
@@ -2949,7 +3033,7 @@ function bnBtn(G, label, pos, col, onClick, w = 0.06) {
 }
 function bnPanel(G, P, y, w, cw, ch, onClick) {
   const V = { cw, ch, w, h: w * ch / cw };
-  V.tex = canvasTex(cw, ch, () => {});
+  V.tex = canvasTex(cw, ch, () => {}, { ss: cw * ch < 720000 ? 1.25 : 1 });
   V.g = new THREE.Group(); V.g.position.copy(P); G.add(V.g); V.head = new THREE.Group(); V.head.position.y = y; V.g.add(V.head);
   const back = new THREE.Mesh(new RoundedBoxGeometry(w + 0.016, V.h + 0.016, 0.01, 3, 0.006), M.dark); back.position.z = -0.0055; back.castShadow = true; V.head.add(back);
   V.face = new THREE.Mesh(new THREE.PlaneGeometry(w, V.h), new THREE.MeshBasicMaterial({ map: V.tex, toneMapped: false })); V.face.position.z = 0.0002; V.head.add(V.face);
@@ -3219,7 +3303,7 @@ function bnGraphDraw(g, x, y, w, h) {
 
 /* ================= experiment interface ================= */
 function buildBin() {
-  bnx.cardTex = canvasTex(640, 640, () => {});
+  bnx.cardTex = canvasTex(640, 640, () => {}, { ss: 2 });
   bnx.G0 = new THREE.Group(); bnx.G1 = new THREE.Group(); BNG.add(bnx.G0, bnx.G1);
   bnx.B = bnBuildBasic(bnx.G0); bnx.A = bnBuildAdv(bnx.G1);
   bnx.V = bnPanel(bnx.G0, V3(0.44, 0, -0.33), 0.24, 0.3, BNV.cw, BNV.ch, bnViewClick);
@@ -3354,7 +3438,7 @@ function mfBtn(G, label, pos, col, onClick, w = 0.06) {
 }
 function mfPanel(G, P, y, w, cw, ch, onClick) {
   const V = { cw, ch, w, h: w * ch / cw };
-  V.tex = canvasTex(cw, ch, () => {});
+  V.tex = canvasTex(cw, ch, () => {}, { ss: cw * ch < 720000 ? 1.25 : 1 });
   V.g = new THREE.Group(); V.g.position.copy(P); G.add(V.g); V.head = new THREE.Group(); V.head.position.y = y; V.g.add(V.head);
   const back = new THREE.Mesh(new RoundedBoxGeometry(w + 0.016, V.h + 0.016, 0.01, 3, 0.006), M.dark); back.position.z = -0.0055; back.castShadow = true; V.head.add(back);
   V.face = new THREE.Mesh(new THREE.PlaneGeometry(w, V.h), new THREE.MeshBasicMaterial({ map: V.tex, toneMapped: false })); V.face.position.z = 0.0002; V.head.add(V.face);
@@ -3555,7 +3639,7 @@ function mfGraphDraw(g, x, y, w, h) {
 
 /* ================= experiment interface ================= */
 function buildMsfit() {
-  mfx.cardTex = canvasTex(640, 640, () => {});
+  mfx.cardTex = canvasTex(640, 640, () => {}, { ss: 2 });
   mfx.G0 = new THREE.Group(); mfx.G1 = new THREE.Group(); MFG.add(mfx.G0, mfx.G1);
   mfx.B = mfBuildBoard(MFG);
   mfx.V = mfPanel(mfx.G0, V3(0.45, 0, -0.33), 0.22, 0.3, MFP.cw, MFP.ch, mfPhotoClick);
@@ -3669,7 +3753,7 @@ function glBtn(G, label, pos, col, onClick, w = 0.06) {
 }
 function glPanel(G, P, y, w, cw, ch, onClick) {
   const V = { cw, ch, w, h: w * ch / cw };
-  V.tex = canvasTex(cw, ch, () => {});
+  V.tex = canvasTex(cw, ch, () => {}, { ss: cw * ch < 720000 ? 1.25 : 1 });
   V.g = new THREE.Group(); V.g.position.copy(P); G.add(V.g); V.head = new THREE.Group(); V.head.position.y = y; V.g.add(V.head);
   const back = new THREE.Mesh(new RoundedBoxGeometry(w + 0.016, V.h + 0.016, 0.01, 3, 0.006), M.dark); back.position.z = -0.0055; back.castShadow = true; V.head.add(back);
   V.face = new THREE.Mesh(new THREE.PlaneGeometry(w, V.h), new THREE.MeshBasicMaterial({ map: V.tex, toneMapped: false })); V.face.position.z = 0.0002; V.head.add(V.face);
@@ -3917,7 +4001,7 @@ function glGraphDraw(g, x, y, w, h) {
 
 /* ================= experiment interface ================= */
 function buildGal() {
-  glx.cardTex = canvasTex(640, 640, () => {});
+  glx.cardTex = canvasTex(640, 640, () => {}, { ss: 2 });
   glx.G0 = new THREE.Group(); glx.G1 = new THREE.Group(); GLG.add(glx.G0, glx.G1);
   glx.B = glBuildBoard(glx.G0); glx.S = glBuild3D(glx.G1);
   glx.V = glPanel(glx.G0, V3(0.45, 0, -0.33), 0.22, 0.3, GLV.cw, GLV.ch, glLcClick);
@@ -4046,7 +4130,7 @@ function duBtn(G, label, pos, col, onClick, w = 0.06) {
 }
 function duPanel(G, P, y, w, cw, ch, onClick) {
   const V = { cw, ch, w, h: w * ch / cw };
-  V.tex = canvasTex(cw, ch, () => {});
+  V.tex = canvasTex(cw, ch, () => {}, { ss: cw * ch < 720000 ? 1.25 : 1 });
   V.g = new THREE.Group(); V.g.position.copy(P); G.add(V.g); V.head = new THREE.Group(); V.head.position.y = y; V.g.add(V.head);
   const back = new THREE.Mesh(new RoundedBoxGeometry(w + 0.016, V.h + 0.016, 0.01, 3, 0.006), M.dark); back.position.z = -0.0055; back.castShadow = true; V.head.add(back);
   V.face = new THREE.Mesh(new THREE.PlaneGeometry(w, V.h), new THREE.MeshBasicMaterial({ map: V.tex, toneMapped: false })); V.face.position.z = 0.0002; V.head.add(V.face);
@@ -4224,7 +4308,7 @@ function duGraphDraw(g, x, y, w, h) {
 
 /* ================= experiment interface ================= */
 function buildDust() {
-  dux.cardTex = canvasTex(640, 640, () => {});
+  dux.cardTex = canvasTex(640, 640, () => {}, { ss: 2 });
   dux.G0 = new THREE.Group(); dux.G1 = new THREE.Group(); DUG.add(dux.G0, dux.G1);
   dux.B = duBuildBench(dux.G0);
   dux.V2 = duPanel(dux.G1, V3(-0.03, 0, -0.26), 0.2, 0.36, DUV.cw, DUV.ch, duB68Click);
@@ -4334,7 +4418,7 @@ function roBtn(G, label, pos, col, onClick, w = 0.06) {
 }
 function roPanel(G, P, y, w, cw, ch, onClick) {
   const V = { cw, ch, w, h: w * ch / cw };
-  V.tex = canvasTex(cw, ch, () => {});
+  V.tex = canvasTex(cw, ch, () => {}, { ss: cw * ch < 720000 ? 1.25 : 1 });
   V.g = new THREE.Group(); V.g.position.copy(P); G.add(V.g); V.head = new THREE.Group(); V.head.position.y = y; V.g.add(V.head);
   const back = new THREE.Mesh(new RoundedBoxGeometry(w + 0.016, V.h + 0.016, 0.01, 3, 0.006), M.dark); back.position.z = -0.0055; back.castShadow = true; V.head.add(back);
   V.face = new THREE.Mesh(new THREE.PlaneGeometry(w, V.h), new THREE.MeshBasicMaterial({ map: V.tex, toneMapped: false })); V.face.position.z = 0.0002; V.head.add(V.face);
@@ -4517,7 +4601,7 @@ function roGraphDraw(g, x, y, w, h) {
 
 /* ================= experiment interface ================= */
 function buildRot() {
-  rox.cardTex = canvasTex(640, 640, () => {});
+  rox.cardTex = canvasTex(640, 640, () => {}, { ss: 2 });
   rox.G0 = new THREE.Group(); rox.G1 = new THREE.Group(); ROG.add(rox.G0, rox.G1);
   rox.S = roBuildGal(rox.G0); rox.B = roBuildBoard(rox.G1);
   rox.V = roPanel(rox.G0, V3(0.45, 0, -0.33), 0.2, 0.3, ROV.cw, ROV.ch, roSpecClick);
@@ -4633,7 +4717,7 @@ function kpBtn(G, label, pos, col, onClick, w = 0.06) {
 }
 function kpPanel(G, P, y, w, cw, ch) {
   const V = { cw, ch, w, h: w * ch / cw };
-  V.tex = canvasTex(cw, ch, () => {});
+  V.tex = canvasTex(cw, ch, () => {}, { ss: cw * ch < 720000 ? 1.25 : 1 });
   V.g = new THREE.Group(); V.g.position.copy(P); G.add(V.g); V.head = new THREE.Group(); V.head.position.y = y; V.g.add(V.head);
   const back = new THREE.Mesh(new RoundedBoxGeometry(w + 0.016, V.h + 0.016, 0.01, 3, 0.006), M.dark); back.position.z = -0.0055; back.castShadow = true; V.head.add(back);
   V.face = new THREE.Mesh(new THREE.PlaneGeometry(w, V.h), new THREE.MeshBasicMaterial({ map: V.tex, toneMapped: false })); V.face.position.z = 0.0002; V.head.add(V.face);
@@ -4928,7 +5012,7 @@ function kpGraphDraw(g, x, y, w, h) {
 
 /* ================= experiment interface ================= */
 function buildKep() {
-  kpx.cardTex = canvasTex(640, 640, () => {});
+  kpx.cardTex = canvasTex(640, 640, () => {}, { ss: 2 });
   kpx.G0 = new THREE.Group(); kpx.G1 = new THREE.Group(); KPG.add(kpx.G0, kpx.G1);
   kpx.B = kpBuildBasic(kpx.G0); kpx.A = kpBuildAdv(kpx.G1);
   kpx.V = kpPanel(KPG, V3(0.44, 0, -0.33), 0.23, 0.3, KPV.cw, KPV.ch);
@@ -5317,7 +5401,7 @@ function gyJudge() {
 
 /* ---------- panel ---------- */
 function gyPanel(G, P, y, w, cw, ch) {
-  const V = { cw, ch, w, h: w * ch / cw }; V.tex = canvasTex(cw, ch, () => {});
+  const V = { cw, ch, w, h: w * ch / cw }; V.tex = canvasTex(cw, ch, () => {}, { ss: cw * ch < 720000 ? 1.25 : 1 });
   V.g = new THREE.Group(); V.g.position.copy(P); G.add(V.g); V.head = new THREE.Group(); V.head.position.y = y; V.g.add(V.head);
   const back = new THREE.Mesh(new RoundedBoxGeometry(w + 0.016, V.h + 0.016, 0.01, 3, 0.006), M.dark); back.position.z = -0.0055; back.castShadow = true; V.head.add(back);
   V.face = new THREE.Mesh(new THREE.PlaneGeometry(w, V.h), new THREE.MeshBasicMaterial({ map: V.tex, toneMapped: false })); V.face.position.z = 0.0002; V.head.add(V.face);
@@ -5404,7 +5488,7 @@ function gyGraphDraw(g, x, y, w, h) {
 
 /* ---------- experiment interface ---------- */
 function buildGeo() {
-  gyx.cardTex = canvasTex(640, 640, () => {});
+  gyx.cardTex = canvasTex(640, 640, () => {}, { ss: 2 });
   gyx.G0 = new THREE.Group(); gyx.G1 = new THREE.Group(); GYG.add(gyx.G0, gyx.G1);
   gyx.S = gyBuildStage(GYG);
   gyx.V = gyPanel(GYG, V3(0.44, 0, -0.33), 0.23, 0.3, GYV.cw, GYV.ch);
@@ -5655,7 +5739,7 @@ function hzJudge(ans) {
 /* ---------- panel ---------- */
 const HZV = { cw: 760, ch: 600 };
 function hzPanel(G, P, y, w, cw, ch) {
-  const V = { cw, ch, w, h: w * ch / cw }; V.tex = canvasTex(cw, ch, () => {});
+  const V = { cw, ch, w, h: w * ch / cw }; V.tex = canvasTex(cw, ch, () => {}, { ss: cw * ch < 720000 ? 1.25 : 1 });
   V.g = new THREE.Group(); V.g.position.copy(P); G.add(V.g); V.head = new THREE.Group(); V.head.position.y = y; V.g.add(V.head);
   const back = new THREE.Mesh(new RoundedBoxGeometry(w + 0.016, V.h + 0.016, 0.01, 3, 0.006), M.dark); back.position.z = -0.0055; back.castShadow = true; V.head.add(back);
   V.face = new THREE.Mesh(new THREE.PlaneGeometry(w, V.h), new THREE.MeshBasicMaterial({ map: V.tex, toneMapped: false })); V.face.position.z = 0.0002; V.head.add(V.face);
@@ -5771,7 +5855,7 @@ function hzGraphDraw(g, x, y, w, h) {
 }
 /* ---------- experiment interface ---------- */
 function buildHz() {
-  hzx.cardTex = canvasTex(640, 640, () => {});
+  hzx.cardTex = canvasTex(640, 640, () => {}, { ss: 2 });
   hzx.G0 = new THREE.Group(); hzx.G1 = new THREE.Group(); HZG.add(hzx.G0, hzx.G1);
   hzx.B = hzBuildBoard(HZG);
   hzx.V = hzPanel(HZG, V3(0.44, 0, -0.33), 0.23, 0.3, HZV.cw, HZV.ch);
@@ -6204,7 +6288,7 @@ function startExp(exp, level) {
   blackoutT = exp === 'esc' ? 1 : 0; pickFor = null;
   for (const o of EXP.grabs) if (o.free) { o.free = false; sendHome(o); if (o.onHome) o.onHome(); }
   EXP._lay = null; EXP.setLevel(level); shadowDirty = true; looseN = -1; zvScan(scene); sharpenText();
-  wallSync();
+  wallSync(); LBF.wait = 3;
   hist.past.length = 0; hist.future.length = 0; res.page = 0;
   screens[0].page = 'guide';
   checkMissions(true);
@@ -6708,6 +6792,15 @@ async function checkXR() {
   else if (!window.isSecureContext) xrNote.textContent = 'XR은 https 주소에서만 켜져요. 지금은 화면 모드로 실행 중입니다.';
   else xrNote.textContent = '이 화면에서는 VR/AR을 켤 수 없어요. 갤럭시 XR·퀘스트3 브라우저에서 이 페이지를 직접 열면 버튼이 켜집니다.';
 }
+/* the headset changes heads in the middle of an experiment: when it is worn again after a break the bench comes to the new wearer */
+let awayT = 0;
+function reSeat() { if (!renderer.xr.isPresenting) return; placed = false; if (typeof IMM !== 'undefined' && IMM.on) setTimeout(immAnchor, 60); }
+function watchWearer(session) {
+  awayT = 0; session.addEventListener('visibilitychange', () => {
+    if (session.visibilityState === 'hidden') { awayT = performance.now(); return; }
+    if (session.visibilityState === 'visible' && awayT) { const gone = performance.now() - awayT; awayT = 0; if (gone > 3000) setTimeout(reSeat, 700); }
+  });
+}
 async function enterXR(mode) {
   ensureAudio(); if (deskObj) deskDrop();
   if (!EXP) { startEl.hidden = true; startExp(stSel.exp, stSel.level); }
@@ -6726,7 +6819,7 @@ async function enterXR(mode) {
   let nat = 1; try { if (window.XRWebGLLayer && XRWebGLLayer.getNativeFramebufferScaleFactor) nat = XRWebGLLayer.getNativeFramebufferScaleFactor(session) || 1; } catch (e) { /* not reported */ }
   xrRes = clamp(nat, 1, dynRes.can() ? 1.3 : 1.15) * xrScale.get(); dynRes.reset(); xrLook(true); warmAll();
   renderer.xr.setFramebufferScaleFactor(xrRes);
-  await renderer.xr.setSession(session);
+  await renderer.xr.setSession(session); watchWearer(session);
   if (QP.get('diag')) setTimeout(() => { if (renderer.xr.isPresenting) diagStart(); }, 5000);
   else setTimeout(() => { if (renderer.xr.isPresenting) howtoOpen(false); }, 1200);
   placed = false; markScreens();
@@ -6773,6 +6866,7 @@ function loop(t, frame) {
   if (!diag.noShadow && (shadowDirty || deskObj || inputs.some(s => s.holding) || allGrabs.some(o => o.anim) || (EXP && EXP.needShadow && EXP.needShadow())) && (!xr || shadowDirty || ++perf.sh % [2, 5, 8][perf.lvl] === 0)) { renderer.shadowMap.needsUpdate = true; shadowDirty = false; }
   if (EXP) try { EXP.update(dt, now); railTick(EXP); } catch (e) { if (now - loopErrT > 2000) { loopErrT = now; console.error('update', EXP.key, e); } }
   if (IMM.on) IMM.on.update(dt);
+  if (LBF.wait && --LBF.wait === 0) try { labelFit(); } catch (e) { console.error('labels', e); }
   updateScreens(now);
   if (!xr && drawerDirty && now - drawerLast > 300) renderDrawer();
   if (!xr && EXP && now - lastRead > 120) { lastRead = now; $('#readText').textContent = (IMM.on && IMM.on.C && IMM.on.C.info.userData.t1) || EXP.readingText(); }

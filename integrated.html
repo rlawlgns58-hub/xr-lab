@@ -311,13 +311,13 @@ function holdStart(st, o, f, viaRay) {
   o.grip = { off: raw ? V3() : (o.at ? o.at() : o.anchor.clone().applyMatrix4(o.root.matrixWorld).applyMatrix4(labInv)).sub(h), f: null, v: 0 };
 }
 function canvasTex(w, h, draw, opt = {}) {
-  const c = document.createElement('canvas'); c.width = w; c.height = h;
-  const g = c.getContext('2d'); draw(g, w, h);
+  const c = document.createElement('canvas'); const ss = opt.ss || 1; c.width = Math.round(w * ss); c.height = Math.round(h * ss); // ss: finer canvas, same drawing units
+  const g = c.getContext('2d'); if (ss !== 1) g.scale(ss, ss); draw(g, w, h);
   const t = new THREE.CanvasTexture(c);
   if (opt.srgb !== false) t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = maxAniso;
   if (opt.repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(opt.repeat[0], opt.repeat[1]); }
-  t.userData.g = g; texLimit(t, w, h); return t;
+  t.userData.g = g; texLimit(t, c.width, c.height); return t;
 }
 
 /* canvas-texture upload limiter: big canvases that are redrawn often are sent to the GPU at most ~10–20 times a second
@@ -335,6 +335,42 @@ function texFlush() { // runs right before each render; in VR the uploads of one
     const u = t.userData; if (now - u.lastUp < u.minMs || (any && u.px > room)) continue;
     any = true; room -= u.px; u.lastUp = now; t.version++; t.source.needsUpdate = true; TEX_Q.delete(t);
   }
+}
+/* ---- name tags ----
+   The words fill the tag and the tag is only as wide as its words. When an experiment opens, tags whose words are still too small to read
+   from the seat grow, as far as the tags next to them leave room. */
+function lbPaint(g, cw, ch, text, sub, bg, fg, subFg = '#56635f', rad = 22, edge = false) {
+  const two = ch > 120 && !!sub, W = cw - 36; g.clearRect(0, 0, cw, ch); fitFont(g, text, 900, two ? 66 : 82, W);
+  const f1 = g.font, fs = parseFloat(/([\d.]+)px/.exec(f1)[1]), tw = g.measureText(text).width; let f2 = '', sw = 0;
+  if (two) { fitFont(g, sub, 700, 44, W); f2 = g.font; sw = g.measureText(sub).width; }
+  const pw = clamp(Math.max(tw, sw) + 60, ch * 1.1, cw), x = (cw - pw) / 2;
+  g.fillStyle = bg; rr(g, x, 0, pw, ch, rad); g.fill(); if (edge) { g.strokeStyle = 'rgba(0,0,0,.12)'; g.lineWidth = 3; rr(g, x + 2, 2, pw - 4, ch - 4, rad - 2); g.stroke(); }
+  g.textAlign = 'center'; g.fillStyle = fg; g.font = f1; g.fillText(text, cw / 2, (two ? 48 : ch / 2) + fs * 0.35); if (two) { g.fillStyle = subFg; g.font = f2; g.fillText(sub, cw / 2, 128); } g.textAlign = 'left';
+  return { cw, ch, pw, fs };
+}
+function lbTex(cw, ch, ...a) { let lb; const t = canvasTex(cw, ch, g => { lb = lbPaint(g, cw, ch, ...a); }); t.userData.lb = lb; return t; }
+function lbSet(t, ...a) { const { width: cw, height: ch } = t.image; t.userData.lb = lbPaint(t.userData.g, cw, ch, ...a); t.needsUpdate = true; }
+const LBF = { wait: 0, eye: new THREE.Vector3(0, 0.48, 0.45), rad: 0.0062, max: 1.8 };
+function labelFit() {
+  if (!EXP) return; const L = [], m = new THREE.Matrix4(), v = new THREE.Vector3(), X = new THREE.Vector3(), Y = new THREE.Vector3(), C = new THREE.Vector3();
+  const box = (r, k) => { let a0 = 9, a1 = -9, e0 = 9, e1 = -9; for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { v.copy(r.C).addScaledVector(r.X, i * k / 2).addScaledVector(r.Y, j * k / 2 + (r.up ? (k - 1) / 2 : 0)).sub(LBF.eye); const a = Math.atan2(v.x, -v.z), e = Math.atan2(v.y, Math.hypot(v.x, v.z)); a0 = Math.min(a0, a); a1 = Math.max(a1, a); e0 = Math.min(e0, e); e1 = Math.max(e1, e); } return [a0, a1, e0, e1]; };
+  const over = (p, q) => Math.max(0, Math.min(p[1], q[1]) - Math.max(p[0], q[0])) * Math.max(0, Math.min(p[3], q[3]) - Math.max(p[2], q[2]));
+  const visit = o => {
+    if (!o.visible) return; const t = o.isMesh && o.material && o.material.map, lb = t && t.userData && t.userData.lb;
+    if (lb && o.geometry.type === 'PlaneGeometry') {
+      const P = o.userData.lb0 || (o.userData.lb0 = { w: o.geometry.parameters.width, h: o.geometry.parameters.height, k: 1 }); m.multiplyMatrices(labInv, o.matrixWorld);
+      X.setFromMatrixColumn(m, 0).multiplyScalar(P.w * lb.pw / lb.cw); Y.setFromMatrixColumn(m, 1).multiplyScalar(P.h); C.setFromMatrixPosition(m);
+      const r = { o, P, X: X.clone(), Y: Y.clone(), C: C.clone(), up: Y.y > 0.35 * Y.length(), k: 1 }; v.copy(C).sub(LBF.eye); const d = v.length(); v.multiplyScalar(1 / d);
+      const a = Math.sqrt(Math.max(0, Y.lengthSq() - Y.dot(v) ** 2)) * lb.fs / lb.ch / d; r.need = d < 1.6 && a > 0.0012 ? clamp(LBF.rad / a, 1, LBF.max) : 1; r.b = box(r, 1); L.push(r);
+    }
+    for (const c of o.children) visit(c);
+  };
+  EXP.g.updateMatrixWorld(true); visit(EXP.g);
+  for (const r of L.slice().sort((a, b) => b.need - a.need)) {
+    if (r.need < 1.05) continue;
+    for (let k = r.need; k > 1.05; k -= 0.08) { const b = box(r, k); if (L.every(q => q === r || over(b, q.b) <= over(r.b, q.b) + 1e-7)) { r.k = k; r.b = b; break; } }
+  }
+  for (const { o, P, k, up } of L) if (Math.abs(k - P.k) > 0.01) { o.geometry.dispose(); o.geometry = new THREE.PlaneGeometry(P.w * k, P.h * k); if (up) o.geometry.translate(0, P.h * (k - 1) / 2, 0); P.k = k; if (k > 1) o.userData.noRest = true; }
 }
 function rr(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 function fitFont(g, text, weight, size, maxW) { let s = size; do { g.font = `${weight} ${s}px ${FONT}`; s -= 2; } while (g.measureText(text).width > maxW && s > 10); }
@@ -381,7 +417,7 @@ function bottleProfile(s = 1) { return [[0, 0], [0.016, 0], [0.0192, 0.0015], [0
 const wall = { w: 0.62, cx: 0, cy: 0.8, z: -0.606 };
 function buildWallBoard() {
   const g = new THREE.Group(); g.position.set(wall.cx, wall.cy, wall.z); labRoot.add(g); wall.g = g;
-  wall.fallTex = canvasTex(640, 560, () => {});
+  wall.fallTex = canvasTex(640, 560, () => {}, { ss: 2 });
   wall.face = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: wall.fallTex, toneMapped: false })); wall.face.position.z = 0.012; g.add(wall.face);
   wall.back = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 0.012), new THREE.MeshStandardMaterial({ color: 0xb9c2c6, roughness: 0.35, metalness: 0.4 })); wall.back.position.z = 0.0055; g.add(wall.back);
   const lip = new THREE.Mesh(new THREE.BoxGeometry(1, 0.012, 0.03), wall.back.material); wall.lip = lip; g.add(lip);
@@ -541,6 +577,10 @@ function makeSubScreen(cw, ch, w, h, parent, draw, live) {
   s.mesh.userData.screen = s; s.mesh.position.z = 0.0002; parent.add(s.mesh); screens.push(s); return s;
 }
 function redraw(s) { s.buttons = []; const g = s.tex.userData.g; g.clearRect(0, 0, s.cw, s.ch); s.draw(g, s); if (s.hover || s.mark) hoverMark(s); s.tex.needsUpdate = true; s.dirty = false; s.last = performance.now(); }
+function screenRes(s, k) { // the enlarged copy in front of the eyes needs a finer board than the one across the bench
+  const c = s.tex.image, w = Math.round(s.cw * k); if (c.width === w) return; s.tex.dispose(); c.width = w; c.height = Math.round(s.ch * k); s.tex.userData.g.scale(k, k);
+  if (s.tex.userData.px) { s.tex.userData.px = c.width * c.height; s.tex.userData.minMs = k > 1 ? 250 : s.cw * s.ch > 1e6 ? 100 : 60; s.tex.userData.lastUp = 0; } redraw(s);
+}
 function markScreens() { for (const s of screens) s.dirty = true; drawerDirty = true; }
 let panelSig = ''; // live tablet refresh only when what it shows actually changed (each refresh = a 1200×800 texture upload)
 function panelRefresh() { const s = screens[0]; if (!s) return; const sig = s.page + '|' + EXP.readingText() + '|' + logs.length + '|' + (logs[logs.length - 1] || ''); if (sig !== panelSig) { panelSig = sig; s.dirty = true; } }
@@ -606,7 +646,8 @@ function drawGuideScreen(g, s) {
   if (s.page === 'pred' && EXP.predict) return EXP.drawPredict(g, s);
   const ms = EXP.missions();
   g.fillStyle = '#6a7773'; g.font = `700 24px ${FONT}`; g.fillText('미션', 44, 160);
-  const nLoose = looseGrabs().length; sbtn(s, g, 'tidy', W - 32 - 200, 126, 200, 50, nLoose ? `정리 (${nLoose})` : '정리', { size: 24, disabled: !nLoose, click: tidyUp });
+  const nLoose = looseGrabs().length; if (renderer.xr.isPresenting) sbtn(s, g, 'pass', W - 32 - 416, 126, 200, 50, '다음 사람', { size: 24, click: passOpen });
+  sbtn(s, g, 'tidy', W - 32 - 200, 126, 200, 50, nLoose ? `정리 (${nLoose})` : '정리', { size: 24, disabled: !nLoose, click: tidyUp });
   ms.forEach((m, i) => { const y = 202 + i * 54; checkMark(g, 62, y - 9, 18, m.done); g.fillStyle = m.done ? '#7b8682' : '#13201c'; fitFont(g, m.t, m.done ? 500 : 700, 29, W - 140); g.fillText(m.t, 96, y); });
   g.fillStyle = '#eef2f0'; rr(g, 32, 424, W - 64, 196, 20); g.fill();
   g.fillStyle = '#6a7773'; g.font = `700 22px ${FONT}`; g.fillText('진행 기록', 54, 460);
@@ -747,7 +788,7 @@ function drawGraph(g, x, y, w, h, gd) {
   const px = x + 70, py = y + 54, pw = w - 92, ph = h - 104;
   const { xMin, xMax, yMin, yMax } = gd;
   const X = v => px + (v - xMin) / (xMax - xMin || 1) * pw, Y = v => py + ph - (v - yMin) / (yMax - yMin || 1) * ph;
-  g.strokeStyle = '#dde3e1'; g.lineWidth = 1.5; g.font = `500 18px ${FONT}`; g.fillStyle = '#7b8682';
+  g.strokeStyle = '#dde3e1'; g.lineWidth = 1.5; g.font = `600 20px ${FONT}`; g.fillStyle = '#56635f';
   for (let i = 0; i <= 4; i++) { const v = yMin + (yMax - yMin) * i / 4, yy = Y(v); g.beginPath(); g.moveTo(px, yy); g.lineTo(px + pw, yy); g.stroke(); g.textAlign = 'right'; g.fillText(gd.yFmt ? gd.yFmt(v) : v.toFixed(1), px - 8, yy + 6); }
   g.textAlign = 'center';
   for (let i = 0; i <= 4; i++) { const v = xMin + (xMax - xMin) * i / 4; g.fillText(gd.xFmt ? gd.xFmt(v) : String(Math.round(v)), X(v), py + ph + 24); }
@@ -863,9 +904,9 @@ function zvOpen(panel) {
     const s = panel.userData.screen; if (s) { const b = screenBtnAt(s, u * s.cw, (1 - v) * s.ch); if (b) clickScreen(s, b.id); return; }
     const o = panel.userData.owner; if (o && o.onClick) { panel.updateMatrixWorld(true); o.onClick(panel.localToWorld(new THREE.Vector3((u - 0.5) * p.width, (v - 0.5) * p.height, 0)).applyMatrix4(labInv)); }
   } };
-  scene.add(G); ZOOMV.open = { src: panel, G, picks: [face, x] }; sharpenText(); pickFor = null; tick(1.1);
+  scene.add(G); ZOOMV.open = { src: panel, G, picks: [face, x] }; if (panel.userData.screen) screenRes(panel.userData.screen, 1.4); sharpenText(); pickFor = null; tick(1.1);
 }
-function zvClose() { const m = ZOOMV.open; if (!m) return; scene.remove(m.G); m.G.traverse(o => { if (o.geometry) o.geometry.dispose(); }); ZOOMV.open = null; pickFor = null; }
+function zvClose() { const m = ZOOMV.open; if (!m) return; scene.remove(m.G); m.G.traverse(o => { if (o.geometry) o.geometry.dispose(); }); ZOOMV.open = null; pickFor = null; if (m.src.userData.screen) screenRes(m.src.userData.screen, 1); }
 addEventListener('keydown', e => { if (e.key === 'Escape' && ZOOMV.open) zvClose(); });
 
 function own(o, meshes, list) { for (const m of meshes) { m.userData.owner = o; list.push(m); } }
@@ -1051,15 +1092,27 @@ function glideEnd() { for (const [o, r] of glide.run) if (r.to) { o.position.cop
 /* resolution: when the headset cannot hold its frame rate, draw into a smaller part of the eye buffer within the same session, and
    grow back once there is room */
 const dynRes = {
-  s: 1, slow: 0, good: 0, cap: 1, hold: 0, ok: false,
+  s: 1, slow: 0, good: 0, cap: 1, hold: 0, ok: false, n: 0, full: 0, miss: 0, wait: 40, grew: false,
   can() { return typeof XRView !== 'undefined' && 'requestViewportScale' in XRView.prototype; },
-  reset() { this.s = this.cap = 1; this.slow = this.good = this.hold = 0; this.ok = false; },
-  apply(frame) { if (!this.can()) return; const ref = renderer.xr.getReferenceSpace(), pose = ref && frame.getViewerPose(ref); if (!pose) return; for (const v of pose.views) v.requestViewportScale(this.s); this.ok = true; },
+  reset() { let v = 1; try { v = parseFloat(localStorage.getItem('xrlab.dyn')) || 1; } catch (e) { /* storage off */ } this.s = clamp(v + 0.04, 0.7, 1); this.cap = 1; this.slow = this.good = this.hold = this.n = this.full = this.miss = 0; this.wait = 40; this.grew = this.ok = false; }, // starts near the size that ran well last time
+  apply(frame) {
+    if (!this.can()) return; const ref = renderer.xr.getReferenceSpace(), pose = ref && frame.getViewerPose(ref); if (!pose) return;
+    const full = this.n++ < 10; for (const v of pose.views) v.requestViewportScale(full ? 1 : this.s);
+    const c = renderer.xr.getCamera().cameras[0], w = c && c.viewport ? c.viewport.z : 0; // some browsers take the request and draw at full size anyway: then this control must not hold the other steps back
+    if (full) this.full = Math.max(this.full, w); else if (this.s < 0.97 && this.full) this.miss = w > this.full * 0.995 ? this.miss + 1 : 0;
+    this.ok = this.miss < 30;
+  },
+  save() { if (this.ok && this.n > 600) try { localStorage.setItem('xrlab.dyn', String(Math.round(this.s * 100) / 100)); } catch (e) { /* storage off */ } },
   step(dt, load) { // load = measured frame time / target; true while this control is still handling the slowdown
     if (!this.ok) return false;
     this.hold += dt; if (this.hold < 0.5) return this.s > 0.71;
-    if (load > 1.12) { this.good = 0; this.slow += dt; if (this.slow > 0.35 && this.s > 0.71) { this.cap = this.s - 0.04; this.s = Math.max(0.7, this.s - 0.08); this.slow = this.hold = 0; perf.ema = 0; perf.t = 0; } }
-    else { this.slow = 0; if (load < 1.05) this.good += dt; if (this.good > 6 && this.s < this.cap) { this.s = Math.min(this.cap, this.s + 0.04); this.good = this.hold = 0; } else if (this.good > 40) { this.cap = 1; this.good = 0; } }
+    if (load > 1.12) {
+      this.good = 0; this.slow += dt;
+      if (this.slow > 0.35 && this.s > 0.71) { if (this.grew) this.wait = Math.min(600, this.wait * 2); this.grew = false; this.cap = this.s - 0.04; this.s = Math.max(0.7, this.s - (load > 1.5 ? 0.14 : 0.08)); this.slow = this.hold = 0; perf.ema = 0; perf.t = 0; }
+    } else {
+      this.slow = 0; if (load < 1.05) this.good += dt;
+      if (this.good > 6 && this.s < this.cap) { this.s = Math.min(this.cap, this.s + 0.04); this.grew = true; this.good = this.hold = 0; } else if (this.good > this.wait) { this.cap = 1; this.good = 0; } // each failed try waits twice as long, so the picture does not stumble again and again
+    }
     return this.s > 0.71;
   }
 };
@@ -1105,6 +1158,15 @@ function freeTextures(next) {
   for (const g of G) if (g !== nx && g.parent) each(g, t => { if (t.isCanvasTexture && !keep.has(t) && (t.userData.px || 0) > 0) { TEX_Q.delete(t); t.dispose(); } });
 }
 /* the room never moves: same-material pieces become one mesh, matrices are fixed */
+function bakeParts(list, mat, geo) { // parts of one piece that never move against each other are drawn as one mesh; without a material their colours go into the vertices
+  if (!geo) geo = mergeGeometries(list.map(o => {
+    o.updateMatrix(); const q = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); for (const n of Object.keys(q.attributes)) if (!['position', 'normal', 'uv'].includes(n)) q.deleteAttribute(n);
+    if (!mat) { const c = o.material.color, a = new Float32Array(q.attributes.position.count * 3); for (let i = 0; i < a.length; i += 3) { a[i] = c.r; a[i + 1] = c.g; a[i + 2] = c.b; } q.setAttribute('color', new THREE.BufferAttribute(a, 3)); }
+    q.clearGroups(); return q.applyMatrix4(o.matrix);
+  }));
+  return new THREE.Mesh(geo, mat || BAKE_MAT);
+}
+const BAKE_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.46 });
 function mergeStatic(root) {
   const by = new Map();
   for (const o of root.children) if (o.isMesh && !o.children.length && !Array.isArray(o.material) && !Object.keys(o.userData).length && o !== winMesh) { const k = `${o.material.uuid}|${o.castShadow}|${o.receiveShadow}|${o.renderOrder}`; (by.get(k) || by.set(k, []).get(k)).push(o); }
@@ -1150,6 +1212,7 @@ function xrPerfTick(dt) {
   }
 }
 function xrPerfEnd() { // remember for the next VR session
+  dynRes.save();
   const cur = xrScale.get();
   if (perf.lvl >= 2) xrScale.set(Math.max(0.8, cur - 0.1));
   else if (perf.lvl === 0 && perf.good > 60 && cur < 1) xrScale.set(Math.min(1, cur + 0.05));
@@ -1310,7 +1373,25 @@ function hIcon(g, kind, cx, cy, S) { // simple pictograms, drawn in a 100x100 bo
   }
   g.restore();
 }
+/* next person: the group shares one headset, so an experiment can be handed over in the middle or started again */
+function passOpen() {
+  if (!renderer.xr.isPresenting || !howto.scr) return; for (const st of inputs) if (st.holding) release(st); zvClose();
+  howto.pass = true; howto.open = true; howto.scr.group.visible = true; howto.scr.dirty = true; pickFor = null; log('헤드셋을 다음 사람에게 건네주세요', true);
+}
+function passDone(again) {
+  howto.pass = false; const E = EXP; if (again) startExp(E.key, state.level); reSeat(); howtoOpen(true);
+  log(again ? '실험을 처음부터 다시 시작해요' : '앞 사람이 하던 실험을 이어서 해요', true);
+}
+function drawPass(g, s) {
+  const W = s.cw, H = s.ch; g.fillStyle = 'rgba(250,251,249,.98)'; rr(g, 0, 0, W, H, 40); g.fill(); g.fillStyle = '#0e7a66'; rr(g, 0, 0, W, 14, 7); g.fill();
+  g.textAlign = 'center'; g.fillStyle = '#13201c'; g.font = `900 76px ${FONT}`; g.fillText('다음 사람 차례예요', W / 2, 190);
+  const ms = EXP.missions(); g.fillStyle = '#0e7a66'; g.font = `800 40px ${FONT}`; g.fillText(`${EXP.name} · 미션 ${ms.filter(m => m.done).length}/${ms.length}`, W / 2, 268);
+  g.fillStyle = '#46524e'; g.font = `600 42px ${FONT}`; g.fillText('헤드셋을 건네주세요.', W / 2, 390); g.fillText('새로 쓴 사람이 아래에서 하나를 고르면', W / 2, 452); g.fillText('실험대가 눈앞으로 오고 조작법이 나와요.', W / 2, 514); g.textAlign = 'left';
+  sbtn(s, g, 'ps-go', 60, 610, 800, 200, '이어서 하기', { primary: true, size: 58, click: () => passDone(false) });
+  sbtn(s, g, 'ps-re', 890, 610, 450, 200, '처음부터 다시', { size: 46, click: () => passDone(true) });
+}
 function drawHowto(g, s) {
+  if (howto.pass) return drawPass(g, s);
   const W = s.cw, H = s.ch, items = howtoItems(howto.mode);
   g.fillStyle = 'rgba(250,251,249,.98)'; rr(g, 0, 0, W, H, 40); g.fill();
   g.fillStyle = '#0e7a66'; rr(g, 0, 0, W, 14, 7); g.fill();
@@ -1361,7 +1442,7 @@ function howtoOpen(force) {
     howto.seen[EXP.key] = true; howto.dmode = howto.dmode || 'mouse'; howtoDom(); $('#howto').hidden = false; $('#htOk').focus();
   }
 }
-function howtoClose() { howto.open = false; if (howto.scr) { howto.scr.group.visible = false; } pickFor = null; $('#howto').hidden = true; markScreens(); }
+function howtoClose() { howto.open = howto.pass = false; if (howto.scr) { howto.scr.group.visible = false; } pickFor = null; $('#howto').hidden = true; markScreens(); }
 function setQuality(hq) {
   highQuality = hq;
   applyGlass();
@@ -2302,7 +2383,7 @@ function buildGen() {
   blob(gen.g, 0, 0.01, 0.16, 0.09, 0.45);
   gen.scope = makeScope(gen.g, V3(0, 0, -0.17), 0);
   // instruction card
-  gen.cardTex = canvasTex(512, 300, () => {});
+  gen.cardTex = canvasTex(512, 300, () => {}, { ss: 2.4 });
   const card = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.0645), new THREE.MeshStandardMaterial({ map: gen.cardTex, roughness: 0.8 })); card.rotation.x = -Math.PI / 2; card.rotation.z = 0.12; card.position.set(-0.19, 0.0012, 0.11);
   // enamel wire reel
   const reel = new THREE.Group(); reel.position.set(-0.11, 0.021, 0); gen.g.add(reel); gen.reel = reel;
@@ -3089,7 +3170,7 @@ function buildAB() {
     const tt = canvasTex(256, 64, gg => { gg.fillStyle = '#7b8682'; gg.font = `700 30px ${FONT}`; gg.textAlign = 'center'; gg.fillText('휴지', 128, 44); });
     const tag = new THREE.Mesh(new THREE.PlaneGeometry(0.03, 0.0075), new THREE.MeshBasicMaterial({ map: tt, transparent: true, depthWrite: false })); tag.rotation.x = -Math.PI / 2; tag.position.set(0.155, 0.0005, 0.127); ABG.add(tag); }
   // 탐구 과정 카드 (front, tilted toward the user)
-  ab.cardTex = canvasTex(640, 520, () => {});
+  ab.cardTex = canvasTex(640, 520, () => {}, { ss: 2 });
   const card = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 0.122), new THREE.MeshStandardMaterial({ map: ab.cardTex, roughness: 0.85 }));
   const stand = new THREE.Group(); stand.position.set(-0.2, 0, 0.15); stand.rotation.y = 0.38; ABG.add(stand); stand.visible = false;
   card.position.set(0, 0.0525, 0); card.rotation.x = -0.62; card.castShadow = true; stand.add(card);
@@ -3485,7 +3566,7 @@ function fallBoardTex() {
     g.fillText('수평 거리(cm) →', X(FALL.x0 + 0.62), Y(FALL.y0) - 62);
     g.save(); g.translate(X(FALL.x0) - 78, Y(FALL.y0 - 0.5)); g.rotate(-Math.PI / 2); g.textAlign = 'center'; g.fillText('낙하 거리(cm) ↓', 0, 0); g.restore();
     g.font = `600 24px ${FONT}`; g.fillStyle = '#4f6a62'; g.textAlign = 'right'; g.fillText('모눈 한 칸 = 1 cm', W - 24, 40); g.textAlign = 'left';
-  });
+  }, { ss: 1.4 });
 }
 function fallSandTex() {
   const t = canvasTex(512, 128, g => { g.fillStyle = '#d9c49b'; g.fillRect(0, 0, 512, 128); for (let i = 0; i < 5000; i++) { const v = 150 + Math.random() * 90 | 0; g.fillStyle = `rgba(${v},${v - 22},${v - 62},.55)`; g.fillRect(Math.random() * 512, Math.random() * 128, 1.5, 1.5); } });
@@ -3660,7 +3741,7 @@ function buildFall() {
   // sand puffs
   fall.puffs = []; fall.puffGeo = new THREE.SphereGeometry(1, 10, 8);
   // procedure card on an acrylic stand
-  fall.cardTex = canvasTex(640, 520, () => {});
+  fall.cardTex = canvasTex(640, 520, () => {}, { ss: 2 });
   { const card = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 0.122), new THREE.MeshStandardMaterial({ map: fall.cardTex, roughness: 0.85 }));
     const stand = new THREE.Group(); stand.position.set(-0.43, 0, 0.17); stand.rotation.y = 0.42; FG.add(stand); stand.visible = false;
     card.position.set(0, 0.0525, 0); card.rotation.x = -0.62; card.castShadow = true; stand.add(card);
@@ -4359,7 +4440,7 @@ function buildSpec() {
     blob(lec, 0, -0.02, 0.48, 0.3, 0.4);
     spec.sheet = makeSubScreen(1200, 860, 0.4, 0.2867, face, drawSpecSheet, () => EXP === spec); }
   // procedure card
-  spec.cardTex = canvasTex(640, 520, () => {});
+  spec.cardTex = canvasTex(640, 520, () => {}, { ss: 2 });
   { const stand = new THREE.Group(); stand.position.set(0.47, 0, 0.16); stand.rotation.y = -0.42; SG.add(stand); stand.visible = false;
     const card = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 0.122), new THREE.MeshStandardMaterial({ map: spec.cardTex, roughness: 0.85 })); card.position.set(0, 0.0525, 0); card.rotation.x = -0.62; card.castShadow = true; stand.add(card);
     const back = new THREE.Mesh(new THREE.BoxGeometry(0.152, 0.124, 0.002), new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, roughness: 0.1, clearcoat: 1 })); back.position.set(0, 0.0525, -0.0013); back.rotation.x = -0.62; stand.add(back);
@@ -4830,7 +4911,7 @@ const cuYawQ = q => { const ax = V3(1, 0, 0).applyQuaternion(q); return new THRE
 const cuFmtT = s => { const m = Math.floor(s / 60), r = Math.floor(s % 60); return `${m}분 ${String(r).padStart(2, '0')}초`; };
 function cuLabel(text, sub, w = 0.06, bg = '#ffffff', fg = '#13201c') {
   const cw = 512, ch = sub ? 150 : 104;
-  const t = canvasTex(cw, ch, g => { g.fillStyle = bg; rr(g, 0, 0, cw, ch, 22); g.fill(); g.strokeStyle = 'rgba(0,0,0,.12)'; g.lineWidth = 3; rr(g, 2, 2, cw - 4, ch - 4, 20); g.stroke(); g.fillStyle = fg; g.textAlign = 'center'; fitFont(g, text, 900, 56, cw - 30); g.fillText(text, cw / 2, sub ? 68 : 72); if (sub) { g.fillStyle = '#56635f'; fitFont(g, sub, 700, 36, cw - 30); g.fillText(sub, cw / 2, 124); } });
+  const t = lbTex(cw, ch, text, sub, bg, fg, undefined, 22, true);
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w * ch / cw), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false })); m.renderOrder = 1; return m;
 }
 function cuFlatLabel(parent, text, sub, x, z, w, rot = 0) { const m = cuLabel(text, sub, w); m.rotation.set(-Math.PI / 2, 0, rot); m.position.set(x, 0.0009, z); parent.add(m); return m; }
@@ -5447,7 +5528,7 @@ function buildCu() {
     o.deskFn = () => { const pc = cu.wire, y = pc.o.root.position.y + CU_R * 2 + 0.0007, h = rayToPlane(y); if (!h) return; o.root.position.set(clamp(h.x, -0.42, 0.42), y, clamp(h.z, -0.26, 0.26)); o.root.quaternion.copy(pc.o.root.quaternion); };
     own(o, [paper, txt], cu.pickables); root.position.copy(o.homeP); root.quaternion.copy(o.homeQ); CUG.add(root); cu.grabs.push(o); allGrabs.push(o); cu.sandO = o; }
   // 탐구 과정 card
-  cu.cardTex = canvasTex(640, 600, () => {});
+  cu.cardTex = canvasTex(640, 600, () => {}, { ss: 2 });
   const stand = new THREE.Group(); stand.position.set(-0.315, 0, 0.12); stand.rotation.y = 0.5; CUG.add(stand); stand.visible = false;
   const card = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 0.1406), new THREE.MeshStandardMaterial({ map: cu.cardTex, roughness: 0.85 })); card.position.set(0, 0.06, 0); card.rotation.x = -0.62; card.castShadow = true; stand.add(card);
   const back = new THREE.Mesh(new THREE.BoxGeometry(0.152, 0.1426, 0.002), new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, roughness: 0.1, clearcoat: 1 })); back.position.set(0, 0.06, -0.0013); back.rotation.x = -0.62; stand.add(back);
@@ -5842,7 +5923,7 @@ function buildOx() {
     ox.panel = makeSubScreen(600, 330, 0.124, 0.0682, face, oxDrawPanel, () => EXP === ox); blob(T, 0, 0, 0.17, 0.11, 0.35); }
   oxBuildDiorama(); oxBuildBalance();
   // 탐구 과정 card
-  ox.cardTex = canvasTex(640, 660, () => {});
+  ox.cardTex = canvasTex(640, 660, () => {}, { ss: 2 });
   { const stand = new THREE.Group(); stand.position.set(-0.315, 0, 0.12); stand.rotation.y = 0.5; OXG.add(stand); stand.visible = false;
     const card = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 0.1547), new THREE.MeshStandardMaterial({ map: ox.cardTex, roughness: 0.85 })); card.position.set(0, 0.065, 0); card.rotation.x = -0.62; card.castShadow = true; stand.add(card);
     const back = new THREE.Mesh(new THREE.BoxGeometry(0.152, 0.157, 0.002), new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, roughness: 0.1, clearcoat: 1 })); back.position.set(0, 0.065, -0.0013); back.rotation.x = -0.62; stand.add(back);
@@ -6786,7 +6867,7 @@ function buildCao() {
     o.deskFn = () => caSpatDesk(o); ca.spat = o; }
   caBuildFood();
   ca.fizz = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, roughness: 0.05, depthWrite: false }), 110); ca.fizz.count = 0; ca.fizz.frustumCulled = false; ca.fizz.renderOrder = 4; CAG.add(ca.fizz);
-  ca.cardTex = canvasTex(640, 600, () => {});
+  ca.cardTex = canvasTex(640, 600, () => {}, { ss: 2 });
   caFillCyl(true); caDrawCard(); caDrawDia(true);
 }
 function caFillCyl(silent) { const c = ca.cyl; c.water = 100; c.T = CA_WATER_T; c.sol = {}; c.dis = {}; c.prod = 0; c.inert = 0; caLook(c, true); if (!silent) { tone(500, 700, 0.3, 0.03, 'sine'); log('눈금실린더에 물 100 mL를 받았어요'); } }
@@ -7895,7 +7976,7 @@ function buildMom() {
   mo.L0 = new THREE.Group(); mo.L1 = new THREE.Group(); mo.L2 = new THREE.Group(); MOG.add(mo.L0, mo.L1, mo.L2);
   mo.cts = new Map(); mo.pend = [];
   buildMom0(mo.L0); buildMom1(mo.L1); buildMom2(mo.L2); moBuildTablet(MOG);
-  mo.cardTex = canvasTex(640, 600, () => {});
+  mo.cardTex = canvasTex(640, 600, () => {}, { ss: 2 });
   moMountBump(mo.bumps[0]); moDrawCard();
 }
 function moResetAll(lv) {
@@ -8591,7 +8672,7 @@ function ioDrawModel(g, s) {
 function buildIon() {
   io.L0 = new THREE.Group(); io.L1 = new THREE.Group(); io.L2 = new THREE.Group(); IOG.add(io.L0, io.L1, io.L2);
   io.cur = io.L0; buildIon0(io.L0); buildIon1(io.L1); buildIon2(io.L2);
-  io.cardTex = canvasTex(640, 600, () => {}); io.obs0 = {}; io.obs1 = {}; io.recs2 = []; io.siPts = []; io.track = [];
+  io.cardTex = canvasTex(640, 600, () => {}, { ss: 2 }); io.obs0 = {}; io.obs1 = {}; io.recs2 = []; io.siPts = []; io.track = [];
   ioDrawPaper(); ioDrawCard();
 }
 function ioReset(lv) {
@@ -9279,7 +9360,7 @@ function buildDx() {
   dx.gears = [];
   dx.L0 = new THREE.Group(); dx.L1 = new THREE.Group(); dx.L2 = new THREE.Group(); DXG.add(dx.L0, dx.L1, dx.L2);
   dx.S = dxFresh(); dx.cur = dx.L0; buildDx0(dx.L0); buildDx1(dx.L1); buildDx2(dx.L2);
-  dx.cardTex = canvasTex(640, 600, () => {}); dxDrawCard();
+  dx.cardTex = canvasTex(640, 600, () => {}, { ss: 2 }); dxDrawCard();
 }
 function dxReset(keepRecs) {
   const S = dx.S, old = { s1: S.s1.recs, s2: S.s2.recs, gear: S.gear };
@@ -9688,7 +9769,7 @@ function buildEnz() {
   ez.gear = ezBuildGear(G, 0.4, 0.13);
   ez.bathG = new THREE.Group(); G.add(ez.bathG); ez.baths = ezBuildBaths(ez.bathG);
   ez.meter = ezScreenStand(G, 0.38, -0.1, -0.45);
-  ez.cardTex = canvasTex(640, 600, () => {}); ezDrawCard();
+  ez.cardTex = canvasTex(640, 600, () => {}, { ss: 2 }); ezDrawCard();
 }
 function ezReset() {
   for (const o of ez.grabs) { ezDrop(o); o.anim = null; o.free = false; sendHome(o); o.root.visible = true; }
@@ -10010,7 +10091,7 @@ function cbDrawScreen(g, s) {
    ================================================================ */
 function buildBond() {
   cb.sets = [0, 1].map(lv => { const G = new THREE.Group(); CBG.add(G); const set = cbBuildSet(G, lv); set.scr = cbScreenStand(G, lv); return set; });
-  cb.S = { ...cbFreshFor(0), recs: [] }; cb.cardTex = canvasTex(640, 600, () => {}); cbAnalyze(); cbDrawCard();
+  cb.S = { ...cbFreshFor(0), recs: [] }; cb.cardTex = canvasTex(640, 600, () => {}, { ss: 2 }); cbAnalyze(); cbDrawCard();
 }
 function cbReset(lv, keepRecs) {
   for (const o of cb.grabs) { cbDropHeld(o); o.anim = null; o.free = false; }
@@ -10143,11 +10224,13 @@ const siCorners = t => [0, 1, 2].map(k => { const a = siCornerA(t.rot, k); retur
 const siOMat = new THREE.MeshStandardMaterial({ color: 0xe0533c, roughness: 0.35 }), siOShared = new THREE.MeshStandardMaterial({ color: 0xff9a3c, roughness: 0.3, emissive: 0xff7a1a, emissiveIntensity: 0.25 });
 const siSiMat = new THREE.MeshStandardMaterial({ color: 0x5b6fa8, roughness: 0.3 }), siEdgeMat = new THREE.MeshStandardMaterial({ color: 0x9aa6aa, roughness: 0.5 });
 const siOGeo = new THREE.SphereGeometry(SI.rO, 20, 14), siSiGeo = new THREE.SphereGeometry(SI.rSi, 16, 12);
+let siEdgeGeo = null;
 function siTetraMesh() {
   const g = new THREE.Group(), P = [0, 1, 2].map(k => { const a = siCornerA(0, k); return V3(Math.cos(a) * SI.rc, SI.rO, -Math.sin(a) * SI.rc); }); P.push(V3(0, SI.rO + SI.H, 0));
   const geo = new THREE.BufferGeometry().setFromPoints([P[0], P[1], P[2], P[0], P[1], P[3], P[1], P[2], P[3], P[2], P[0], P[3]]); geo.computeVertexNormals();
   const face = new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({ color: 0xbfd7e6, transparent: true, opacity: 0.28, roughness: 0.1, side: THREE.DoubleSide, depthWrite: false })); face.renderOrder = 2; g.add(face);
-  for (const [a, b] of [[0, 1], [1, 2], [2, 0], [0, 3], [1, 3], [2, 3]]) { const d = P[b].clone().sub(P[a]), e = new THREE.Mesh(new THREE.CylinderGeometry(0.0011, 0.0011, d.length(), 6), siEdgeMat); e.position.copy(P[a]).addScaledVector(d, 0.5); e.quaternion.setFromUnitVectors(UP, d.normalize()); g.add(e); }
+  const eds = []; for (const [a, b] of siEdgeGeo ? [] : [[0, 1], [1, 2], [2, 0], [0, 3], [1, 3], [2, 3]]) { const d = P[b].clone().sub(P[a]), e = new THREE.Mesh(new THREE.CylinderGeometry(0.0011, 0.0011, d.length(), 6), siEdgeMat); e.position.copy(P[a]).addScaledVector(d, 0.5); e.quaternion.setFromUnitVectors(UP, d.normalize()); eds.push(e); }
+  { const e = bakeParts(eds, siEdgeMat, siEdgeGeo); siEdgeGeo = e.geometry; g.add(e); }
   const os = P.map(p => { const m = new THREE.Mesh(siOGeo, siOMat); m.position.copy(p); m.castShadow = true; g.add(m); return m; });
   const s = new THREE.Mesh(siSiGeo, siSiMat); s.position.set(0, SI.rO + SI.H / 4, 0); g.add(s);
   return { g, face, os, si: s };
@@ -10303,7 +10386,7 @@ function siFresh(lv) { return { t: SI_SET[lv].map(([x, z, rot]) => ({ x, z, rot 
 function buildSil() {
   si.sets = [0, 1].map(lv => { const G = new THREE.Group(); SIG.add(G); const set = siBuildSet(G, lv); set.scr = siScreenStand(G, lv); return set; });
   si.sets[0].ts[si.sets[0].asmT].isAsm = true;
-  si.S = siFresh(0); si.cardTex = canvasTex(640, 600, () => {}); siAnalyze(); siDrawCard();
+  si.S = siFresh(0); si.cardTex = canvasTex(640, 600, () => {}, { ss: 2 }); siAnalyze(); siDrawCard();
 }
 function siReset(lv, keepRecs) {
   for (const o of si.grabs) { siDropHeld(o); o.anim = null; o.free = false; }
@@ -10437,11 +10520,12 @@ const dnLetterMat = {}; for (const b of 'ATGC') dnLetterMat[b] = new THREE.MeshB
 const dnArrowMat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: canvasTex(128, 128, g => {
   g.strokeStyle = '#8a5a1a'; g.fillStyle = '#8a5a1a'; g.lineWidth = 9; g.lineCap = 'round'; g.beginPath(); g.moveTo(30, 64); g.lineTo(88, 64); g.stroke();
   g.beginPath(); g.moveTo(104, 64); g.lineTo(80, 46); g.lineTo(80, 82); g.closePath(); g.fill();
-  g.font = `800 26px ${FONT}`; g.textAlign = 'center'; g.fillText('5′', 26, 34); g.fillText('3′', 104, 34);
+  g.font = `900 40px ${FONT}`; g.textAlign = 'center'; g.fillText('5′', 28, 38); g.fillText('3′', 100, 38);
 }) });
 function dnStick(g, a, b) { const d = b.clone().sub(a), m = new THREE.Mesh(new THREE.CylinderGeometry(0.0013, 0.0013, d.length(), 6), dnStickMat); m.position.copy(a).addScaledVector(d, 0.5); m.quaternion.setFromUnitVectors(UP, d.normalize()); g.add(m); return m; }
 function dnDecal(g, mat, w, x, y, z, down) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w), mat); m.rotation.x = down ? Math.PI / 2 : -Math.PI / 2; m.position.set(x, y, z); m.renderOrder = 2; g.add(m); return m; }
 // one nucleotide: sugar at the origin, phosphate on the 5′ side (−x), base along +z, a link on the 3′ side toward the next phosphate
+const dnBaked = new Map(); // one geometry per base and spacing, shared by every piece
 function dnPieceMesh(b, dx) {
   const g = new THREE.Group(), PX = dx / 2, L = DN.bl[b];
   const s = new THREE.Mesh(dnSugarGeo, dnSugarMat); s.castShadow = true; g.add(s);
@@ -10449,7 +10533,10 @@ function dnPieceMesh(b, dx) {
   dnStick(g, V3(-PX + DN.rP * 0.6, 0, 0), V3(-DN.rS * 0.8, 0, 0)); dnStick(g, V3(DN.rS * 0.8, 0, 0), V3(PX - DN.rP * 0.95, 0, 0));
   const base = new THREE.Mesh(dnBaseGeo[b], dnBaseMat[b]); base.position.set(0, 0, DN.b0 + L / 2); base.castShadow = true; g.add(base);
   for (const dw of [0, 1]) { dnDecal(g, dnLetterMat[b], DN.bw[b] * 0.95, 0, (dw ? -1 : 1) * (DN.bt / 2 + 0.0003), DN.b0 + L * 0.58, dw); dnDecal(g, dnArrowMat, DN.rS * 1.5, 0, (dw ? -1 : 1) * (DN.tS / 2 + 0.0003), 0, dw); }
-  return { g, meshes: [s, p, base], tip: DN.b0 + L };
+  const id = `${b}|${dx}`, K = dnBaked.get(id), ch = g.children.slice(), parts = [ch.filter(m => m.material !== dnLetterMat[b] && m.material !== dnArrowMat), ch.filter(m => m.material === dnLetterMat[b]), ch.filter(m => m.material === dnArrowMat)];
+  g.clear(); const [body, let2, arr2] = [null, dnLetterMat[b], dnArrowMat].map((mat, i) => bakeParts(parts[i], mat, K && K[i])); if (!K) dnBaked.set(id, [body.geometry, let2.geometry, arr2.geometry]);
+  body.castShadow = true; let2.renderOrder = arr2.renderOrder = 2; g.add(body, let2, arr2);
+  return { g, meshes: [body], tip: DN.b0 + L };
 }
 /* ---- one level's set: board, given strand, pair frames, pieces, assembly parts, twist handle ---- */
 function dnBuildSet(G, lv) {
@@ -10471,6 +10558,7 @@ function dnBuildSet(G, lv) {
     const z0 = -DN.sep + DN.b0 + DN.bl[b], z1 = DN.sep - DN.b0 - DN.bl[f], hb = new THREE.Group(); pg.add(hb); set.hb.push(hb);
     const xs = DN_HB[b] === 2 ? [-0.003, 0.003] : [-0.0045, 0, 0.0045];
     for (const x of xs) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.0008, 0.0008, (z1 - z0) * 0.85, 6), dnHbMat); m.rotation.x = Math.PI / 2; m.position.set(x, 0, (z0 + z1) / 2); hb.add(m); }
+    { const m = bakeParts(hb.children.slice(), dnHbMat); hb.clear(); hb.add(m); }
   }
   // loose nucleotides
   const mk = (b, x, z, asm) => {
@@ -10685,7 +10773,7 @@ function dnFresh(lv) {
 }
 function buildDna() {
   dn.sets = [0, 1].map(lv => { const G = new THREE.Group(); DNG.add(G); const set = dnBuildSet(G, lv); set.scr = dnScreenStand(G, lv); return set; });
-  dn.S = dnFresh(0); dn.cardTex = canvasTex(640, 600, () => {}); dnDrawCard();
+  dn.S = dnFresh(0); dn.cardTex = canvasTex(640, 600, () => {}, { ss: 2 }); dnDrawCard();
 }
 function dnReset(lv, keepRecs) {
   for (const o of dn.grabs) { dnDropHeld(o); o.anim = null; o.free = false; }
@@ -10998,7 +11086,7 @@ function msDrawScreen(g, s) {
 function msFresh(lv) { return { c: MS_ITEMS[lv].map((_, i) => { const [x, z] = msTrayXZ(MS_ORDER[lv].indexOf(i)); return { x, z }; }), checked: false, q: MS_Q[lv].map(() => null), recs: [] }; }
 function buildScale() {
   ms.sets = [0, 1].map(lv => { const G = new THREE.Group(); MSG.add(G); const set = msBuildSet(G, lv); set.scr = msScreenStand(G, lv); return set; });
-  ms.S = msFresh(0); ms.cardTex = canvasTex(640, 600, () => {}); msDrawCard();
+  ms.S = msFresh(0); ms.cardTex = canvasTex(640, 600, () => {}, { ss: 2 }); msDrawCard();
 }
 function msReset(lv, keepRecs) {
   for (const o of ms.grabs) { msDropHeld(o); o.anim = null; o.free = false; }
@@ -11237,7 +11325,7 @@ function nsDrawScreen(g, s) {
    ================================================================ */
 function buildSel() {
   nsx.sets = [0, 1].map(lv => { const G = new THREE.Group(); NSG.add(G); const set = nsBuildSet(G, lv); set.scr = nsScreenStand(G, lv); return set; });
-  nsx.S = nsFresh(0); nsx.cardTex = canvasTex(640, 600, () => {}); nsDrawCard();
+  nsx.S = nsFresh(0); nsx.cardTex = canvasTex(640, 600, () => {}, { ss: 2 }); nsDrawCard();
 }
 function nsReset(lv) { for (const o of nsx.grabs) { nsDropHeld(o); o.anim = null; o.free = false; } nsx.S = nsFresh(lv); }
 nsx.setLevel = function (lv) { nsx.sets.forEach((s, i) => { s.G.visible = i === lv; }); nsReset(lv); nsx.cam = NS_CAM[lv]; this.cAns = {}; nsDrawCard(); };
@@ -11572,7 +11660,7 @@ function osDrawScreen(g, s) {
 function osFresh(lv) { return { film: false, twFilm: false, drops: 0, ext: 0, cover: false, onStage: false, sx: OS.slide0.x, sz: OS.slide0.z, edge: null, wet: 0, v: OS_CELLS.map(() => 1), mag: 100, obs: [], recs: [], sapAns: null, watch: 0 }; }
 function buildOsm() {
   osx.sets = [0, 1].map(lv => { const G = new THREE.Group(); OSG.add(G); const set = osBuildSet(G, lv); set.scr = osScreenStand(G, lv); return set; });
-  osx.S = osFresh(0); osx.cardTex = canvasTex(640, 600, () => {}); osDrawCard();
+  osx.S = osFresh(0); osx.cardTex = canvasTex(640, 600, () => {}, { ss: 2 }); osDrawCard();
 }
 function osReset(lv, keepRecs) {
   for (const o of osx.grabs) { osDropHeld(o); o.anim = null; o.free = false; sendHome(o); }
@@ -11674,7 +11762,7 @@ function startExp(exp, level) {
   for (const o of EXP.grabs) if (o.free) { o.free = false; sendHome(o); if (o.onHome) o.onHome(); }
   EXP._lay = null; EXP.setLevel(level); shadowDirty = true; looseN = -1; zvScan(scene); sharpenText();
   if (EXP.onEnter) EXP.onEnter();
-  wallSync();
+  wallSync(); LBF.wait = 3;
   layoutScreens(); if (!renderer.xr.isPresenting && (EXP.cam || (prevE && prevE.cam && prevE !== EXP))) camHome();
   hist.past.length = 0; hist.future.length = 0; res.page = 0;
   screens[0].page = 'guide';
@@ -12170,6 +12258,15 @@ async function checkXR() {
   else if (!window.isSecureContext) xrNote.textContent = 'XR은 https 주소에서만 켜져요. 지금은 화면 모드로 실행 중입니다.';
   else xrNote.textContent = '이 화면에서는 VR/AR을 켤 수 없어요. 갤럭시 XR·퀘스트3 브라우저에서 이 페이지를 직접 열면 버튼이 켜집니다.';
 }
+/* the headset changes heads in the middle of an experiment: when it is worn again after a break the bench comes to the new wearer */
+let awayT = 0;
+function reSeat() { if (!renderer.xr.isPresenting) return; placed = false; if (typeof IMM !== 'undefined' && IMM.on) setTimeout(immAnchor, 60); }
+function watchWearer(session) {
+  awayT = 0; session.addEventListener('visibilitychange', () => {
+    if (session.visibilityState === 'hidden') { awayT = performance.now(); return; }
+    if (session.visibilityState === 'visible' && awayT) { const gone = performance.now() - awayT; awayT = 0; if (gone > 3000) setTimeout(reSeat, 700); }
+  });
+}
 async function enterXR(mode) {
   ensureAudio(); if (deskObj) deskDrop();
   if (!EXP) { startEl.hidden = true; startExp(stSel.exp, stSel.level); }
@@ -12188,7 +12285,7 @@ async function enterXR(mode) {
   let nat = 1; try { if (window.XRWebGLLayer && XRWebGLLayer.getNativeFramebufferScaleFactor) nat = XRWebGLLayer.getNativeFramebufferScaleFactor(session) || 1; } catch (e) { /* not reported */ }
   xrRes = clamp(nat, 1, dynRes.can() ? 1.3 : 1.15) * xrScale.get(); dynRes.reset(); xrLook(true); warmAll();
   renderer.xr.setFramebufferScaleFactor(xrRes);
-  await renderer.xr.setSession(session);
+  await renderer.xr.setSession(session); watchWearer(session);
   if (QP.get('diag')) setTimeout(() => { if (renderer.xr.isPresenting) diagStart(); }, 5000);
   else setTimeout(() => { if (renderer.xr.isPresenting) howtoOpen(false); }, 1200);
   placed = false; markScreens();
@@ -12306,6 +12403,7 @@ function loop(t, frame) {
   { const bt = arMode ? 0 : blackoutT; if (Math.abs(blackout - bt) > 0.002) applyBlackout(Math.abs(blackout - bt) < 0.01 ? bt : blackout + (bt - blackout) * Math.min(1, dt * 1.5)); }
   if (!diag.noShadow && (shadowDirty || deskObj || inputs.some(s => s.holding) || allGrabs.some(o => o.anim) || (EXP && EXP.needShadow && EXP.needShadow())) && (!xr || shadowDirty || ++perf.sh % [2, 5, 8][perf.lvl] === 0)) { renderer.shadowMap.needsUpdate = true; shadowDirty = false; }
   if (EXP) try { EXP.update(dt, now); } catch (e) { if (now - loopErrT > 2000) { loopErrT = now; console.error('update', EXP.key, e); } }
+  if (LBF.wait && --LBF.wait === 0) try { labelFit(); } catch (e) { console.error('labels', e); }
   updateScreens(now);
   if (!xr && drawerDirty && now - drawerLast > 300) renderDrawer();
   if (!xr && EXP && now - lastRead > 120) { lastRead = now; $('#readText').textContent = EXP.readingText(); }

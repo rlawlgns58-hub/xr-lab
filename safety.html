@@ -301,13 +301,13 @@ function railHowto() {
 const heldBy = o => !!o && !!(o.held || o.desk);
 function railTick(X) { if (X.rails) for (const r of X.rails) r.pose(); }
 function canvasTex(w, h, draw, opt = {}) {
-  const c = document.createElement('canvas'); c.width = w; c.height = h;
-  const g = c.getContext('2d'); draw(g, w, h);
+  const c = document.createElement('canvas'); const ss = opt.ss || 1; c.width = Math.round(w * ss); c.height = Math.round(h * ss); // ss: finer canvas, same drawing units
+  const g = c.getContext('2d'); if (ss !== 1) g.scale(ss, ss); draw(g, w, h);
   const t = new THREE.CanvasTexture(c);
   if (opt.srgb !== false) t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = maxAniso;
   if (opt.repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(opt.repeat[0], opt.repeat[1]); }
-  t.userData.g = g; texLimit(t, w, h); return t;
+  t.userData.g = g; texLimit(t, c.width, c.height); return t;
 }
 
 /* canvas-texture upload limiter: big canvases that are redrawn often are sent to the GPU at most ~10–20 times a second
@@ -449,7 +449,7 @@ function drawPT(g, w) {
 const wall = { w: 0.92, cx: 0, cy: 0.8, z: -0.606 };
 function buildWallBoard() {
   const g = new THREE.Group(); g.position.set(wall.cx, wall.cy, wall.z); labRoot.add(g); wall.g = g;
-  wall.fallTex = canvasTex(640, 560, () => {});
+  wall.fallTex = canvasTex(640, 560, () => {}, { ss: 2 });
   wall.face = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: wall.fallTex, toneMapped: false })); wall.face.position.z = 0.012; g.add(wall.face);
   wall.back = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 0.012), new THREE.MeshStandardMaterial({ color: 0xb9c2c6, roughness: 0.35, metalness: 0.4 })); wall.back.position.z = 0.0055; g.add(wall.back);
   const lip = new THREE.Mesh(new THREE.BoxGeometry(1, 0.012, 0.03), wall.back.material); wall.lip = lip; g.add(lip);
@@ -509,6 +509,10 @@ function makeSubScreen(cw, ch, w, h, parent, draw, live) {
   s.mesh.userData.screen = s; s.mesh.position.z = 0.0002; parent.add(s.mesh); screens.push(s); return s;
 }
 function redraw(s) { s.buttons = []; const g = s.tex.userData.g; g.clearRect(0, 0, s.cw, s.ch); s.draw(g, s); if (s.hover || s.mark) hoverMark(s); s.tex.needsUpdate = true; s.dirty = false; s.last = performance.now(); }
+function screenRes(s, k) { // the enlarged copy in front of the eyes needs a finer board than the one across the bench
+  const c = s.tex.image, w = Math.round(s.cw * k); if (c.width === w) return; s.tex.dispose(); c.width = w; c.height = Math.round(s.ch * k); s.tex.userData.g.scale(k, k);
+  if (s.tex.userData.px) { s.tex.userData.px = c.width * c.height; s.tex.userData.minMs = k > 1 ? 250 : s.cw * s.ch > 1e6 ? 100 : 60; s.tex.userData.lastUp = 0; } redraw(s);
+}
 function markScreens() { for (const s of screens) s.dirty = true; drawerDirty = true; }
 function sbtn(s, g, id, x, y, w, h, label, o = {}) {
   const hov = false; // hover and press feedback: see hoverMark()
@@ -696,14 +700,26 @@ function drawTable(g, x, y, w, cols, rows, minRows, rh, empty) {
   if (!rows.length && empty) { g.fillStyle = '#8a9692'; g.font = `500 25px ${FONT}`; g.fillText(empty, x + 14, y + hh + rh * 0.65); }
 }
 function niceMax(v) { for (const m of [0.5, 1, 2, 5, 10, 20, 50]) if (v <= m) return m; return Math.ceil(v / 10) * 10; }
+function roomyText(g, W, H, draw) { // words of a small graph that would land on each other step aside: a row up in the upper half, a row down in the lower half
+  const own = g.fillText, B = [];
+  g.fillText = (t, x, y) => {
+    t = String(t); const a = g.textAlign, w = g.measureText(t).width, h = parseFloat(/([\d.]+)px/.exec(g.font)[1]), l = a === 'center' ? w / 2 : a === 'right' ? w : 0;
+    let x0 = x - l; if (x0 + w > W + 2) x0 = Math.max(0, W + 2 - w);
+    const hit = yy => B.some(b => x0 < b[1] + 2 && x0 + w > b[0] - 2 && yy > b[3] - b[4] * 0.8 && yy - h * 0.8 < b[3]);
+    if (y < 24) y += /^[−-]?[\d.,]+( ?[a-z%°]+)?$/i.test(t) ? (hit(y - 1) ? 3 : 0) : -5; // the name of the upright axis sits just above its highest number
+    else if (w && hit(y)) { const s = y < H / 2 ? -1 : 1, y2 = y + s * (h + 1); if (!hit(y2)) y = y2; }
+    B.push([x0, x0 + w, 0, y, h]); own.call(g, t, x0 + l, y);
+  };
+  try { draw(); } finally { delete g.fillText; }
+}
 function drawGraph(g, x, y, w, h, gd) {
   g.fillStyle = '#f6f8f7'; rr(g, x, y, w, h, 16); g.fill();
   g.fillStyle = '#4d5a56'; fitFont(g, gd.title, 700, 23, w - 30); g.fillText(gd.title, x + 16, y + 34);
-  if (gd.draw) { g.save(); gd.draw(g, x + 6, y + 44, w - 12, h - 50); g.restore(); return; }
+  if (gd.draw) { const k = 1.25; g.save(); g.translate(x + 6, y + 52); g.scale(k, k); roomyText(g, (w - 12) / k, (h - 74) / k, () => gd.draw(g, 0, 0, (w - 12) / k, (h - 74) / k)); g.restore(); return; } // drawn enlarged so that the axis words can be read from the seat
   const px = x + 70, py = y + 54, pw = w - 92, ph = h - 104;
   const { xMin, xMax, yMin, yMax } = gd;
   const X = v => px + (v - xMin) / (xMax - xMin || 1) * pw, Y = v => py + ph - (v - yMin) / (yMax - yMin || 1) * ph;
-  g.strokeStyle = '#dde3e1'; g.lineWidth = 1.5; g.font = `500 18px ${FONT}`; g.fillStyle = '#7b8682';
+  g.strokeStyle = '#dde3e1'; g.lineWidth = 1.5; g.font = `600 20px ${FONT}`; g.fillStyle = '#56635f';
   for (let i = 0; i <= 4; i++) { const v = yMin + (yMax - yMin) * i / 4, yy = Y(v); g.beginPath(); g.moveTo(px, yy); g.lineTo(px + pw, yy); g.stroke(); g.textAlign = 'right'; g.fillText(gd.yFmt ? gd.yFmt(v) : v.toFixed(1), px - 8, yy + 6); }
   g.textAlign = 'center';
   for (let i = 0; i <= 4; i++) { const v = xMin + (xMax - xMin) * i / 4; g.fillText(gd.xFmt ? gd.xFmt(v) : String(Math.round(v)), X(v), py + ph + 24); }
@@ -715,7 +731,7 @@ function drawGraph(g, x, y, w, h, gd) {
   g.lineJoin = 'round';
   for (const sr of SER) { if (!sr.pts.length) continue; g.strokeStyle = sr.color || '#0e7a66'; g.lineWidth = sr.dash ? 3 : 4; g.setLineDash(sr.dash ? [10, 7] : []); g.beginPath(); sr.pts.forEach(([a, b], i) => { const xx = X(Math.min(a, xMax)), yy = Y(b); i ? g.lineTo(xx, yy) : g.moveTo(xx, yy); }); g.stroke(); }
   g.setLineDash([]);
-  if (gd.series && gd.series.some(sr => sr.label)) { let lx = px + pw - 6; g.font = `700 18px ${FONT}`; g.textAlign = 'right'; for (const sr of gd.series.slice().reverse()) { if (!sr.label) continue; g.fillStyle = '#4d5a56'; g.fillText(sr.label, lx, y + 34); const tw = g.measureText(sr.label).width; g.fillStyle = sr.color; g.fillRect(lx - tw - 26, y + 24, 18, 6); lx -= tw + 40; } g.textAlign = 'left'; }
+  if (gd.series && gd.series.some(sr => sr.label)) { g.font = `700 18px ${FONT}`; const lw = gd.series.reduce((a, sr) => a + (sr.label ? g.measureText(sr.label).width + 40 : 0), 0); g.font = `700 23px ${FONT}`; const tw = g.measureText(gd.title).width; g.font = `700 18px ${FONT}`; if (lw > pw + 52 - tw - 24) { const ly = y + 60; g.fillStyle = 'rgba(246,248,247,.9)'; g.fillRect(px + pw - lw - 6, ly - 20, lw + 12, 26); let lx = px + pw - 6; g.textAlign = 'right'; for (const sr of gd.series.slice().reverse()) { if (!sr.label) continue; g.fillStyle = '#4d5a56'; g.fillText(sr.label, lx, ly); const w2 = g.measureText(sr.label).width; g.fillStyle = sr.color; g.fillRect(lx - w2 - 26, ly - 10, 18, 6); lx -= w2 + 40; } g.textAlign = 'left'; } else { let lx = px + pw - 6; g.textAlign = 'right'; for (const sr of gd.series.slice().reverse()) { if (!sr.label) continue; g.fillStyle = '#4d5a56'; g.fillText(sr.label, lx, y + 34); const tw = g.measureText(sr.label).width; g.fillStyle = sr.color; g.fillRect(lx - tw - 26, y + 24, 18, 6); lx -= tw + 40; } g.textAlign = 'left'; } }
   if (gd.dots) { g.fillStyle = gd.color || '#0e7a66'; for (const [a, b] of gd.pts) { g.beginPath(); g.arc(X(a), Y(b), 7, 0, 7); g.fill(); } }
 }
 
@@ -805,9 +821,9 @@ function zvOpen(panel) {
     const s = panel.userData.screen; if (s) { const b = screenBtnAt(s, u * s.cw, (1 - v) * s.ch); if (b) clickScreen(s, b.id); return; }
     const o = panel.userData.owner; if (o && o.onClick) { panel.updateMatrixWorld(true); o.onClick(panel.localToWorld(new THREE.Vector3((u - 0.5) * p.width, (v - 0.5) * p.height, 0)).applyMatrix4(labInv)); }
   } };
-  scene.add(G); ZOOMV.open = { src: panel, G, picks: [face, x] }; sharpenText(); pickFor = null; tick(1.1);
+  scene.add(G); ZOOMV.open = { src: panel, G, picks: [face, x] }; if (panel.userData.screen) screenRes(panel.userData.screen, 1.4); sharpenText(); pickFor = null; tick(1.1);
 }
-function zvClose() { const m = ZOOMV.open; if (!m) return; scene.remove(m.G); m.G.traverse(o => { if (o.geometry) o.geometry.dispose(); }); ZOOMV.open = null; pickFor = null; }
+function zvClose() { const m = ZOOMV.open; if (!m) return; scene.remove(m.G); m.G.traverse(o => { if (o.geometry) o.geometry.dispose(); }); ZOOMV.open = null; pickFor = null; if (m.src.userData.screen) screenRes(m.src.userData.screen, 1); }
 addEventListener('keydown', e => { if (e.key === 'Escape' && ZOOMV.open) zvClose(); });
 
 function own(o, meshes, list) { for (const m of meshes) { m.userData.owner = o; list.push(m); } }
@@ -994,15 +1010,27 @@ function glideEnd() { for (const [o, r] of glide.run) if (r.to) { o.position.cop
 /* resolution: when the headset cannot hold its frame rate, draw into a smaller part of the eye buffer within the same session, and
    grow back once there is room */
 const dynRes = {
-  s: 1, slow: 0, good: 0, cap: 1, hold: 0, ok: false,
+  s: 1, slow: 0, good: 0, cap: 1, hold: 0, ok: false, n: 0, full: 0, miss: 0, wait: 40, grew: false,
   can() { return typeof XRView !== 'undefined' && 'requestViewportScale' in XRView.prototype; },
-  reset() { this.s = this.cap = 1; this.slow = this.good = this.hold = 0; this.ok = false; },
-  apply(frame) { if (!this.can()) return; const ref = renderer.xr.getReferenceSpace(), pose = ref && frame.getViewerPose(ref); if (!pose) return; for (const v of pose.views) v.requestViewportScale(this.s); this.ok = true; },
+  reset() { let v = 1; try { v = parseFloat(localStorage.getItem('xrlab.dyn')) || 1; } catch (e) { /* storage off */ } this.s = clamp(v + 0.04, 0.7, 1); this.cap = 1; this.slow = this.good = this.hold = this.n = this.full = this.miss = 0; this.wait = 40; this.grew = this.ok = false; }, // starts near the size that ran well last time
+  apply(frame) {
+    if (!this.can()) return; const ref = renderer.xr.getReferenceSpace(), pose = ref && frame.getViewerPose(ref); if (!pose) return;
+    const full = this.n++ < 10; for (const v of pose.views) v.requestViewportScale(full ? 1 : this.s);
+    const c = renderer.xr.getCamera().cameras[0], w = c && c.viewport ? c.viewport.z : 0; // some browsers take the request and draw at full size anyway: then this control must not hold the other steps back
+    if (full) this.full = Math.max(this.full, w); else if (this.s < 0.97 && this.full) this.miss = w > this.full * 0.995 ? this.miss + 1 : 0;
+    this.ok = this.miss < 30;
+  },
+  save() { if (this.ok && this.n > 600) try { localStorage.setItem('xrlab.dyn', String(Math.round(this.s * 100) / 100)); } catch (e) { /* storage off */ } },
   step(dt, load) { // load = measured frame time / target; true while this control is still handling the slowdown
     if (!this.ok) return false;
     this.hold += dt; if (this.hold < 0.5) return this.s > 0.71;
-    if (load > 1.12) { this.good = 0; this.slow += dt; if (this.slow > 0.35 && this.s > 0.71) { this.cap = this.s - 0.04; this.s = Math.max(0.7, this.s - 0.08); this.slow = this.hold = 0; perf.ema = 0; perf.t = 0; } }
-    else { this.slow = 0; if (load < 1.05) this.good += dt; if (this.good > 6 && this.s < this.cap) { this.s = Math.min(this.cap, this.s + 0.04); this.good = this.hold = 0; } else if (this.good > 40) { this.cap = 1; this.good = 0; } }
+    if (load > 1.12) {
+      this.good = 0; this.slow += dt;
+      if (this.slow > 0.35 && this.s > 0.71) { if (this.grew) this.wait = Math.min(600, this.wait * 2); this.grew = false; this.cap = this.s - 0.04; this.s = Math.max(0.7, this.s - (load > 1.5 ? 0.14 : 0.08)); this.slow = this.hold = 0; perf.ema = 0; perf.t = 0; }
+    } else {
+      this.slow = 0; if (load < 1.05) this.good += dt;
+      if (this.good > 6 && this.s < this.cap) { this.s = Math.min(this.cap, this.s + 0.04); this.grew = true; this.good = this.hold = 0; } else if (this.good > this.wait) { this.cap = 1; this.good = 0; } // each failed try waits twice as long, so the picture does not stumble again and again
+    }
     return this.s > 0.71;
   }
 };
@@ -1093,6 +1121,7 @@ function xrPerfTick(dt) {
   }
 }
 function xrPerfEnd() { // remember for the next VR session
+  dynRes.save();
   const cur = xrScale.get();
   if (perf.lvl >= 2) xrScale.set(Math.max(0.8, cur - 0.1));
   else if (perf.lvl === 0 && perf.good > 60 && cur < 1) xrScale.set(Math.min(1, cur + 0.05));
@@ -2447,6 +2476,15 @@ async function checkXR() {
   else if (!window.isSecureContext) xrNote.textContent = 'XR은 https 주소에서만 켜져요. 지금은 화면 모드로 실행 중입니다.';
   else xrNote.textContent = '이 화면에서는 VR/AR을 켤 수 없어요. 갤럭시 XR·퀘스트3 브라우저에서 이 페이지를 직접 열면 버튼이 켜집니다.';
 }
+/* the headset changes heads in the middle of an experiment: when it is worn again after a break the bench comes to the new wearer */
+let awayT = 0;
+function reSeat() { if (!renderer.xr.isPresenting) return; placed = false; if (typeof IMM !== 'undefined' && IMM.on) setTimeout(immAnchor, 60); }
+function watchWearer(session) {
+  awayT = 0; session.addEventListener('visibilitychange', () => {
+    if (session.visibilityState === 'hidden') { awayT = performance.now(); return; }
+    if (session.visibilityState === 'visible' && awayT) { const gone = performance.now() - awayT; awayT = 0; if (gone > 3000) setTimeout(reSeat, 700); }
+  });
+}
 async function enterXR(mode) {
   ensureAudio(); if (deskObj) deskDrop();
   if (!EXP) { startEl.hidden = true; startExp(stSel.exp, stSel.level); }
@@ -2465,7 +2503,7 @@ async function enterXR(mode) {
   let nat = 1; try { if (window.XRWebGLLayer && XRWebGLLayer.getNativeFramebufferScaleFactor) nat = XRWebGLLayer.getNativeFramebufferScaleFactor(session) || 1; } catch (e) { /* not reported */ }
   xrRes = clamp(nat, 1, dynRes.can() ? 1.3 : 1.15) * xrScale.get(); dynRes.reset(); xrLook(true); warmAll();
   renderer.xr.setFramebufferScaleFactor(xrRes);
-  await renderer.xr.setSession(session);
+  await renderer.xr.setSession(session); watchWearer(session);
   if (QP.get('diag')) setTimeout(() => { if (renderer.xr.isPresenting) diagStart(); }, 5000);
   else setTimeout(() => { if (renderer.xr.isPresenting) howtoOpen(false); }, 1200);
   placed = false; markScreens();
