@@ -163,7 +163,7 @@ function ckVessel(X, name, c) {
     o.deskPose = (h, dt) => {
       let tg = null, bd = 9; for (const t of ckTargets(X, v)) { const q = t.mouth(_k2), e = Math.hypot(h.x - q.x, h.z - q.z), lim = Math.max(t.rm, 0.014) + 0.016; if (e < lim && e < bd) { bd = e; tg = t; } }
       if (tg !== o.tg) { o.tg = tg; if (tg) v.side = h.x >= tg.mouth(_k2).x ? 1 : -1; }
-      const want = o.squeeze && tg && v.s.ml > 0; if (want) { if (!(v.flow > 0.45)) v.tl = Math.min(2.2, v.tl + dt * (v.flow > 0.02 ? 0.5 : 2)); } else v.tl = Math.max(0, v.tl - dt * 4);
+      const want = o.squeeze && tg && v.s.ml > 0 && !c.keepIn; if (o.squeeze && c.keepIn) X.warn(c.keepIn); if (want) { if (!(v.flow > 0.45)) v.tl = Math.min(2.2, v.tl + dt * (v.flow > 0.02 ? 0.5 : 2)); } else v.tl = Math.max(0, v.tl - dt * 4);
       if (tg) { const m = tg.mouth(V3()); root.quaternion.setFromAxisAngle(_k1.set(0, 0, 1), v.side * v.tl); root.position.set(m.x + v.side * tg.rm * 0.25, m.y + 0.012, m.z).sub(_k1.set(-v.side * rm, H, 0).applyQuaternion(root.quaternion)); }
       else { root.quaternion.identity(); root.position.set(h.x, 0.03, h.z); }
     };
@@ -177,7 +177,7 @@ function ckVessel(X, name, c) {
       const sl = Math.hypot(sx, sz), col = X.d.color ? X.d.color(X, name, s) : null, C = col || [0.85, 0.94, 1, 0.28]; v.col = C;
       if (Math.abs(h - (v.sh || 0)) > 1e-5 || Math.abs(sx - v.sx) + Math.abs(sz - v.sz) > 0.004) { v.sh = h; v.sx = sx; v.sz = sz; if (h) shape(h, sx, sz); }
       liq.visible = h > 0.0003; mat.color.setRGB(C[0], C[1], C[2]); mat.opacity = C[3] ?? 0.3;
-      v.flow = 0; const o = v.o; if (!o || !ckHeld(o) || !h || sl < 0.1) { if (v.strOn) { v.strOn = false; X.FX.stream(name); } return; }
+      v.flow = 0; const o = v.o; if (c.keepIn && o && ckHeld(o) && h && h + rm * sl > H) { X.warn(c.keepIn); return; } if (!o || !ckHeld(o) || !h || sl < 0.1 || c.keepIn) { if (v.strOn) { v.strOn = false; X.FX.stream(name); } return; }
       const ex = u.y < 0.12 ? 1 : h + rm * sl - H; if (ex <= 0.0002) { if (v.strOn) { v.strOn = false; X.FX.stream(name); } return; }
       v.flow = clamp(ex / 0.012, 0.03, 1); const lip = ckLab(root, _k2.set(-u.x, 0, -u.z).normalize().multiplyScalar(rm).setY(H), V3());
       let dv = Math.min(s.ml, v.flow ** 1.4 * (c.rate || Math.max(6, full * 0.45)) * dt); const t = ckUnder(X, lip, v);
@@ -246,7 +246,7 @@ function ckJar(X, name, c) { // c: x, z, k (substance), col, lab, sub, lv
 /* holder of a powder. c: form 'spoon' | 'paper', cap (g), x, z, lab; the powder pours out when it is tilted over a vessel (or while squeezed) */
 function ckHolder(X, name, c) {
   const root = new THREE.Group(), pap = c.form === 'paper', ms = []; let q0, tip, seg, carry;
-  if (pap) { const sh = new THREE.PlaneGeometry(0.075, 0.075, 8, 8); sh.rotateX(-Math.PI / 2); const p = sh.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setY(i, 0.0012 + 3.2 * (x * x) + 1.2 * z * z); } sh.computeVertexNormals(); ms.push(ckMesh(root, sh, ckStd(0xfdfdf8, 0.9, { side: THREE.DoubleSide }))); tip = V3(0, 0.004, -0.037); seg = [V3(-0.03, 0.004, 0.02), V3(0.03, 0.004, 0.02)]; q0 = ckQ(); carry = ckQ(); }
+  if (pap) { const sh = new THREE.PlaneGeometry(0.075, 0.075, 8, 8); sh.rotateX(-Math.PI / 2); const p = sh.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setY(i, 0.0012 + 3.2 * (x * x) + 1.2 * z * z); } sh.computeVertexNormals(); ms.push(ckMesh(root, sh, ckStd(0xcfdcea, 0.9, { side: THREE.DoubleSide }))); tip = V3(0, 0.004, -0.037); seg = [V3(-0.03, 0.004, 0.02), V3(0.03, 0.004, 0.02)]; q0 = ckQ(); carry = ckQ(); }
   else { ms.push(ckMesh(root, ckBox(0.0055, 0.0016, 0.105), M.steel, 0, 0, 0.03)); const b = ckMesh(root, new THREE.SphereGeometry(0.0095, 22, 10, 0, 7, Math.PI / 2, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xdfe3e6, metalness: 1, roughness: 0.2, side: THREE.DoubleSide }), 0, 0.0008, -0.03); b.scale.set(0.85, 0.5, 1.35); ms.push(b); tip = V3(0, 0, -0.034); seg = [V3(0, 0, -0.02), V3(0, 0, 0.08)]; q0 = ckQ(0, c.yaw || 0, 0); carry = ckQ(0.12, 0, 0); }
   const heapM = ckStd(0xffffff, 0.95), heap = ckMesh(root, new THREE.SphereGeometry(1, 26, 10, 0, 7, 0, Math.PI / 2), heapM, 0, pap ? 0.0014 : -0.0006, pap ? 0 : -0.03); heap.visible = false; heap.userData.noRest = !pap;
   const Q = { name, c, root, heap, lv: c.lv, rel: 0, pour: 0, X }; Object.defineProperty(Q, 's', { get: () => X.S.hd[name] });
@@ -394,3 +394,29 @@ function ckRack(X, P, c) { // c: x, z, n, dx
 }
 /* let go near a slot: stand in it */
 function ckSnap(X, o, list, r = 0.03) { let b = null, bd = r; for (const s of list) { const e = Math.hypot(o.root.position.x - s.x, o.root.position.z - s.z); if (e < bd && !X.grabs.some(q => q !== o && !ckHeld(q) && isShown(q.root) && q.v && Math.hypot(q.root.position.x - s.x, q.root.position.z - s.z) < 0.006)) { bd = e; b = s; } } if (!b) return null; o.free = b.distanceTo(o.homeP) > 0.004; animTo(o, V3(b.x, b.y, b.z), new THREE.Quaternion(), 0.25); tick(1); looseCheck(); return b; }
+/* ---- wires and crocodile clips ---- S.clip[name] = id of the terminal it bites (null = free) */
+function ckWire(X, P, col, a, b, sag = 0.03) { // a(), b(): ends in lab space
+  const n = 18, m = new THREE.Mesh(new THREE.BufferGeometry(), ckStd(col, 0.55)); m.userData.noRest = true; m.frustumCulled = false; P.add(m); const pa = V3(9, 9, 9), pb = V3();
+  const step = () => { const A = a(), B = b(); if (A.distanceTo(pa) + B.distanceTo(pb) < 4e-4) return; pa.copy(A); pb.copy(B); const L = A.distanceTo(B), m1 = A.clone().lerp(B, 0.3), m2 = A.clone().lerp(B, 0.7), y = Math.max(0.004, Math.min(A.y, B.y) - sag * Math.max(0.2, 1 - L * 1.6)); m1.y = Math.max(y, m1.y - sag * 1.2); m2.y = Math.max(y, m2.y - sag * 1.2); m.geometry.dispose(); m.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([A, m1, m2, B]), n, 0.0015, 7); };
+  X.parts.push({ step, look() { pa.set(9, 9, 9); step(); } }); return m;
+}
+function ckClip(X, name, c) { // c: x, z, col, from: V3 (where its wire starts), ends: () => [{ id, p: V3, ok }], lv, label
+  const root = new THREE.Group(), mt = ckStd(c.col, 0.5), b = ckMesh(root, ckBox(0.011, 0.024, 0.009, 0.0025), mt, 0, 0.022, 0), j = ckMesh(root, ckBox(0.0055, 0.014, 0.007, 0.0012), M.steel, 0, 0.007, 0), hit = ckMesh(root, ckBox(0.03, 0.045, 0.03), new THREE.MeshBasicMaterial({ visible: false }), 0, 0.018, 0); hit.userData.noRest = true;
+  const C = { name, c, root }; const S = () => X.S.clip || (X.S.clip = {}); Object.defineProperty(C, 'on', { get: () => S()[name] || null });
+  const near = p => { let r = null, d = 0.032; for (const e of c.ends()) { if (Object.keys(S()).some(k => k !== name && S()[k] === e.id)) continue; const q = e.p.distanceTo(p); if (q < d) { d = q; r = e; } } return r; };
+  const o = C.o = ckTool(X, 'cclip', root, [b, j, hit], V3(c.x, 0.0045, c.z), ckQ(0, 0, Math.PI / 2), { lv: c.lv, tip: V3(0, 0, 0), seg: [V3(0, 0.004, 0), V3(0, 0.032, 0)], anchor: V3(0, 0.02, 0), lie: true, pickMsg: `${c.label} 집게를 들었어요. 단자에 대고 놓으면 물려요`, settle: () => { const e = near(root.position); if (!e) return false; recordUndo('집게 연결'); S()[name] = e.id; o.free = true; tick(1.3); log(`${c.label} 집게를 ${e.t || '단자'}에 연결했어요`, true); X.changed(); } });
+  o.deskPose = h => { let e = null, d = 0.035; for (const q of c.ends()) { const r = Math.hypot(q.p.x - h.x, q.p.z - h.z); if (r < d) { d = r; e = q; } } root.quaternion.identity(); if (e) root.position.copy(e.p); else root.position.set(h.x, 0.05, h.z); };
+  X.parts.push({ lv: c.lv, fresh(q) { q.clip = q.clip || {}; q.clip[name] = null; }, look() { C.was = null; }, step() { if (ckHeld(o)) { if (S()[name]) { S()[name] = null; X.changed(); } return; } const id = S()[name]; if (!id) return; const e = c.ends().find(q => q.id === id); if (!e || e.ok === false) { S()[name] = null; restFree(o, { lie: true }); return; } o.anim = null; root.position.copy(e.p); root.quaternion.copy(e.q || _kq.identity()); } });
+  C.wire = ckWire(X, c.lv == null ? X.G : X.L[c.lv], c.col, () => c.from, () => ckLab(root, _k3.set(0, 0.034, 0), V3())); return C;
+}
+/* bubbles that rise inside a narrow part: B.rate 0…1 */
+function ckRise(X, P, c) { // c: x, y, z, r (radius of the column), h, n, s (size), lv
+  const n = c.n || 24, m = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshPhysicalMaterial({ color: c.col || 0xffffff, transparent: true, opacity: 0.75, roughness: 0.05, clearcoat: 1, depthWrite: false }), n); m.frustumCulled = false; m.userData.noRest = true; m.renderOrder = 4; m.position.set(c.x || 0, c.y || 0, c.z || 0); m.count = 0; P.add(m); const B = { m, rate: 0, h: c.h, sp: c.sp || 1 };
+  X.parts.push({ lv: c.lv, step(dt, now) { const k = Math.round(n * clamp(B.rate, 0, 1)); if (!k && !m.count) return; m.count = k; const t = now / 1000 * B.sp; for (let i = 0; i < k; i++) { const u = (t * (0.8 + 0.4 * ((i * 7) % 5) / 5) + i * 0.618) % 1, a = i * 2.4 + t, q = c.r * 0.7 * Math.sqrt(((i * 13) % 11) / 11); m.setMatrixAt(i, _km.compose(_k1.set(Math.cos(a) * q, u * B.h, Math.sin(a) * q), _kq.identity(), _ks.setScalar((c.s || 0.0008) * (0.6 + 0.7 * u)))); } m.instanceMatrix.needsUpdate = true; } }); return B;
+}
+/* battery box with two posts. returns { plus, minus } in lab space */
+function ckBattery(X, P, c) { // c: x, z, label
+  const g = new THREE.Group(); g.position.set(c.x, 0, c.z); P.add(g); ckMesh(g, ckBox(0.062, 0.044, 0.034, 0.004), ckStd(0x23292c, 0.5), 0, 0.022, 0).receiveShadow = true; ckMesh(g, ckBox(0.063, 0.014, 0.035, 0.003), ckStd(0xd9822b, 0.5), 0, 0.036, 0); const l = csLabel(c.label || '9 V', null, 0.03, '#23292c', '#ffffff'); l.position.set(0, 0.016, 0.0176); g.add(l); blob(P, c.x, c.z, 0.1, 0.08, 0.4);
+  for (const [s, col, t] of [[-1, 0xd0342c, '+'], [1, 0x2a3034, '−']]) { ckMesh(g, ckCyl(0.0055, 0.0055, 0.009, 18), ckStd(col, 0.4), s * 0.018, 0.0485, 0); const q = csLabel(t, null, 0.011, s < 0 ? '#d0342c' : '#4a5a63', '#ffffff'); q.position.set(s * 0.018, 0.036, 0.0181); g.add(q); }
+  return { g, plus: V3(c.x - 0.018, 0.053, c.z), minus: V3(c.x + 0.018, 0.053, c.z) };
+}
