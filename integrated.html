@@ -1029,7 +1029,10 @@ function glideBegin(dt) {
   }
   for (const [o, r] of glide.run) {
     r.t += dt; const k = r.t / r.dur; if (k >= 1 || busy.has(o) || !isShown(o)) { glide.run.delete(o); r.to = null; continue; }
-    const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2; r.to = poseOf(o);
+    const to = poseOf(o); // still covering the same ground a frame later: it runs by itself (a fan, a rolling ball, wheels), it was not put there by the button
+    if (r.last && r.n < 3) { r.n++; const d0 = r.a.p.distanceTo(r.last.p), a0 = r.a.q.angleTo(r.last.q), d1 = to.p.distanceTo(r.last.p), a1 = to.q.angleTo(r.last.q); if ((d1 > 0.004 && d1 > 0.4 * d0) || (a1 > 0.03 && a1 > 0.4 * a0)) { glide.run.delete(o); r.to = null; continue; } }
+    if (!r.last) { r.n = 0; r.last = to; }
+    const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2; r.to = to;
     o.position.lerpVectors(r.a.p, r.to.p, e); o.quaternion.slerpQuaternions(r.a.q, r.to.q, e); o.scale.lerpVectors(r.a.s, r.to.s, e); r.now = poseOf(o);
   }
   if (glide.run.size) shadowDirty = true;
@@ -6071,7 +6074,7 @@ function oxWeigh() {
   const T = ox.tube, m = oxTubeMass();
   if (ox.stop.on) { log('고무마개를 빼고 시험관과 가루의 질량만 재요'); return; }
   if (T.T > 60) { log('시험관이 아직 뜨거워요. 충분히 식힌 뒤 재요 (빨리 감기로 기다릴 수 있어요)', true); return; }
-  if (!(T.xi > 0) && ox.mBefore == null && T.nCuO > 0 && T.nC > 0) { recordUndo('반응 전 질량 재기'); ox.mBefore = m; log(`반응 전 시험관과 가루의 질량: ${m.toFixed(3)} g`, true); }
+  if (!(T.xi > 0) && (ox.mBefore == null || Math.abs(ox.mBefore - m) > 5e-4) && T.nCuO > 0 && T.nC > 0) { recordUndo('반응 전 질량 재기'); ox.mBefore = m; log(`반응 전 시험관과 가루의 질량: ${m.toFixed(3)} g`, true); }
   else if (T.xi > 0 && T.heat > 120) { recordUndo('반응 후 질량 재기'); ox.mAfter = m; log(`반응 후 질량: ${m.toFixed(3)} g${ox.mBefore != null ? ` (반응 전보다 ${(ox.mBefore - m).toFixed(3)} g 줄었어요)` : ''}`, true); chime(); }
   else log(`시험관과 가루의 질량: ${m.toFixed(3)} g`);
   oxChanged();
@@ -6117,7 +6120,7 @@ function oxSteps() {
     const has = k => ox.trials.some(t => t.kind === k);
     return [{ t: '보안경·내열 장갑 착용하기', done: ox.gloves },
       { t: '산화 구리(Ⅱ)만 넣고 가열하기', done: has('CuO') }, { t: '숯가루만 넣고 가열하기', done: has('C') }, { t: '두 가루를 함께 넣고 가열하기', done: has('mix') },
-      { t: '매번 고무관 먼저 빼고 불 끄기', done: ox.trials.length >= 3 && ox.trials.every(t => t.safe), v: `${ox.trials.filter(t => t.safe).length}/${ox.trials.length}` },
+      { t: '매번 고무관 먼저 빼고 불 끄기', done: ['CuO', 'C', 'mix'].every(k => ox.trials.some(t => t.kind === k && t.safe)), v: `${['CuO', 'C', 'mix'].filter(k => ox.trials.some(t => t.kind === k && t.safe)).length}/3` },
       { t: '결과를 비교해 결론 빈칸 채우기', done: cs.correct }];
   }
   const base = [{ t: '보안경·내열 장갑 착용하기', done: ox.gloves },
@@ -6298,7 +6301,7 @@ ox.actions = () => [
   { id: 'ox-new', label: '새 시험관으로 다시', click: () => oxNewTube() },
   { id: 'center', label: renderer.xr.isPresenting ? '자리 맞추기' : '시점 초기화', click: recenter },
   { id: 'q', label: highQuality ? '고화질 켜짐' : '보통 화질', on: highQuality, click: () => userSetQuality(!highQuality) }];
-function oxNewTube() { recordUndo('새 시험관으로 다시'); if (state.level === 2) oxSaveTrial(); oxResetTube(); log('새 시험관과 석회수로 바꿨어요', true); oxChanged(); }
+function oxNewTube() { recordUndo('새 시험관으로 다시'); if (state.level === 2) oxSaveTrial(); oxResetTube(); ox.mBefore = null; ox.mAfter = null; log('새 시험관과 석회수로 바꿨어요', true); oxChanged(); }
 ox.bar = () => [
   { id: 'put', label: '내려놓기', disabled: !deskObj },
   { id: 'speed', label: `시간 ×${ox.speed}${ox.paused ? ' (정지)' : ''}` },
@@ -6429,7 +6432,9 @@ function caVesselAt(p, self) { // the narrowest upright vessel whose mouth p is 
 }
 
 /* ---- the chemistry & heat of one vessel ---- */
+function caRefill(v) { if (!v.washed) return; Object.assign(v, { washed: false, added: {}, waterIn: 0, react0: null, extent: 0, rec: null, maxT: 0, mx: -1e9, mn: 1e9, series: [], poured: false, wetMsg: false, stirMsg: false, stir: 0 }); }
 function caAddSolid(v, k, g) {
+  caRefill(v);
   if (k === 'CaO') { const S = CA_SUB.CaO; v.sol.CaO = (v.sol.CaO || 0) + g * S.purity; v.inert += g * (1 - S.purity); }
   else v.sol[k] = (v.sol[k] || 0) + g;
   v.added = v.added || {}; v.added[k] = (v.added[k] || 0) + g;
@@ -6508,6 +6513,7 @@ function caPourUpdate(v, dt) {
     v.water -= moved.water; v.prod -= moved.prod; v.inert -= moved.inert; for (const k in moved.dis) v.dis[k] -= moved.dis[k];
     if (lvol - dv < 0.3) { for (const k in v.sol) { if (v.sol[k] > 0 && tg && tg.v) tg.v.sol[k] = (tg.v.sol[k] || 0) + v.sol[k]; v.sol[k] = 0; } }
     if (tg.v) {
+      caRefill(tg.v);
       const t = tg.v, C0 = caHeatCap(t), Cm = moved.water * 4.18 + moved.prod * 74.09 * 1.18;
       t.T = (t.T * C0 + v.T * Cm) / Math.max(1e-6, C0 + Cm);
       t.water += moved.water; t.waterIn = (t.waterIn || 0) + moved.water; t.prod += moved.prod; t.inert += moved.inert; for (const k in moved.dis) t.dis[k] = (t.dis[k] || 0) + moved.dis[k];
@@ -6912,7 +6918,7 @@ function caDrawDia(force) {
   D.tex.needsUpdate = true;
 }
 function caSteps() {
-  const lv = state.level, cs = conclState(ca), [A, B, C] = ca.beakers, rec = v => !!v.rec;
+  const lv = state.level, cs = conclState(ca), [A, B, C] = ca.beakers, rec = v => ca.recs.some(r => r.id === v.id);
   if (lv === 1) { const ok = ca.trials.some(t => t.ok), O = ca.outer, cao = O.added && O.added.CaO || 0;
     return [{ t: '보안경·마스크·보호 장갑 착용하기', done: ca.gloves },
       { t: '발열 용기에 넣을 산화 칼슘 양 정하기', done: cao > 5, v: cao > 0 ? `${cao.toFixed(1)} g` : '' },
@@ -8624,7 +8630,7 @@ function ioSteps() {
       { t: '극을 바꿔 다시 관찰하기', done: new Set(R.map(r => r.plus)).size > 1 },
       { t: '결론 빈칸 채우기', done: cs.correct }]; }
   const has = (k, st) => io.obs0[k] && io.obs0[k][st];
-  const nPut = IO_KINDS.filter(k => io.wells.some(w => (w.solid[k] || 0) + (w.diss[k] || 0) > 0) || has(k, 'solid')).length, nSolid = IO_KINDS.filter(k => has(k, 'solid')).length, nSol = IO_KINDS.filter(k => has(k, 'sol') && !io.obs0[k].sol.contam).length;
+  const nPut = IO_KINDS.filter(k => io.wells.some(w => (w.solid[k] || 0) + (w.diss[k] || 0) > 0) || has(k, 'solid')).length, nSolid = IO_KINDS.filter(k => has(k, 'solid')).length, nSol = IO_KINDS.filter(k => has(k, 'sol') && (IO_SUB[k].ions || !io.obs0[k].sol.contam)).length;
   return [{ t: '보안경·실험용 장갑 착용하기', done: io.gear },
     { t: '6홈판에 네 가지 물질을 한 숟가락씩 넣기', done: nPut === 4, v: `${nPut}/4` },
     { t: '고체 상태에서 전도계 대 보기', done: nSolid === 4, v: `${nSolid}/4` },
@@ -10226,7 +10232,7 @@ function siAnalyze() {
     const O = c.length * 4 - e; return { c, e, cyc, kind, O, nSi: c.length, n3, avg: e * 2 / c.length };
   });
   si.deg = deg;
-  for (const gp of si.groups) { const K = SI_KIND[gp.kind], f = `Si${cbSub(gp.nSi)}O${cbSub(gp.O)}`.replace('Si₁', 'Si'), key = `${gp.kind}|${gp.nSi}`;
+  for (const gp of si.groups) { const K = SI_KIND[gp.kind], f = `Si${cbSub(gp.nSi)}O${cbSub(gp.O)}`, key = `${gp.kind}|${gp.nSi}`;
     if ((gp.kind === 'single' && (state.level === 1 || !S.built)) || gp.kind === 'other') continue;
     if (gp.kind === 'single' && S.recs.some(r => r.kind === 'single')) continue;
     if (!S.recs.some(r => r.key === key)) { S.recs.push({ key, kind: gp.kind, n: gp.nSi, shared: gp.e, f, ratio: gp.O / gp.nSi, avg: gp.avg }); if (gp.kind !== 'single') { chime(); log(`${K.name}: 사면체 ${gp.nSi}개 · 공유 산소 ${gp.e}개 → ${f} (Si:O = 1:${(gp.O / gp.nSi).toFixed(2)})`, true); } } }
@@ -10303,7 +10309,7 @@ si.update = function (dt, now) {
 };
 function siSteps() {
   const lv = state.level, cs = conclState(si), R = si.S.recs, has = k => R.some(r => r.kind === k), gr = si.groups || [];
-  if (lv === 1) { const ring = R.find(r => r.kind === 'ring'), dbl = R.find(r => r.kind === 'double'), big = Math.max(0, ...gr.map(g => g.nSi));
+  if (lv === 1) { const ring = R.find(r => r.kind === 'ring' && r.n === 6), dbl = R.find(r => r.kind === 'double' && r.n >= 10), big = Math.max(0, ...gr.map(g => g.nSi));
     return [{ t: '사면체 6개로 고리 만들기 (산소 2개씩 공유)', done: !!ring, v: ring ? ring.f : `${Math.min(6, big)}/6` },
       { t: '사면체 4개를 더 이어 고리 두 개 붙이기', done: !!dbl, v: dbl ? dbl.f : '' },
       { t: '공유 산소 수와 Si:O 비 비교하기', done: !!ring && !!dbl, v: ring && dbl ? `${ring.ratio.toFixed(2)} → ${dbl.ratio.toFixed(2)}` : '' },
@@ -11467,7 +11473,7 @@ function osStep(dt) {
   // observations
   if (osSeeing()) { const mv = osMeanV(); S.watch = (S.watch || 0) + dt;
     if (S.watch > 1.5) { if (lv === 0) { const add = (key, txt) => { if (!S.obs.includes(key)) { S.obs.push(key); S.recs.push({ lv, key, sol: osSolName(S.ext), txt, mv }); chime(); log(txt, true); osChanged(); } };
-        if (ce < 0.05 && mv > 0.97 && !S.obs.includes('plas')) add('normal', '정상 세포: 세포막이 세포벽에 붙어 있고, 액포가 자주색으로 가득 차 있어요');
+        if (ce < 0.05 && mv > 0.97 && (!S.obs.includes('plas') || S.obs.includes('back'))) add('normal', '정상 세포: 세포막이 세포벽에 붙어 있고, 액포가 자주색으로 가득 차 있어요');
         if (mv < 0.6) add('plas', '원형질 분리: 세포막이 세포벽에서 떨어지고 액포가 작아지며 색이 진해졌어요');
         if (S.obs.includes('plas') && mv > 0.95) add('back', '원형질 복귀: 증류수에서 물이 다시 들어가 세포막이 세포벽에 붙었어요'); } } }
   else S.watch = 0;

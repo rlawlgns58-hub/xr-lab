@@ -1021,7 +1021,10 @@ function glideBegin(dt) {
   }
   for (const [o, r] of glide.run) {
     r.t += dt; const k = r.t / r.dur; if (k >= 1 || busy.has(o) || !isShown(o)) { glide.run.delete(o); r.to = null; continue; }
-    const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2; r.to = poseOf(o);
+    const to = poseOf(o); // still covering the same ground a frame later: it runs by itself (a fan, a rolling ball, wheels), it was not put there by the button
+    if (r.last && r.n < 3) { r.n++; const d0 = r.a.p.distanceTo(r.last.p), a0 = r.a.q.angleTo(r.last.q), d1 = to.p.distanceTo(r.last.p), a1 = to.q.angleTo(r.last.q); if ((d1 > 0.004 && d1 > 0.4 * d0) || (a1 > 0.03 && a1 > 0.4 * a0)) { glide.run.delete(o); r.to = null; continue; } }
+    if (!r.last) { r.n = 0; r.last = to; }
+    const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2; r.to = to;
     o.position.lerpVectors(r.a.p, r.to.p, e); o.quaternion.slerpQuaternions(r.a.q, r.to.q, e); o.scale.lerpVectors(r.a.s, r.to.s, e); r.now = poseOf(o);
   }
   if (glide.run.size) shadowDirty = true;
@@ -1822,9 +1825,10 @@ function buildCons() {
   csBtn(csx.G1, '무리 확인', V3(0.355, 0.012, 0.245), 0xc0563a, csCheckGroup, 0.065);
   csFlat(CSG, '턴테이블', '금색 테두리를 잡고 돌려요', 0.3, 0.285, 0.08);
 }
+const csAtEye = () => { if (renderer.xr.isPresenting) return false; const e = csx.T.eyeL.clone(); csx.T.m.localToWorld(e); return camera.position.distanceTo(e) < 0.08; };
 csx.setLevel = function (lv) {
   csx.lvl = lv; csx.G0.visible = lv === 0; csx.G1.visible = lv === 1; csx.V.g.visible = lv === 0;
-  csx.recs = []; csx.cAns = {}; csx.done = {}; csx.lookup = {}; csx.sideSeen = {}; csx.eyeSeen = false; csx.t = 0; csx.tGo = 0; csx.ttT = 0; csx.tt = 0; csx.T.tt.rotation.y = 0;
+  csx.recs = []; csx.cAns = {}; csx.done = {}; csx.lookup = {}; csx.sideSeen = {}; csx.eyeSeen = false; csx.pastSeen = false; if (csAtEye()) { controls.maxPolarAngle = 1.5; recenter(); } csx.t = 0; csx.tGo = 0; csx.ttT = 0; csx.tt = 0; csx.T.tt.rotation.y = 0;
   csx.moved = new Set(); csx.reveal = false; csx.predOk = false; csx.grp = new Set(); csx.grpOk = false;
   csLoadSet(lv ? 'dip' : 'ori');
   if (lv === 1) { const S = CS_SET.dip; csx.Bd.pins.forEach((o, i) => { const p = csBoardXY(S, csPos(S, i, 0)); o.root.position.set(p.x, p.y, 0); }); csDrawBoard(); }
@@ -1856,7 +1860,7 @@ csx.update = function (dt, now) {
   if (csx.lvl === 0) csDrawView(false);
 };
 csx.needShadow = () => false;
-csx.onLeave = () => { controls.maxPolarAngle = 1.5; };
+csx.onLeave = () => { controls.maxPolarAngle = 1.5; if (csAtEye()) { csx.atEye = false; recenter(); csx.T.stars.forEach(o => { o.lab.visible = o.halo.visible = true; }); csx.T.eyeLab.visible = true; } };
 csx.conditionText = () => csx.lvl === 0 ? `${CS_SET[csx.set].n} · 턴테이블 ${Math.round(((csx.ttT / CS_R) % 360 + 360) % 360)}°` : `북두칠성 · ${csx.t === 0 ? '현재' : `${Math.round(Math.abs(csx.t) / 1000)}천 년 ${csx.t > 0 ? '뒤' : '전'}`}`;
 csx.readingText = () => { if (csx.lvl === 0) { const o = csx.sel != null ? csx.T.stars[csx.sel] : null; return o ? `${o.name} 모형 ${Math.round(csDistOf(o))}광년` : `맞춘 별 ${csx.checked.size}/${CS_SET[csx.set].st.length}`; } return `핀 ${csx.moved.size}/7 · 무리 ${csx.grp.size}개`; };
 csx.tableData = () => {
@@ -2094,6 +2098,7 @@ function snAfterAim() {
   const of = snOff();
   if (of.err < SN.okA) {
     if (!snx.filter) { if (!snx.danger) { snx.danger = true; snx.recs.push({ no: snx.recs.length + 1, lv: 0, k: 'danger' }); } snWarn('⚠ 위험! 태양 필터 없이 망원경이 태양을 향했어요. 실제로는 눈을 크게 다칠 수 있어요. 필터부터 끼워요'); }
+    else if (snx.danger) snWarn('안전하게 다시 해요. 망원경을 태양에서 멀리 돌렸다가, 필터를 끼운 채로 다시 겨눠요');
     else if (!snx.aimed) { snx.aimed = true; chime(); log('그림자가 가장 작은 원이 되었어요. 태양이 시야에 들어왔어요', true); }
   }
   snChanged();
@@ -2416,7 +2421,8 @@ snx.update = function (dt, now) {
     if (!snx.track) { snx.drift += dt * 0.125; shadowDirty = true; }
     if (snx.S.o.held || snx.S.o.desk || !snx.track) snPose();
     const of = snOff(); if (snx.mag && snx.filter && of.err < SN.okA && !snx.magSeen) { snx.magSeen = true; chime(); log('흑점 가운데의 가장 어두운 부분이 암부, 둘레의 덜 어두운 부분이 반암부예요. 광구에는 쌀알 무늬도 보여요', true); snChanged(); }
-    if (snx.filter && !snx.aimed && of.err < SN.okA && !snx.S.o.held && !snx.S.o.desk) snAfterAim();
+    if (snx.danger && snx.filter && of.err > 3) { snx.danger = false; snx.aimed = false; log('좋아요. 필터를 끼운 채로 태양을 다시 겨눠요', true); snChanged(); }
+    if (snx.filter && !snx.aimed && !snx.danger && of.err < SN.okA && !snx.S.o.held && !snx.S.o.desk) snAfterAim();
     if (!snx.filter && of.err < SN.okA && !snx.danger && !snx.S.o.held && !snx.S.o.desk) snAfterAim();
     const sg = `${snx.az.toFixed(3)}|${snx.el.toFixed(3)}|${snx.drift.toFixed(3)}`; if (sg !== snx.plSig) { snx.plSig = sg; snDrawPlate(); }
     snDrawView(false);
@@ -3117,8 +3123,9 @@ function bnTrend() {
   bnx.recs.push({ no: bnx.recs.length + 1, lv: 1, k: 'fit', n: bnx.plotted.size * 2, aMe: L.a, bMe: L.b, aLS: ls.a, bLS: ls.b });
   chime(); log(`추세선: log(L/L☉) = ${ls.a.toFixed(2)} log(M/M☉) ${ls.b >= 0 ? '+' : '−'} ${Math.abs(ls.b).toFixed(2)} → a ≈ ${ls.a.toFixed(1)} · 내가 맞춘 막대 기울기 ${L.a.toFixed(2)}`, true); bnChanged();
 }
+function bnFitNow() { const ls = bnLS(), L = bnLine(); return !!ls && Math.abs(L.a - ls.a) < 0.4 && Math.abs((L.a * 0.3 + L.b) - (ls.a * 0.3 + ls.b)) < 0.35; }
 function bnStarS() {
-  if (!bnx.fitOk) { bnWarn('먼저 막대를 점들의 경향에 맞춰요 (그래야 그 관계로 질량을 읽을 수 있어요)'); return; }
+  if (!bnFitNow()) { bnWarn('먼저 막대를 점들의 경향에 맞춰요 (그래야 그 관계로 질량을 읽을 수 있어요)'); return; }
   const L = bnLine(), ly = bnLogL(BN_S), lx = (ly - L.b) / L.a, m = Math.pow(10, lx);
   recordUndo('별 S 질량'); bnx.sMass = { ly, lx, m }; bnx.recs.push({ no: bnx.recs.length + 1, lv: 1, k: 'S', ly, lx, m });
   chime(); log(`주계열성 S (절대 등급 −5.2): log(L/L☉) = (4.83 + 5.2) ÷ 2.5 = ${ly.toFixed(2)} → 내 막대에서 log(M/M☉) = ${lx.toFixed(2)} → 질량 약 ${m.toFixed(1)} M☉`, true); bnChanged();
@@ -3938,7 +3945,7 @@ glx.update = function (dt) {
   }
 };
 glx.needShadow = () => false;
-glx.onLeave = () => { glx.obsOn = false; };
+glx.onLeave = () => { glx.obsOn = false; glx.btn.obs.userData.setText('관측'); };
 glx.conditionText = () => glx.lvl === 0 ? `${glSt().n} · 관측 ${Math.floor(glx.t)}일째` : `구상 성단 20개 · ${glx.view}`;
 glx.readingText = () => glx.lvl === 0 ? `자: P ${Math.pow(10, glx.lp).toFixed(1)}일 → M ${glPL(glx.lp).toFixed(2)}` : `중심까지 ${glDistC().toFixed(1)} kpc`;
 glx.tableData = () => {
@@ -4285,8 +4292,8 @@ dux.help = [
   '<b>심화</b>: 파장 손잡이(B~K)로 암흑 성운 버나드 68을 관측해요. [짙은 곳 표시]를 누르고 티끌이 가장 짙은 곳을 눌러요.',
   '노란 원의 별 S를 B·V·K 필터에서 각각 눌러 등급을 재고 [소광 보정]으로 거리를 비교해요. 되돌리기: Ctrl+Z'
 ];
-dux.snapshot = () => ({ recs: dux.recs.slice(), cAns: { ...dux.cAns }, meas: { ...dux.meas }, lvl0: dux.lvl0, sm: { ...dux.sm }, corr: dux.corr, coreOk: dux.coreOk, coreMark: dux.coreMark });
-dux.restore = s => { Object.assign(dux, { recs: s.recs.slice(), cAns: { ...s.cAns }, meas: { ...s.meas }, lvl0: s.lvl0, sm: { ...s.sm }, corr: s.corr, coreOk: s.coreOk, coreMark: s.coreMark }); duPose(); dux.vsig = performance.now(); duDrawCard(); markScreens(); renderBar(); drawerDirty = true; };
+dux.snapshot = () => ({ recs: dux.recs.slice(), cAns: { ...dux.cAns }, meas: { ...dux.meas }, lvl0: dux.lvl0, sm: { ...dux.sm }, corr: dux.corr, coreOk: dux.coreOk, coreMark: dux.coreMark, flt: dux.flt, band: dux.band });
+dux.restore = s => { Object.assign(dux, { recs: s.recs.slice(), cAns: { ...s.cAns }, meas: { ...s.meas }, lvl0: s.lvl0, sm: { ...s.sm }, corr: s.corr, coreOk: s.coreOk, coreMark: s.coreMark, flt: s.flt }); if (s.band !== dux.band) { dux.band = s.band; dux.redraw = true; } duPose(); dux.vsig = performance.now(); duDrawCard(); markScreens(); renderBar(); drawerDirty = true; };
 dux.onTidy = () => {};
 dux.howto = {
   hand: [{ i: 'pinch', t: '필터·티끌 손잡이', d: '집고 옆으로 밀어요' }, { i: 'poke', t: '측정', d: '버튼을 손끝으로 눌러요' }, { i: 'poke', t: '성운 사진 (심화)', d: '별 S나 짙은 곳을 손끝으로 눌러요' }],
@@ -4739,11 +4746,11 @@ function kpAreasToggle() {
 }
 function kpMeasure() {
   if (!kpDrawnNow() || !kpx.B.planet.visible) { kpWarn('[행성 돌리기]로 행성을 궤도에 올린 뒤 속력을 재요'); return; }
-  const s = kpSpeed(kpx.Mn), e = kpEcc(), q = KP.a * (1 - e), Q = KP.a * (1 + e), where = Math.abs(s.r - q) < 0.004 ? '근일점' : Math.abs(s.r - Q) < 0.004 ? '원일점' : '중간';
+  const s = kpSpeed(kpx.Mn), e = kpEcc(), q = KP.a * (1 - e), Q = KP.a * (1 + e), tolr = Math.min(0.004, KP.a * e * 0.3), where = e < 0.005 ? '원 궤도' : Math.abs(s.r - q) <= tolr ? '근일점' : Math.abs(s.r - Q) <= tolr ? '원일점' : '중간';
   recordUndo('속력 재기');
   kpx.recs.push({ no: kpx.recs.length + 1, lv: 0, k: 'v', e, r: s.r, v: s.v, where });
   if (e >= 0.3) { if (where === '근일점') kpx.vq = true; if (where === '원일점') kpx.vQ = true; }
-  tone(900, 1200, 0.05, 0.05); log(`${where}: 태양까지 ${(s.r * 100).toFixed(1)} cm, 속력 ${(s.v * 100).toFixed(1)} cm/s${e < 0.3 && where !== '중간' ? ' · 차이가 잘 보이도록 이심률 0.3 이상인 궤도에서 재 봐요' : ''}`, true);
+  tone(900, 1200, 0.05, 0.05); log(`${where}: 태양까지 ${(s.r * 100).toFixed(1)} cm, 속력 ${(s.v * 100).toFixed(1)} cm/s${e < 0.005 ? ' · 원에서는 어디서나 거리와 속력이 같아요' : e < 0.3 && where !== '중간' ? ' · 차이가 잘 보이도록 이심률 0.3 이상인 궤도에서 재 봐요' : ''}`, true);
   kpChanged();
 }
 function kpGoto(Mn) { if (!kpDrawnNow()) { kpWarn('먼저 타원을 그려요'); return; } kpx.Mn = Mn; kpx.run = false; kpx.areas = false; kpClearSec(); kpx.sectors = []; kpx.B.planet.visible = kpx.B.rad.visible = true; tick(0.7); kpChanged(); }

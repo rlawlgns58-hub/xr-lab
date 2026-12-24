@@ -997,7 +997,10 @@ function glideBegin(dt) {
   }
   for (const [o, r] of glide.run) {
     r.t += dt; const k = r.t / r.dur; if (k >= 1 || busy.has(o) || !isShown(o)) { glide.run.delete(o); r.to = null; continue; }
-    const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2; r.to = poseOf(o);
+    const to = poseOf(o); // still covering the same ground a frame later: it runs by itself (a fan, a rolling ball, wheels), it was not put there by the button
+    if (r.last && r.n < 3) { r.n++; const d0 = r.a.p.distanceTo(r.last.p), a0 = r.a.q.angleTo(r.last.q), d1 = to.p.distanceTo(r.last.p), a1 = to.q.angleTo(r.last.q); if ((d1 > 0.004 && d1 > 0.4 * d0) || (a1 > 0.03 && a1 > 0.4 * a0)) { glide.run.delete(o); r.to = null; continue; } }
+    if (!r.last) { r.n = 0; r.last = to; }
+    const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2; r.to = to;
     o.position.lerpVectors(r.a.p, r.to.p, e); o.quaternion.slerpQuaternions(r.a.q, r.to.q, e); o.scale.lerpVectors(r.a.s, r.to.s, e); r.now = poseOf(o);
   }
   if (glide.run.size) shadowDirty = true;
@@ -1887,7 +1890,7 @@ function setLift(l) {
   l = clamp(l, 0, 0.05);
   const now = performance.now(), dtl = (now - (deep.liftT || now)) / 1000; deep.liftT = now;
   if (dtl > 0 && dtl < 0.2) { const sp = (l - deep.lift) / dtl; if (sp > 0.18 && deep.comp.vol > 20 && !deep.fast) { deep.fast = true; log('칸막이를 너무 빨리 들어 올렸어요! 물이 세게 쏟아져 섞여요. 다음엔 천천히 들어 올려요', true); } }
-  if (deep.lift <= 0.003 && l > 0.003 && deep.phase === 'prep') startRun();
+  if (deep.lift <= 0.003 && l > 0.003 && deep.phase === 'prep') { startRun(); if (deep.phase === 'prep') l = 0; }
   deep.lift = l; deep.gate.root.position.y = DS.CY0 - 0.003 + l;
 }
 function startRun() {
@@ -3234,8 +3237,11 @@ function stRotate(src, ang) {
   M.dirty = [0, 0, NX - 1, NY - 1]; return M;
 }
 const stWav = x => 1.2 * Math.sin(x * 0.42) + 0.7 * Math.sin(x * 0.17 + 1.3);
+function stKeepFos(M) {
+  for (const f of M.fos) { const i = clamp(Math.round(f.y), 0, ST.NY - 1) * ST.NX + clamp(Math.round(f.x), 0, ST.NX - 1), L = M.rock[i] ? M.lay[i] : -1; if (L >= 0 && M.ev[L] && !(M.ev[L].had || []).includes(f.t)) M.ev[L] = { ...M.ev[L], had: [...(M.ev[L].had || []), f.t] }; }
+}
 function stErodeTo(M, lev) { // cut everything above a gently wavy surface at height lev
-  let any = 0; const NX = ST.NX;
+  stKeepFos(M); let any = 0; const NX = ST.NX;
   for (let x = 0; x < NX; x++) {
     const L = lev + stWav(x), top = stTop(M, x); if (top <= L) continue;
     for (let y = Math.max(0, Math.floor(L)); y < top; y++) { const i = y * NX + x; if (M.rock[i]) { M.rock[i] = 0; M.lay[i] = -1; M.unc[i] = 0; M.bas[i] = 0; any++; } }
@@ -3369,6 +3375,7 @@ function stSeq(M) {
     if ((e.k === 'tilt' || e.k === 'erode') && last && last.k === e.k) { if (e.k === 'tilt') last.ang += e.ang; map[i] = out.length - 1; return; }
     out.push({ k: e.k, rock: e.rock, ang: e.ang || 0, fos: new Set() }); map[i] = out.length - 1;
   });
+  M.ev.forEach((e, i) => { const t = out[map[i]]; if (t && e.had) for (const f of e.had) t.fos.add(f); });
   const loose = [];
   for (const f of M.fos) {
     const i = clamp(Math.round(f.y), 0, ST.NY - 1) * ST.NX + clamp(Math.round(f.x), 0, ST.NX - 1), L = M.lay[i];
@@ -3611,7 +3618,7 @@ function stButton(id) {
   if (stx.tiltAnim) return;
   if (id === 'tilt') {
     if (!M.rock.some(v => v)) { stWarn('기울일 지층이 없어요. 먼저 퇴적물을 부어요'); return; }
-    recordUndo('지층 기울이기'); M.curDep = -1;
+    recordUndo('지층 기울이기'); M.curDep = -1; stKeepFos(M);
     stx.tiltAnim = { from: M, ang: 0.2, t: 0, last: -1 }; tone(180, 120, 0.6, 0.05, 'sawtooth'); log('지각 변동! 지층이 기울어져요', true);
   } else if (id === 'up') {
     if (!M.sea) { stWarn('이미 해수면 위(육지)에 있어요'); return; }
@@ -4331,7 +4338,7 @@ function rkPour(k) {
 /* history of one specimen and the challenges */
 function rkStep(o, dev, to) {
   o.hist.push(to); o.steps = (o.steps || []).concat([RK_STEP[dev]]);
-  rkx.last = o;
+  rkx.last = o; { const c0 = rkx.chal[rkx.ci]; if (c0 && !c0.done && o.cStart == null && to === c0.from) { o.cStart = o.hist.length - 1; o.cStepStart = o.steps.length; } }
   rkx.recs.push({ no: rkx.recs.length + 1, lv: 0, k: 'step', step: RK_STEP[dev], to });
   const ch = rkx.chal[rkx.ci];
   if (ch && !ch.done && o.cStart != null && to === ch.to) {

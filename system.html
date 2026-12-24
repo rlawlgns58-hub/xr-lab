@@ -1025,7 +1025,10 @@ function glideBegin(dt) {
   }
   for (const [o, r] of glide.run) {
     r.t += dt; const k = r.t / r.dur; if (k >= 1 || busy.has(o) || !isShown(o)) { glide.run.delete(o); r.to = null; continue; }
-    const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2; r.to = poseOf(o);
+    const to = poseOf(o); // still covering the same ground a frame later: it runs by itself (a fan, a rolling ball, wheels), it was not put there by the button
+    if (r.last && r.n < 3) { r.n++; const d0 = r.a.p.distanceTo(r.last.p), a0 = r.a.q.angleTo(r.last.q), d1 = to.p.distanceTo(r.last.p), a1 = to.q.angleTo(r.last.q); if ((d1 > 0.004 && d1 > 0.4 * d0) || (a1 > 0.03 && a1 > 0.4 * a0)) { glide.run.delete(o); r.to = null; continue; } }
+    if (!r.last) { r.n = 0; r.last = to; }
+    const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2; r.to = to;
     o.position.lerpVectors(r.a.p, r.to.p, e); o.quaternion.slerpQuaternions(r.a.q, r.to.q, e); o.scale.lerpVectors(r.a.s, r.to.s, e); r.now = poseOf(o);
   }
   if (glide.run.size) shadowDirty = true;
@@ -1663,7 +1666,7 @@ crx.setLevel = function (lv) {
   crx.lvl = lv; crx.G0.visible = lv === 0; crx.G1.visible = lv === 1; crx.recs = []; crx.cAns = {};
   crx.ci = 0; crx.lat = 30; crx.res = {}; crx.jd = {}; crx.lres = {}; crx.trs = []; crx.roll = null; crx.T.ball.position.copy(crx.T.r0); crx.T.plat.rotation.y = 0; crPaperBase(); crPlaceMarker();
   crx.selBtns(); crx.drawCard(); crDrawBoard(true);
-  setTimeout(() => { if (EXP === crx) log(lv ? '위도 버튼을 누르면 원판이 그 위도의 지평면처럼 회전해요. [구슬 굴리기]로 휘는 정도를 재요' : '먼저 원판이 정지한 상태에서 [구슬 굴리기]를 눌러 봐요. 쇠구슬을 직접 잡아 경사면 꼭대기에 놓아도 돼요', true); }, 300);
+  setTimeout(() => { if (EXP === crx) log(lv ? '지구본의 흰 점을 위아래로 옮기면 원판이 그 위도의 지평면처럼 회전해요. [구슬 굴리기]로 휘는 정도를 재요' : '먼저 원판이 정지한 상태에서 [구슬 굴리기]를 눌러 봐요. 쇠구슬을 직접 잡아 경사면 꼭대기에 놓아도 돼요', true); }, 300);
 };
 crx.update = function (dt) {
   dt = Math.min(dt, 0.05); const w = crW(), T = crx.T; if (!heldBy(T.hand)) T.plat.rotation.y += w * dt;
@@ -1972,7 +1975,7 @@ function gfDrawBoard(force) {
       row(272, '흐름 속도', `${sp.toFixed(2)} m/s · ${sp > 1e-3 ? `${gfDir(s.u, s.v)}쪽` : '-'}`, '#1f9f5f'); row(312, '지형류 이론값', `${vg.toFixed(2)} m/s`);
       g.fillStyle = '#16231f'; g.font = `700 18px ${FONT}`; g.fillText(`경과 ${(s.t / 86400).toFixed(1)}일 · ${s.t < 6 * 86400 ? '평형을 찾아가는 중' : '지형류 평형 (힘의 합 ≈ 0)'}`, 40, 360);
       g.fillStyle = '#56635f'; g.font = `700 16px ${FONT}`; g.fillText('v = (1 / 2Ω sin φ) × g × (Δz / Δx)', 40, 400);
-    } else { g.fillStyle = '#a0a8a4'; g.font = `700 21px ${FONT}`; g.fillText('노란 부표를 해수면에 놓거나', 44, 150); g.fillText('[A]~[D] 버튼으로 띄워요', 44, 184); }
+    } else { g.fillStyle = '#a0a8a4'; g.font = `700 21px ${FONT}`; g.fillText('노란 부표를 해수면에 놓거나', 44, 150); g.fillText('A~D 지점을 눌러 띄워요', 44, 184); }
     gfDrawSpiral(g, 24, 452, 470, 380);
     g.fillStyle = '#16231f'; g.font = `800 26px ${FONT}`; g.fillText('해수면 높이와 지형류', 530, 54);
     gfDrawMap(g, 530, 76, 840, 370, true);
@@ -2295,8 +2298,8 @@ htx.bar = () => htx.lvl === 0 ? [{ id: 'm10', label: '값 −10' }, { id: 'm1', 
 htx.barAction = id => { const d = { m10: -10, m1: -1, p1: 1, p10: 10 }[id]; if (d) return htSet(d); if (id === 'nx') return htSel(null); if (/^g\d$/.test(id)) return htGH(+id[1]); };
 htx.hold = () => {};
 htx.help = ['<b>기본</b>: 분석판의 열수지 그림에서 빨간 테두리 빈칸을 눌러 고르고 손잡이를 밀어 값을 정해요. 오른쪽 세 상자(지구 전체·대기·지표)가 모두 ✓가 되면 성공이에요.', '3D 모형의 노란 점은 태양 복사, 빨간 점은 지구 복사예요. 값이 클수록 많이 흘러요.', '<b>심화</b>: 손잡이를 밀어 온실 기체 양을 바꿔요. 빨간 적외선이 초록 분자에 닿으면 잠시 흡수됐다가 아무 방향으로나 다시 나가요. 온도계가 멈추면 기록돼요.'];
-htx.snapshot = () => ({ recs: htx.recs.slice(), cAns: { ...htx.cAns }, val: { ...htx.val }, solved: htx.solved, recs2: { ...htx.recs2 } });
-htx.restore = s => { Object.assign(htx, { recs: s.recs.slice(), cAns: { ...s.cAns }, val: s.val, solved: s.solved, recs2: s.recs2 }); htLabels(); htx.vsig = performance.now(); htx.drawCard(); markScreens(); renderBar(); drawerDirty = true; };
+htx.snapshot = () => ({ recs: htx.recs.slice(), cAns: { ...htx.cAns }, val: { ...htx.val }, solved: htx.solved, recs2: { ...htx.recs2 }, gh: htx.gh });
+htx.restore = s => { Object.assign(htx, { recs: s.recs.slice(), cAns: { ...s.cAns }, val: s.val, solved: s.solved, recs2: s.recs2, gh: s.gh }); if (htx.lvl === 1) { htx.recT = false; htx.C.mol.forEach((m, k) => { m.visible = k < HT_GH[s.gh].m; }); } htLabels(); htx.vsig = performance.now(); htx.drawCard(); markScreens(); renderBar(); drawerDirty = true; };
 htx.onTidy = () => {};
 htx.howto = { hand: [{ i: 'poke', t: '빈칸 고르기·버튼', d: '분석판의 빈칸과 앞의 버튼을 손가락으로 눌러요' }], ctrl: [{ i: 'ray', t: '누르기', d: '광선으로 가리키고 트리거' }], mouse: [{ i: 'click', t: '빈칸·버튼', d: '분석판의 빈칸이나 앞의 버튼을 클릭' }] };
 
@@ -3331,7 +3334,7 @@ function poApply() {
   S.eyeGlow.material.color.setRGB(1, 0.96, 0.82).multiplyScalar(pox.xpl ? 0.25 : 1);
   pox.vsig = performance.now();
 }
-function poRotate(d) { pox.rot = ((pox.rot + d) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI); if (pox.slide && pox.xpl) { const S = pox.seen[pox.slide] || (pox.seen[pox.slide] = {}); S.turn = (S.turn || 0) + Math.abs(d); if (S.turn > Math.PI / 2 && !S.turnDone) { S.turnDone = true; log('재물대를 돌리면 광물마다 밝아졌다 어두워졌다 해요. 90°마다 한 번씩 가장 어두워지는 것이 "소광"이에요', true); poChanged(); } } poApply(); }
+function poRotate(d) { if (d) poClearMeas(); pox.rot = ((pox.rot + d) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI); if (pox.slide && pox.xpl) { const S = pox.seen[pox.slide] || (pox.seen[pox.slide] = {}); S.turn = (S.turn || 0) + Math.abs(d); if (S.turn > Math.PI / 2 && !S.turnDone) { S.turnDone = true; log('재물대를 돌리면 광물마다 밝아졌다 어두워졌다 해요. 90°마다 한 번씩 가장 어두워지는 것이 "소광"이에요', true); poChanged(); } } poApply(); }
 function poFocus(dz) {
   if (!pox.slide) { pox.z = clamp(pox.z + dz, 0, 1); poApply(); return; }
   const nz = pox.z + dz; if (nz > 0.97) { pox.z = 0.97; poApply(); poWarn('그만! 박편이 대물렌즈에 닿겠어요. 옆에서 간격을 보며 재물대를 내려 초점을 맞춰요'); return; }
@@ -3341,11 +3344,13 @@ function poFocus(dz) {
 function poMark() { if (!pox.slide || !poFocused()) return; const S = pox.seen[pox.slide] || (pox.seen[pox.slide] = {}); const k = pox.xpl ? 'xpl' : 'ppl'; if (!S[k]) { S[k] = true; poChanged(); } }
 function poNicol(on) { pox.xpl = on; tick(0.7); poApply(); log(on ? '직교 니콜: 상부 편광판을 넣었어요. 광물마다 간섭색이 보이고, 재물대를 돌리면 밝기가 바뀌어요' : '개방 니콜: 상부 편광판을 뺐어요. 광물 본래의 색과 모양, 쪼개짐을 봐요', true); poMark(); renderBar(); }
 function poMag(i) { pox.mag = i; plink(); poApply(); poClampPan(); log(`대물렌즈 ${i ? '10배' : '4배'} (총 배율 ${i ? 100 : 40}배, 시야 지름 약 ${PO_FOV[i]} mm)`, true); renderBar(); }
-function poClampPan() { const h = PO_FOV[pox.mag] / PO_MM / 2 + 0.02; pox.pan.x = clamp(pox.pan.x, h, 1 - h); pox.pan.y = clamp(pox.pan.y, h, 1 - h); poApply(); }
-function poPan(dx, dy) { if (!pox.slide) return poWarn('먼저 박편을 재물대에 올려요'); const s = PO_FOV[pox.mag] / PO_MM * 0.25; const c = Math.cos(pox.rot), sn = Math.sin(pox.rot); pox.pan.x += (c * dx - sn * dy) * s; pox.pan.y += (sn * dx + c * dy) * s; poClampPan(); tick(0.4); }
+const poClearMeas = () => { pox.meas = []; pox.measLast = null; };
+const PO_WIDE = '4배에서는 박편 전체가 한눈에 보여요. 10배로 바꾸면 박편을 옮겨 볼 곳을 고를 수 있어요';
+function poClampPan() { poClearMeas(); const h = pox.mag ? PO_FOV[pox.mag] / PO_MM / 2 + 0.02 : 0.5; pox.pan.x = clamp(pox.pan.x, h, 1 - h); pox.pan.y = clamp(pox.pan.y, h, 1 - h); poApply(); }
+function poPan(dx, dy) { if (!pox.slide) return poWarn('먼저 박편을 재물대에 올려요'); if (!pox.mag) return poWarn(PO_WIDE); const s = PO_FOV[pox.mag] / PO_MM * 0.25; const c = Math.cos(pox.rot), sn = Math.sin(pox.rot); pox.pan.x += (c * dx - sn * dy) * s; pox.pan.y += (sn * dx + c * dy) * s; poClampPan(); tick(0.4); }
 /* slides */
 function poPlace(k) {
-  const S = pox.S; if (pox.slide === k) { pox.slide = null; poSlideVis(); poApply(); log('박편을 상자에 돌려놓았어요', true); poChanged(); return; }
+  const S = pox.S; poClearMeas(); if (pox.slide === k) { pox.slide = null; poSlideVis(); poApply(); log('박편을 상자에 돌려놓았어요', true); poChanged(); return; }
   const r = PO_ROCK.find(q => q.k === k); if (!r.tProp) { poGen(r); const sm = pox.sl[r.k].children[1].material; sm.map = r.thumb; sm.color.set(0xffffff); sm.needsUpdate = true; }
   pox.slide = k; pox.zf = 0.55 + (snRand(r.seed + pox.place++)() - 0.5) * 0.25; pox.z = 0.1; pox.pan.set(0.5, 0.5);
   poSlideVis(); poApply(); plink(); log(`${r.n} 박편을 재물대에 올렸어요. 옆에서 간격을 보며 초점 조절 나사(또는 [초점] 버튼)로 초점을 맞춰요`, true); poChanged();
@@ -3467,7 +3472,7 @@ function buildPol() {
   const box = new THREE.Mesh(new RoundedBoxGeometry(0.12, 0.012, 0.15, 2, 0.004), new THREE.MeshStandardMaterial({ color: 0x5a4030, roughness: 0.7 })); box.position.set(0.0, 0.006, 0.03); POG.add(box);
   const bl = csLabel('박편 상자', '집어서 재물대에 올려요', 0.07); bl.rotation.x = -Math.PI / 2; bl.position.set(0.0, 0.0125, 0.125); POG.add(bl);
   pox.sl = {};
-  PO_ROCK.forEach((r, i) => { const m = poSlideMesh(r); m.position.set(0.0, 0.0135, -0.025 + i * 0.034); POG.add(m); pox.sl[r.k] = m; });
+  PO_ROCK.forEach((r, i) => { const m = poSlideMesh(r); r._sm = null; m.position.set(0.0, 0.0135, -0.025 + i * 0.034); POG.add(m); pox.sl[r.k] = m; });
   const z1 = 0.19, z2 = 0.245; pox.btn = {};
   poBtn(POG, '초점 미세 ▲', V3(-0.36, 0.012, z1), 0x4a5a6a, () => poFocus(0.02), 0.07);
   poBtn(POG, '초점 미세 ▼', V3(-0.285, 0.012, z1), 0x4a5a6a, () => poFocus(-0.02), 0.07);
@@ -3770,8 +3775,8 @@ rbx.bar = () => rbx.lvl === 0 ? RB_C.map((c, i) => ({ id: 'c' + i, label: c.sn, 
 rbx.barAction = id => { if (/^c\d$/.test(id)) return rbCond(+id[1]); if (id === 'mv') return rbMove(); };
 rbx.hold = () => {};
 rbx.help = ['<b>기본</b>: 회전 레버를 밀어 조건을 바꾸고 6초 동안 송홧가루(노랑)와 잉크(파랑)의 흐름을 관찰해요. 분석판에 원통과 함께 돌며 위에서 본 무늬가 그려져요.', '분석판 오른쪽 표에서 흐름 무늬(파동 없음 / 굽이 수)를 골라요.', '<b>심화</b>: 층층이 선 일기도에서 500 hPa 기압골·기압 마루, 300 hPa 제트류를 차례로 누르고, 지상 일기도에 고기압·저기압이 생길 곳을 예상해요. 그다음 [편서풍 파동 이동]으로 며칠 동안의 변화를 봐요.'];
-rbx.snapshot = () => ({ recs: rbx.recs.slice(), cAns: { ...rbx.cAns }, obs: { ...rbx.obs }, jd: { ...rbx.jd }, mk: { ...rbx.mk }, moved: rbx.moved });
-rbx.restore = s => { Object.assign(rbx, { recs: s.recs.slice(), cAns: { ...s.cAns }, obs: { ...s.obs }, jd: { ...s.jd }, mk: { ...s.mk }, moved: s.moved }); rbx.M.pl.s.m.material.map = rbx.mk.L != null ? rbx.sRev : rbx.sHid; rbx.M.pl.s.m.material.needsUpdate = true; rbPlaceMarks(); rbx.selBtns(); rbx.vsig = performance.now(); rbx.drawCard(); markScreens(); renderBar(); drawerDirty = true; };
+rbx.snapshot = () => ({ recs: rbx.recs.slice(), cAns: { ...rbx.cAns }, obs: { ...rbx.obs }, jd: { ...rbx.jd }, mk: { ...rbx.mk }, moved: rbx.moved, ci: rbx.ci });
+rbx.restore = s => { Object.assign(rbx, { recs: s.recs.slice(), cAns: { ...s.cAns }, obs: { ...s.obs }, jd: { ...s.jd }, mk: { ...s.mk }, moved: s.moved }); if (s.ci !== rbx.ci) { rbx.ci = s.ci; rbx.tt = 0; rbx.done = false; const c = RB_C[s.ci]; csSetLabel(rbx.T.lab, c.n, `온도 차 ${c.dT > 1 ? '크게' : '보통'}`); } rbx.M.pl.s.m.material.map = rbx.mk.L != null ? rbx.sRev : rbx.sHid; rbx.M.pl.s.m.material.needsUpdate = true; rbPlaceMarks(); rbx.selBtns(); rbx.vsig = performance.now(); rbx.drawCard(); markScreens(); renderBar(); drawerDirty = true; };
 rbx.onTidy = () => {};
 rbx.howto = { hand: [{ i: 'poke', t: '버튼·일기도', d: '손가락으로 버튼이나 일기도를 눌러요' }], ctrl: [{ i: 'ray', t: '누르기', d: '광선으로 가리키고 트리거' }], mouse: [{ i: 'click', t: '버튼·일기도·분석판', d: '클릭해서 골라요' }] };
 
@@ -4093,7 +4098,7 @@ function tdPhaseName(a) { const n = [[0, '삭'], [0.25, '상현'], [0.5, '망'],
 function tdExtrema(st, t0, t1) { const out = []; let p2 = tdLevel(st, t0 - 1 / 60), p1 = tdLevel(st, t0); for (let t = t0 + 1 / 60; t <= t1; t += 1 / 60) { const v = tdLevel(st, t); if (p1 > p2 && p1 >= v) out.push({ t: t - 1 / 60, h: p1, hi: true }); if (p1 < p2 && p1 <= v) out.push({ t: t - 1 / 60, h: p1, hi: false }); p2 = p1; p1 = v; } return out; }
 const tdFmt = t => { const d = Math.floor(t / 24), h = Math.floor(t % 24), m = Math.round((t % 1) * 60); const hh = m === 60 ? h + 1 : h, mm = m === 60 ? 0 : m; return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`; };
 const tdDur = h => `${Math.floor(h)}시간 ${Math.round((h % 1) * 60)}분`;
-const TD_DAY0 = 72; // "today" for 기본 = day 3 (the month starts at t = 0)
+const TD_DAY0 = 144; // "today" for 기본 = day 7, when high water comes about 50 min later each day (the month starts at t = 0)
 /* ================= 기본: 갯벌 모형 ================= */
 const TDT = { x0: -0.4, x1: 0.06, z0: -0.25, z1: -0.04, yb: 0.02, vs: 0.0085, Nx: 140, Nz: 64 };
 function tdTerrain(u, v) { // u 0..1 left->right, v 0..1 back(sea)->front(land); elevation m above datum
@@ -4556,10 +4561,10 @@ function tsPoseWater() {
 }
 function tsQuake() {
   if (tsx.quaked && !tsx.done) return tsWarn('지진 해일이 진행 중이에요. 끝난 뒤 [처음부터]를 눌러요');
-  recordUndo('지진 발생'); tsInit(); tsx.quaked = true; tsx.t = 0; tsx.arr = {}; tsx.alarm = false; tsx.done = false; tsx.shoreMax = 0; tsx.shoreMin = 0; tsx.flood = 0; tsx.T.ppl.forEach(o => { o.elev = undefined; });
+  recordUndo('지진 발생'); tsInit(); tsx.quaked = true; tsx.t = 0; tsx.arr = {}; tsx.alarm = false; tsx.done = false; tsx.shoreMax = 0; tsx.shoreMin = 0; tsx.flood = 0; tsx.result = null; tsx.T.ppl.forEach(o => tsPlace(o));
   tone(70, 45, 1.0, 0.14, 'sawtooth'); log('해저에서 큰 지진이 일어나 해저면이 솟아올랐어요. 바닷물 전체가 들어 올려져 파장이 매우 긴 해파(지진 해일)가 생겨요', true); tsChanged();
 }
-function tsRestart() { recordUndo('처음부터'); tsInit(); tsx.S.eta.fill(0); tsx.quaked = false; tsx.done = false; tsx.t = 0; tsx.arr = {}; tsx.alarm = false; tsx.flood = 0; tsx.T.ppl.forEach(o => { o.root.position.copy(o.home0); o.elev = undefined; o.free = false; }); tsPoseWater(); log('처음 상태로 돌아갔어요. 주민은 다시 마을에 있어요', true); tsChanged(); }
+function tsRestart() { recordUndo('처음부터'); tsInit(); tsx.S.eta.fill(0); tsx.quaked = false; tsx.done = false; tsx.t = 0; tsx.arr = {}; tsx.alarm = false; tsx.flood = 0; tsx.result = null; tsx.T.ppl.forEach(o => { o.root.position.copy(o.home0); o.elev = undefined; o.free = false; }); tsPoseWater(); log('처음 상태로 돌아갔어요. 주민은 다시 마을에 있어요', true); tsChanged(); }
 function tsSpeeds() {
   const a = tsx.arr, r = {}; if (a.D1 != null && a.D2 != null) { r.deep = 150000 / (a.D2 - a.D1); r.deepH = 4500; }
   if (a.S1 != null && a.S2 != null) { r.shelf = 30000 / (a.S2 - a.S1); let s = 0; for (let x = -40; x < -10; x++) s += 1 / Math.sqrt(9.8 * tsDepth(x + 0.5)); r.shelfC = 30 / s; r.shelfH = 30 / s * 30 / s / 9.8; }
@@ -4681,10 +4686,7 @@ function tsPaintBase(ev) {
   if (ev && ev.T) { for (let q = 0; q < NX * NY; q++) A.tData[q] = THREE.DataUtils.toHalfFloat(ev.T[q] > 1e8 ? 99 : Math.min(60, ev.T[q] / 3600)); A.tTex.needsUpdate = true; }
 }
 function tsEvent(k) {
-  if (tsx.lvl !== 1) return; const ev = TS_EV.find(e => e.k === k); recordUndo('사례 고르기'); tsx.ev = k; tsTravel(ev); tsPaintBase(ev); tsx.tn = 0; tsx.seen[k] = true; tsx.sel = null;
-  const A = tsx.A; A.epi.position.copy(tsLL(ev.lat, ev.lon, TSGB.R + 0.004)); A.epi.quaternion.setFromUnitVectors(V3(0, -1, 0), A.epi.position.clone().normalize().negate());
-  tsx.target = -(ev.lon + 90) * Math.PI / 180; // bring the epicenter to the front
-  csSetLabel(A.lab, `${ev.n} 지진 해일`, `규모 ${ev.mag} · ${ev.note}`); for (const e of TS_EV) tsx.ebtn[e.k].userData.sel(e.k === k);
+  if (tsx.lvl !== 1) return; const ev = TS_EV.find(e => e.k === k); recordUndo('사례 고르기'); tsx.seen[k] = true; tsShow(k);
   tone(70, 45, 0.8, 0.12, 'sawtooth'); log(`${ev.date} ${ev.note}에서 규모 ${ev.mag}의 지진이 일어났어요. 지진 해일이 퍼져 나가는 모습을 봐요. 빨간 선은 1시간마다의 이동 시간 등치선이에요`, true); tsChanged();
 }
 function tsPick(k) {
@@ -4807,7 +4809,7 @@ function buildTsu() {
 }
 tsx.setLevel = function (lv) {
   tsx.lvl = lv; tsx.G0.visible = lv === 0; tsx.G1.visible = lv === 1;
-  tsx.recs = []; tsx.cAns = {}; tsx.quaked = false; tsx.done = false; tsx.t = 0; tsx.arr = {}; tsx.alarm = false; tsx.shoreMax = 0; tsx.shoreMin = 0; tsx.flood = 0; tsx.result = null; tsx.ff = 1; tsx.acc = 0;
+  tsx.recs = []; tsx.cAns = {}; tsx.quaked = false; tsx.done = false; tsx.t = 0; tsx.arr = {}; tsx.alarm = false; tsx.shoreMax = 0; tsx.shoreMin = 0; tsx.flood = 0; tsx.result = null; tsx.saved = false; tsx.ff = 1; tsx.acc = 0;
   tsx.ffBtn.userData.setText('빨리 감기 ×2'); tsInit(); tsx.S.eta.fill(0); tsx.S.max.fill(0);
   tsx.T.ppl.forEach(o => { o.root.position.copy(o.home0); o.elev = undefined; o.free = false; }); tsPoseWater();
   tsx.read = {}; tsx.seen = {}; tsx.ev = null; tsx.sel = null; tsx.tn = 0; tsx.target = null;
@@ -4821,7 +4823,7 @@ tsx.update = function (dt) {
     if (tsx.quaked && !tsx.done) { tsx.acc += dt * 60 * tsx.ff; let n = 0; while (tsx.acc >= TS1.dt && n < 120) { tsStep(); tsx.acc -= TS1.dt; n++; }
       if (!tsx.alarm && tsx.t > 60) { tsx.alarm = true; tone(880, 660, 0.5, 0.08, 'square'); setTimeout(() => tone(880, 660, 0.5, 0.08, 'square'), 600); log('⚠ 지진파로 지진을 감지해 지진 해일 경보가 발령됐어요! 해안 마을 주민을 해발 10 m 이상 언덕이나 대피 건물 옥상으로 옮겨요', true); tsChanged(); }
       const sh = tsx.S.eta[TS1.N - 2]; tsx.flood += ((sh < 0 ? Math.max(sh, -4) : Math.min(sh * 1.25, 8.5)) - tsx.flood) * Math.min(1, dt * 3); tsPoseWater();
-      if (tsx.arr.shore != null && !tsx.result && tsx.flood > 2.5) { const n2 = tsx.T.ppl.filter(tsSafe).length; tsx.result = { n: n2, all: n2 === 5 }; if (n2 === 5) chime(); else tone(200, 120, 0.4, 0.08, 'sawtooth'); log(n2 === 5 ? '해일이 마을을 덮쳤지만 주민 모두 높은 곳에 있어 안전해요' : `해일이 마을을 덮쳤어요. ${5 - n2}명이 낮은 곳에 남아 있었어요`, true); tsChanged(); }
+      if (tsx.arr.shore != null && !tsx.result && tsx.flood > 2.5) { const n2 = tsx.T.ppl.filter(tsSafe).length; tsx.result = { n: n2, all: n2 === 5 }; if (n2 === 5) { tsx.saved = true; chime(); } else tone(200, 120, 0.4, 0.08, 'sawtooth'); log(n2 === 5 ? '해일이 마을을 덮쳤지만 주민 모두 높은 곳에 있어 안전해요' : `해일이 마을을 덮쳤어요. ${5 - n2}명이 낮은 곳에 남아 있었어요`, true); tsChanged(); }
       if (tsx.t > 75 * 60) { tsx.done = true; log('지진 해일이 지나갔어요. 부표 기록으로 속도를 비교해 봐요', true); tsChanged(); }
       tsx.slAcc = (tsx.slAcc || 0) + dt; if (tsx.slAcc >= 0.05 || tsx.done) { tsx.slAcc = 0; tsDrawSlab(); } }
     else if (tsx.slabSig !== tsx.vsig) { tsx.slabSig = tsx.vsig; tsDrawSlab(); }
@@ -4856,7 +4858,7 @@ tsx.conclusions = () => tsx.lvl === 0 ? [
 ];
 tsx.missions = function () {
   const cs = conclState(tsx), sp = tsSpeeds();
-  if (tsx.lvl === 0) return [['깊은 바다와 얕은 바다에서 지진 해일 속도 재기', sp.deep && sp.shelf], ['해안에서 높아지는 지진 해일 관찰하기', tsx.arr.shore != null && tsx.shoreMax > 3.2], ['주민 5명 모두 대피시키기', tsx.result && tsx.result.all], ['결론 빈칸을 모두 맞게 채우기', cs.correct]].map(([t, d]) => ({ t, done: !!d }));
+  if (tsx.lvl === 0) return [['깊은 바다와 얕은 바다에서 지진 해일 속도 재기', sp.deep && sp.shelf], ['해안에서 높아지는 지진 해일 관찰하기', tsx.arr.shore != null && tsx.shoreMax > 3.2], ['주민 5명 모두 대피시키기', tsx.saved], ['결론 빈칸을 모두 맞게 채우기', cs.correct]].map(([t, d]) => ({ t, done: !!d }));
   const nRead = Object.values(tsx.read).reduce((s, o) => s + Object.keys(o).length, 0);
   return [['관측소 4곳 이상의 도달 시간·최대 파고 읽기', nRead >= 4], ['두 가지 이상의 지진 해일 사례 비교하기', Object.keys(tsx.seen).length >= 2], ['결론 빈칸(대처 방안)을 모두 맞게 채우기', cs.correct]].map(([t, d]) => ({ t, done: !!d }));
 };
@@ -4878,8 +4880,8 @@ tsx.help = [
   '<b>심화</b>: 사례 버튼을 누르면 지구본에서 지진 해일이 퍼지고, 빨간 선이 1시간 간격 이동 시간 등치선이에요. 관측소 핀이나 분석판 표를 눌러 도달 시간과 최대 파고를 읽어요.',
   '지구본은 잡고 옆으로 움직이거나 [◀ 돌리기] [돌리기 ▶]로 돌려요. 되돌리기: Ctrl+Z'
 ];
-tsx.snapshot = () => ({ recs: tsx.recs.slice(), cAns: { ...tsx.cAns }, read: JSON.parse(JSON.stringify(tsx.read)), seen: { ...tsx.seen }, result: tsx.result });
-tsx.restore = s => { Object.assign(tsx, { recs: s.recs.slice(), cAns: { ...s.cAns }, read: s.read, seen: s.seen, result: s.result }); tsx.vsig = performance.now(); tsDrawCard(); markScreens(); renderBar(); drawerDirty = true; };
+tsx.snapshot = () => ({ recs: tsx.recs.slice(), cAns: { ...tsx.cAns }, read: JSON.parse(JSON.stringify(tsx.read)), seen: { ...tsx.seen }, result: tsx.result, ev: tsx.ev, sel: tsx.sel });
+tsx.restore = s => { Object.assign(tsx, { recs: s.recs.slice(), cAns: { ...s.cAns }, read: s.read, seen: s.seen, result: s.result }); if (tsx.lvl === 1 && s.ev !== tsx.ev) tsShow(s.ev); tsx.sel = s.sel; tsx.vsig = performance.now(); tsDrawCard(); markScreens(); renderBar(); drawerDirty = true; };
 tsx.onTidy = () => {};
 tsx.howto = {
   hand: [{ i: 'pinch', t: '주민 대피시키기', d: '사람 모형을 집어 언덕 위나 대피 건물 옥상에 놓아요' }, { i: 'poke', t: '버튼·관측소', d: '버튼과 지구본의 관측소 핀을 손가락으로 눌러요' }],
@@ -5281,7 +5283,7 @@ wvx.update = function (dt) {
     wvx.gust += (Math.random() - 0.5) * dt * 4; wvx.gust = clamp(wvx.gust, 0.4, 1.3);
     wvStepSim(dt); wvPoseSurf();
     const T = wvx.T, e = wvEtaAt(T.px, T.pz); T.fl.position.y = WVT.yw + e * WV_VIS; wvx.rec.push([wvx.simT, e]); if (wvx.rec.length > 600) wvx.rec.shift();
-    wvx.F.blades.rotation.x += dt * [0, 25, 45, 70][wvx.wind];
+    wvx.F.blades.rotation.x += dt * [0, 8, 16, 25][wvx.wind];
     // pieces
     wvx.P.forEach(p => { if (!p.float || p.held || deskObj === p) return; const r = p.root.position; const [u, v] = wvVelAt(r.x, r.z); const F = wvx.F, rx = r.x - F.root.position.x, rz = r.z - F.root.position.z, al = rx * F.dir[0] + rz * F.dir[1]; const drift = wvx.wind && al > 0 && al < 0.34 ? 0.0004 * wvx.wind : 0;
       const [ua, va] = wvVelAt(p.fx, p.fz); p.xi = (p.xi || 0) + (ua - (p.xi || 0) * 1.2) * dt; p.zi = (p.zi || 0) + (va - (p.zi || 0) * 1.2) * dt; void u; void v;
@@ -5344,7 +5346,7 @@ wvx.barAction = id => {
 };
 wvx.hold = () => {};
 wvx.help = [
-  '<b>기본</b>: 손선풍기를 잡아 수조 가장자리 아무 곳에나 두면 수조 쪽을 향해요. [바람 약·중·강]을 누르면 바람이 수면을 스치며 해파가 생겨요.',
+  '<b>기본</b>: 손선풍기를 잡아 수조 가장자리 아무 곳에나 두면 수조 쪽을 향해요. [바람 세기] 손잡이를 밀면 바람이 수면을 스치며 해파가 생겨요.',
   '수조 오른쪽의 수면 높이 측정 자(주황 부표)와 분석판 그래프로 파고와 주기를 읽어요. 바람을 4초 이상 불면 기록돼요.',
   '흰 스타이로폼 조각을 집어 물 위에 띄우면 파도에 따라 움직여요. 분석판에 위에서 본 움직임이 10배 확대되어 그려져요.',
   '<b>심화</b>: 파장·수심 손잡이를 밀어 파도 수로를 바꾸고 물 입자의 원·타원 운동을 봐요. [속도 재기]로 출발선에서 도착선(파장만큼)까지 걸린 시간으로 속도를 재요.',
@@ -5486,7 +5488,7 @@ function wmStepHL(dt) {
 }
 const WM_HC = { Nf: { n: '북반구 · 지표', msg: '저기압으로는 시계 반대 방향으로 불어 들어가고(수렴→상승, 구름), 고기압에서는 시계 방향으로 불어 나가요(하강→발산, 맑음)' }, Sf: { n: '남반구 · 지표', msg: '회전 방향이 북반구와 반대예요. 저기압은 시계 방향으로 불어 들어가고, 고기압은 시계 반대 방향으로 불어 나가요' }, N0: { n: '북반구 · 마찰 없음(상층)', msg: '바람이 등압선과 나란하게 돌기만 해서 수렴·발산이 거의 없어요' } };
 const WM_Q = [{ id: 'Lr', n: '저기압 주변 바람의 회전', o: ['시계 반대 방향', '시계 방향'], N: '시계 반대 방향', S: '시계 방향' }, { id: 'Lv', n: '저기압 중심의 공기', o: ['수렴 → 상승', '발산 → 하강'], N: '수렴 → 상승', S: '수렴 → 상승' }, { id: 'Hr', n: '고기압 주변 바람의 회전', o: ['시계 반대 방향', '시계 방향'], N: '시계 방향', S: '시계 반대 방향' }, { id: 'Hv', n: '고기압 중심의 공기', o: ['수렴 → 상승', '발산 → 하강'], N: '발산 → 하강', S: '발산 → 하강' }];
-function wmHLset(hemi, fric) { if (wmx.lvl !== 1) return; recordUndo('조건'); wmx.hemi = hemi; wmx.fric = fric; wmx.hl = { t: 0, done: false }; wmx.C.p.forEach(p => { p.on = false; }); csSetLabel(wmx.C.lab, `${hemi === 'N' ? '북반구' : '남반구'} · ${fric ? '지표 (마찰 있음)' : '마찰 없음 (상층)'}`, ''); plink(); wmx.selBtns(); wmx.changed(); }
+function wmHLset(hemi, fric) { if (wmx.lvl !== 1) return; recordUndo('조건'); wmx.hemi = hemi; wmx.fric = fric; wmx.obs = null; wmx.hl = { t: 0, done: false }; wmx.C.p.forEach(p => { p.on = false; }); csSetLabel(wmx.C.lab, `${hemi === 'N' ? '북반구' : '남반구'} · ${fric ? '지표 (마찰 있음)' : '마찰 없음 (상층)'}`, ''); plink(); wmx.selBtns(); wmx.changed(); }
 /* ---------- board ---------- */
 function wmBoardClick(px, py) {
   wmDrawBoard(true); const hit = (wmx.boxes || []).find(b => px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h); if (!hit) return;
@@ -5546,7 +5548,7 @@ function buildWmap() {
 wmx.setLevel = function (lv) {
   sxAutoShadow(wmx);
   wmx.lvl = lv; wmx.G0.visible = lv === 0; wmx.G1.visible = lv === 1; wmx.recs = []; wmx.cAns = {};
-  wmx.dir = {}; wmx.chk = {}; wmx.sel = 'sP'; wmx.seen = false; wmx.hobs = {}; wmx.qa = {}; wmResetParcels(); wmx.hemi = 'N'; wmx.fric = true; wmx.hl = { t: 0, done: false }; wmx.C.p.forEach(p => { p.on = false; }); csSetLabel(wmx.C.lab, '북반구 · 지표 (마찰 있음)', '');
+  wmx.dir = {}; wmx.chk = {}; wmx.sel = 'sP'; wmx.seen = false; wmx.hobs = {}; wmx.qa = {}; wmResetParcels(); wmx.hemi = 'N'; wmx.fric = true; wmx.obs = null; wmx.hl = { t: 0, done: false }; wmx.C.p.forEach(p => { p.on = false; }); csSetLabel(wmx.C.lab, '북반구 · 지표 (마찰 있음)', '');
   wmx.selBtns(); wmx.drawCard(); wmDrawBoard(true);
   setTimeout(() => { if (EXP === wmx) log(lv ? '지표 근처 공기가 고기압에서 저기압으로 어떻게 움직이는지 봐요. 저기압 중심에서 공기는 어디로 갈까요?' : '아래층이 지상 일기도, 위층이 500 hPa 상층 일기도예요. A 주변을 눌러 기압 경도력 방향부터 정해 봐요', true); }, 300);
 };
@@ -5580,6 +5582,13 @@ wmx.restore = s => { Object.assign(wmx, { recs: s.recs.slice(), cAns: { ...s.cAn
 wmx.onTidy = () => {};
 wmx.howto = { hand: [{ i: 'poke', t: '화살표 놓기', d: '일기도의 A·A′ 주변을 손가락으로 누르면 그 방향으로 화살표가 놓여요' }, { i: 'poke', t: '버튼·분석판', d: '손가락으로 눌러요' }], ctrl: [{ i: 'ray', t: '누르기', d: '광선으로 일기도나 버튼을 가리키고 트리거' }], mouse: [{ i: 'click', t: '화살표 놓기', d: '일기도의 A·A′ 주변을 클릭' }, { i: 'click', t: '버튼·분석판', d: '버튼이나 분석판의 칸을 클릭' }] };
 
+/* puts one tsunami case (or none) on the globe */
+function tsShow(k) {
+  const A = tsx.A, ev = TS_EV.find(e => e.k === k); tsx.ev = k || null; tsx.tn = 0; tsx.sel = null; for (const e of TS_EV) tsx.ebtn[e.k].userData.sel(e.k === k);
+  if (!ev) { tsPaintBase(null); A.tData.fill(THREE.DataUtils.toHalfFloat(99)); A.tTex.needsUpdate = true; tsx.target = null; csSetLabel(A.lab, '지진 해일 사례를 고르세요', '아래 버튼'); return; }
+  tsTravel(ev); tsPaintBase(ev); A.epi.position.copy(tsLL(ev.lat, ev.lon, TSGB.R + 0.004)); A.epi.quaternion.setFromUnitVectors(V3(0, -1, 0), A.epi.position.clone().normalize().negate());
+  tsx.target = -(ev.lon + 90) * Math.PI / 180; csSetLabel(A.lab, `${ev.n} 지진 해일`, `규모 ${ev.mag} · ${ev.note}`);
+}
 /* ================= parts moved by hand (instead of ± buttons) ================= */
 function buildHands() {
   const z1 = 0.205, z2 = 0.255;
@@ -5633,7 +5642,7 @@ function buildHands() {
         done() { if (m.position.distanceTo(st) < 0.075) { m.position.copy(home); if (pox.slide !== r.k) { o.put = true; poPlace(r.k); } } else animTo(o, home.clone(), new THREE.Quaternion(), 0.4); }, tap() { if (!o.put && pox.slide !== r.k) poPlace(r.k); o.put = false; } }); }
     const hs = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.008, 0.026), new THREE.MeshBasicMaterial({ visible: false })); hs.position.y = 0.007; hs.userData.noRest = true; S.stage.add(hs); let lp = null;
     dragPart(pox, [hs], { root: hs, seg: [V3(-0.03, 0, 0), V3(0.03, 0, 0)], plane: 'y', msg: '재물대 위 박편을 잡았어요. 조금씩 밀어 볼 곳을 십자선에 맞춰요', at: () => hs.getWorldPosition(V3()).applyMatrix4(labInv),
-      move(p, dt, first) { if (first || !lp) { lp = p.clone(); return; } const a = -pox.rot, dx = p.x - lp.x, dz = p.z - lp.z; lp.copy(p); pox.pan.x -= (Math.cos(a) * dx + Math.sin(a) * dz) / 0.022 * 0.35; pox.pan.y -= (-Math.sin(a) * dx + Math.cos(a) * dz) / 0.018 * 0.35; poClampPan(); }, done() { lp = null; poChanged(); } });
+      move(p, dt, first) { if (first || !lp) { lp = p.clone(); if (!pox.mag) poWarn(PO_WIDE); return; } const a = -pox.rot, dx = p.x - lp.x, dz = p.z - lp.z; lp.copy(p); pox.pan.x -= (Math.cos(a) * dx + Math.sin(a) * dz) / 0.022 * 0.35; pox.pan.y -= (-Math.sin(a) * dx + Math.cos(a) * dz) / 0.018 * 0.35; poClampPan(); }, done() { lp = null; poChanged(); } });
     (pox.rails || (pox.rails = [])).push({ pose() { hs.visible = !!pox.slide; S.slideHolder.position.set((0.5 - pox.pan.x) * 0.022, 0.0045, (0.5 - pox.pan.y) * 0.018); } });
     const uh = new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.022, 0.034), new THREE.MeshBasicMaterial({ visible: false })); uh.userData.noRest = true; S.upPol.add(uh);
     const x0 = C.x, x1 = C.x + 0.03;
