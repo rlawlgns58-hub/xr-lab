@@ -1854,7 +1854,7 @@ const PTR = { on: 0x00d68f, off: 0xffffff, dark: 0x10211c, slip: Math.tan(2.2 * 
 const _ptO = V3(), _ptD = V3(), _ptE = V3(), _ptF = V3(), _ptC = V3(), _ptN = V3(), _ptQ = new THREE.Quaternion();
 function ptrMake(st) {
   const mat = (color, o) => new THREE.MeshBasicMaterial({ color, toneMapped: false, fog: false, ...o });
-  st.aim = { o: V3(), d: V3(0, 0, -1), ok: false, t: -1 };
+  st.aim = { o: V3(), d: V3(0, 0, -1), ok: false, t: -1, show: 0, rest: 0, rest0: V3(0, 0, -1) };
   st.ray = new THREE.Group(); st.ray.visible = false; scene.add(st.ray);
   st.rayCore = new THREE.Mesh(PTR.tube, mat(PTR.on)); const edge = new THREE.Mesh(PTR.tube, mat(PTR.dark, { side: THREE.BackSide })); edge.scale.set(1.8, 1.8, 1); st.ray.add(edge, st.rayCore);
   const over = { depthTest: false, depthWrite: false, transparent: true }; // transparent: drawn after everything else
@@ -1873,7 +1873,7 @@ function ptrBeam(st, p, color) {
 }
 /* where the hand points, steadied: small shakes are smoothed out, real movement passes straight through */
 function ptrAim(st, dt) {
-  const A = st.aim, now = performance.now(); let ok = st.ctrl.visible;
+  const A = st.aim, now = performance.now(); let ok = st.ctrl.visible && !(st.isHand && !jw(st, 'wrist', _ptE)); // a hand out of the cameras' sight points nowhere
   if (ok) { _ptO.setFromMatrixPosition(st.ctrl.matrixWorld); _ptD.set(0, 0, -1).transformDirection(st.ctrl.matrixWorld); }
   else if (st.isHand) { // the headset gives no pointing direction: use the line from the shoulder through the fingers
     const t = jw(st, 'thumb-tip', _ptO), i = jw(st, 'index-finger-tip', _ptD);
@@ -1907,15 +1907,24 @@ function ptrSnap(st, far) {
   }
   return best;
 }
-const ptrLive = h => !!(h && (h.button || h.obj));
-function ptrShow(st, hit, gap) {
-  if (st.holding || !st.aim.ok) return ptrHide(st);
-  const live = ptrLive(hit), h = hit || ptrMiss(st);
-  if (st.isHand && !live) { // an idle hand at the bench: no beam in the way of the work
-    const f = _ptC.subVectors(h.point, camWorld).normalize(), g = _ptN.set(0, 0, -1).applyQuaternion(renderer.xr.getCamera().getWorldQuaternion(_ptQ));
-    if (h.dist < 0.2 || f.dot(g) < 0.7) return ptrHide(st);
+const ptrLive = h => !!(h && (h.button || h.obj)), ptrBtn = h => !!(h && (h.button || (h.obj && h.obj.onClick)));
+const ptrGaze = p => _ptC.subVectors(p, camWorld).normalize().dot(_ptN.set(0, 0, -1).applyQuaternion(renderer.xr.getCamera().getWorldQuaternion(_ptQ))); // cosine between the face and a spot
+function ptrClose(st) { // on the way to a small button: within 10 degrees of it
+  for (const m of [...(ZOOMV.open ? ZOOMV.open.picks.slice(1) : []), ...ZOOMV.btns]) if (isShown(m) && _ptE.subVectors(m.getWorldPosition(_ptC), st.aim.o).normalize().dot(st.aim.d) > 0.985) return true;
+  return false;
+}
+/* the mark is there only while it helps: never while working with an apparatus, never where the wearer is not looking, and it leaves a resting hand.
+   updateInput hides it at the start of every frame, so nothing can stay behind */
+function ptrShow(st, hit, gap, dt) {
+  const A = st.aim; if (st.holding || !A.ok) { A.show = 0; return; }
+  const live = ptrLive(hit), btn = ptrBtn(hit), h = hit || ptrMiss(st);
+  if (A.rest0.angleTo(A.d) > 0.026) { A.rest0.copy(A.d); A.rest = 0; } else A.rest += dt;
+  if (!st.isHand) { if (!live) { ptrBeam(st, _ptE.copy(A.d).multiplyScalar(Math.min(h.dist, 0.45)).add(A.o), PTR.off); return; } }
+  else {
+    const g = ptrGaze(h.point), busy = inputs.some(s => s.holding), f = handFrame(st), near = f && findNear(_ptO.setFromMatrixPosition(f), 0.04, st);
+    const ok = !near && (btn ? g > 0.84 && A.rest < 4 : !busy && (hit && hit.obj ? g > 0.88 && h.dist > 0.22 && A.rest < 2.5 : g > 0.9 && A.rest < 1.2 && h.dist > 0.2 && ((hit && hit.screen) || ptrClose(st))));
+    A.show = ok ? A.show + dt : 0; if (A.show < 0.08) return;
   }
-  if (st.isHand) { const f = handFrame(st); if (f && findNear(_ptO.setFromMatrixPosition(f), 0.04, st)) return ptrHide(st); } // close enough to pick up directly
   const eye = h.point.distanceTo(camWorld), color = live ? PTR.on : PTR.off, squeeze = st.isHand && gap != null ? 0.6 + 0.4 * clamp((gap - 0.018) / 0.045, 0, 1) : 1;
   const r = h.size ? Math.max(h.size * 1.45, eye * 0.014) * (0.85 + 0.15 * squeeze) : Math.max(0.005, eye * (live ? 0.0135 : 0.0125)) * squeeze;
   ptrRing(st, h.point, r, color, true); ptrBeam(st, h.point, color);
@@ -1994,7 +2003,8 @@ function rayHit(st) {
     }
     if (h.object.userData.owner) { hit = { point: h.point, dist: h.distance, obj: h.object.userData.owner }; break; }
   }
-  return ptrLive(hit) ? hit : ptrSnap(st, hit ? hit.dist : 8) || hit;
+  if (!ptrLive(hit)) hit = ptrSnap(st, hit ? hit.dist : 8) || hit;
+  return st.isHand && ptrBtn(hit) && ptrGaze(hit.point) < 0.8 ? null : hit; // a button far from where the wearer looks is not meant
 }
 function press(st, b) {
   const f = handFrame(st); if (!f) return;
@@ -2100,7 +2110,7 @@ function updateHandViz(st) {
 }
 function updateInput(st, dt) {
   st.ctrl.updateMatrixWorld(true); st.grip.updateMatrixWorld(true); st.hand.updateMatrixWorld(true);
-  st.hover = null;
+  st.hover = null; ptrHide(st);
   if (!st.source) return;
   st.pokeCool = Math.max(0, st.pokeCool - dt); ptrAim(st, dt);
   if (st.isHand) {
@@ -2134,7 +2144,7 @@ function updateInput(st, dt) {
   if (st.isHand && st.nearScr) { // finger close to a screen: show exactly where the fingertip will touch, no pointer ray
     const n = st.nearScr; st.ray.visible = false;
     const k = clamp(n.z / 0.12, 0, 1);
-    ptrRing(st, n.lp.setZ(0.002).applyMatrix4(n.s.mesh.matrixWorld), 0.0095 - 0.0045 * k, n.b ? PTR.on : PTR.off, false);
+    if (n.b || n.z < 0.05) ptrRing(st, n.lp.setZ(0.002).applyMatrix4(n.s.mesh.matrixWorld), 0.0095 - 0.0045 * k, n.b ? PTR.on : PTR.off, false);
     if (n.b) st.hover = { s: n.s, id: n.b.id };
     return;
   }
@@ -2144,7 +2154,7 @@ function updateInput(st, dt) {
     const t2 = jw(st, 'thumb-tip', _a), i2 = jw(st, 'index-finger-tip', _b), now = performance.now();
     if (t2 && i2) { gap = t2.distanceTo(i2); if (gap > 0.035) { st.stableHit = hit; st.stableT = now; } else if (now - st.stableT < PTR.keep && !st.holding) hit = st.stableHit; }
   } else if (st.pinch) gap = 0;
-  ptrShow(st, hit, gap);
+  ptrShow(st, hit, gap, dt);
   if (hit && hit.screen && hit.button) st.hover = { s: hit.screen, id: hit.button };
   if (hit && hit.obj && hit.obj.onClick) st.hov3 = hit.obj;
 }
