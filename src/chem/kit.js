@@ -10,7 +10,75 @@ const ckDrop = o => { if (o.held) { const st = o.held; st.holding = null; o.held
 const ckLab = (obj, l, out = V3()) => { obj.updateWorldMatrix(true, false); return out.copy(l).applyMatrix4(obj.matrixWorld).applyMatrix4(labInv); };
 const ckQ = (x = 0, y = 0, z = 0) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z));
 const ckStd = (c, r = 0.6, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: r, ...o });
-const ckLiq = (c = [0.85, 0.94, 1], a = 0.3) => new THREE.MeshPhysicalMaterial({ color: new THREE.Color(...c), transparent: true, opacity: a, roughness: 0.04, clearcoat: 1, depthWrite: false, envMapIntensity: 1.2, side: THREE.DoubleSide });
+/* ---- how glass, liquids and powders look ----
+   Glass: clear where one looks straight through it, brighter along the outline where the wall is seen edge-on, with the room's lights mirrored in it.
+   One cheap pass, the same on a headset and on a computer. */
+const ckGlassFx = (m, tint = [0.8, 0.9, 0.9], base = 0.035, edge = 0.5) => {
+  m.onBeforeCompile = s => {
+    s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `{
+      float fz = 1.0 - abs(dot(normalize(vViewPosition), normal)); float ga = ${base.toFixed(3)} + ${edge.toFixed(3)} * pow(fz, 3.0);
+      vec3 sp = totalSpecular; float sl = clamp(max(sp.r, max(sp.g, sp.b)), 0.0, 1.0) * (0.35 + 0.65 * fz); float a = clamp(ga + sl, 0.0, 1.0);
+      outgoingLight = (mix(vec3(${tint.map(v => v.toFixed(3)).join(',')}), vec3(0.3, 0.37, 0.38), 0.75 * smoothstep(0.8, 0.97, fz)) * ga + sp * (0.35 + 0.65 * fz)) / max(a, 0.001); diffuseColor.a = a; }
+    #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => 'ckglass' + tint + base + edge; return m;
+};
+M.glassHi = M.glassLo = ckGlassFx(new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.03, transparent: true, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.5, specularIntensity: 1 }));
+M.pipette = ckGlassFx(new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.03, transparent: true, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.7 }), [0.84, 0.92, 0.93], 0.05, 0.6);
+/* a room with bright windows and dark corners, for things that shine like a mirror */
+const ckShine = (() => { const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d'), v = g.createLinearGradient(0, 0, 0, 128); [[0, '#ffffff'], [0.3, '#cfd9df'], [0.5, '#8b989f'], [0.56, '#46525a'], [0.72, '#a9b5bb'], [1, '#dfe6e9']].forEach(([a, b]) => v.addColorStop(a, b)); g.fillStyle = v; g.fillRect(0, 0, 256, 128); for (const [x, w, k] of [[14, 26, '#ffffff'], [66, 9, '#1b2125'], [92, 34, '#ffffff'], [150, 12, '#20272b'], [176, 22, '#f4fbff'], [226, 14, '#171c1f']]) { g.fillStyle = k; g.fillRect(x, 26, w, 90); } const t = new THREE.CanvasTexture(c); t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace; const r = pmrem.fromEquirectangular(t).texture; t.dispose(); return r; })();
+/* a liquid in a vessel: attribute aw = (how high up the side, how far out on the surface). A brighter ring where it climbs the wall, a mirror-like top */
+const ckIce = ckGlassFx(new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.12, transparent: true, depthWrite: false, envMapIntensity: 1.6 }), [0.86, 0.94, 0.98], 0.3, 0.55);
+const ckLiq = (c = [0.85, 0.94, 1], a = 0.3, body = false) => {
+  const m = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(...c), transparent: true, opacity: a, roughness: 0.04, clearcoat: 1, depthWrite: false, envMapIntensity: 1.2, side: THREE.DoubleSide });
+  /* light comes through a liquid and takes its colour; it is not lit like paint */
+  const thru = 'outgoingLight += diffuseColor.rgb * 0.82 - totalDiffuse;';
+  if (!body) { m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `${thru}\n#include <opaque_fragment>`); }; m.customProgramCacheKey = () => 'ckliq0'; }
+  else {
+    m.onBeforeCompile = s => {
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aw; varying vec2 vAw;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAw = aw;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vAw;').replace('#include <opaque_fragment>', `{ ${thru}
+        float fz = 1.0 - abs(dot(normalize(vViewPosition), normal)); float ring = max(smoothstep(0.93, 1.0, vAw.x), smoothstep(0.9, 1.0, vAw.y));
+        float side = step(vAw.y, 0.0001) * step(0.0001, vAw.x); outgoingLight = mix(outgoingLight, outgoingLight * 0.72, side * pow(fz, 2.5)); outgoingLight += vec3(0.16) * ring;
+        diffuseColor.a = clamp(diffuseColor.a + 0.2 * ring + side * 0.22 * pow(fz, 3.0) + (1.0 - side) * 0.25 * pow(fz, 4.0), 0.0, 1.0); }
+      #include <opaque_fragment>`);
+    }; m.customProgramCacheKey = () => 'ckliq';
+  } return m;
+};
+/* grains of a powder: a speckled picture used as colour and as relief, and a heap that is not a perfect dome */
+const ckGrain = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), im = g.createImageData(256, 256), R = snRand(41), n = Array.from({ length: 65536 }, () => R());
+  for (let i = 0; i < 65536; i++) { const x = i & 255, y = i >> 8, at = (a, b) => n[((b & 255) << 8) | (a & 255)], big = (at(x >> 2, y >> 2) + at((x >> 2) + 64, (y >> 2) + 64)) / 2, v = 138 + 62 * n[i] + 40 * big; im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = v; im.data[i * 4 + 3] = 255; }
+  g.putImageData(im, 0, 0); return (u, v, srgb) => { const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(u, v); t.anisotropy = maxAniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+})();
+const ckGrainT = {}, ckPow = (c, u = 3, v = 1.5) => { const k = u + '_' + v, t = ckGrainT[k] || (ckGrainT[k] = [ckGrain(u, v, true), ckGrain(u, v, false)]); return new THREE.MeshStandardMaterial({ color: c, roughness: 0.98, map: t[0], bumpMap: t[1], bumpScale: 3 }); };
+/* unit heap: radius 1, height 1; slope 0 = level powder in a jar, 1 = a poured cone with a rounded top */
+const ckHeapGeo = (slope = 1, seed = 5) => {
+  const g = new THREE.CircleGeometry(1, 40, 0, Math.PI * 2), R = snRand(seed), nr = 12, nk = 40, P = [0, 1, 0], U = [0.5, 0.5], I = [], ph = Array.from({ length: 6 }, () => R() * 6.28); g.dispose();
+  for (let j = 1; j <= nr; j++) for (let k = 0; k < nk; k++) { const r = j / nr, a = k / nk * Math.PI * 2, w = 0.05 * Math.sin(3 * a + ph[0]) + 0.04 * Math.sin(5 * a + ph[1]) + 0.03 * (R() - 0.5), rr = j === nr && slope < 1 ? 1 : r * (1 + w * r * slope), y = Math.max(0, slope ? (Math.sqrt((1 - r) ** 2 + 0.02) - 0.1414 * r) * 0.98 * (1 + 0.1 * (R() - 0.5)) : 0) + (slope < 1 ? (1 - slope) * (0.5 + 0.35 * Math.sin(2 * a + ph[2]) * r * (1 - r) * 3 - 0.35 * r * r + 0.08 * (R() - 0.5)) : 0);
+    P.push(Math.cos(a) * rr, j === nr && slope === 1 ? 0 : y, Math.sin(a) * rr); U.push(0.5 + Math.cos(a) * r / 2, 0.5 + Math.sin(a) * r / 2); }
+  for (let k = 0; k < nk; k++) { const k1 = (k + 1) % nk; I.push(0, 1 + k1, 1 + k); for (let j = 0; j < nr - 1; j++) { const a = 1 + j * nk + k, b = 1 + j * nk + k1; I.push(a, b, a + nk, b, b + nk, a + nk); } }
+  const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); q.setIndex(I); q.computeVertexNormals(); return q;
+};
+/* a paper label stuck round a vessel: it follows the glass, and the words are as large as the glass allows (long names go on two lines) */
+const ckSheet = (rT, rB, h, w) => { const a = w / ((rT + rB) / 2); return new THREE.CylinderGeometry(rT, rB, h, 20, 1, true, -a / 2, a); };
+/* the side that faces the seat */
+const ckFace = (x, z) => Math.atan2(-0.03 - x, 0.45 - z);
+function ckWrap(text, sub, rAt, y, H, lw, room) {
+  const W = 640, g0 = ckWrap.g || (ckWrap.g = document.createElement('canvas').getContext('2d')), fit = (t, px, wt) => { g0.font = `${wt} ${px}px ${FONT}`; const w = g0.measureText(t).width; return w > W - 56 ? px * (W - 56) / w : px; };
+  let L = [text]; const sp = text.split(' '); if (sp.length > 1 && fit(text, 150, 900) < 118) { let b = 1, bd = 1e9; for (let i = 1; i < sp.length; i++) { const d = Math.abs(sp.slice(0, i).join(' ').length - sp.slice(i).join(' ').length); if (d < bd) { bd = d; b = i; } } L = [sp.slice(0, b).join(' '), sp.slice(b).join(' ')]; }
+  const f = Math.min(...L.map(t => fit(t, L.length > 1 ? 128 : 150, 900))), fs = sub && sub.trim() ? fit(sub, 82, 700) : 0, ch = Math.ceil(f * 1.18 * L.length + (fs ? fs * 1.25 : 0) + 34);
+  const r = rAt(y); let w = Math.min(Math.max(lw * 1.25, 0.036), r * 1.75), h = w * ch / W; if (h > room) { w *= room / h; h = room; }
+  const y0 = clamp(y, h / 2 + 0.003, H - h / 2 - 0.003), t = canvasTex(W, ch, g => { g.fillStyle = '#fdfdfb'; rr(g, 3, 3, W - 6, ch - 6, 26); g.fill(); g.strokeStyle = '#b9c4c2'; g.lineWidth = 5; g.stroke(); g.textAlign = 'center'; g.fillStyle = '#10201b'; L.forEach((q, i) => { g.font = `900 ${f}px ${FONT}`; g.fillText(q, W / 2, 17 + f * 1.18 * (i + 0.8)); }); if (fs) { g.font = `700 ${fs}px ${FONT}`; g.fillStyle = '#43524d'; g.fillText(sub, W / 2, 17 + f * 1.18 * L.length + fs * 0.9); } }, { ss: 0.8 });
+  const m = new THREE.Mesh(ckSheet(rAt(y0 + h / 2) + 0.0009, rAt(y0 - h / 2) + 0.0009, h, w), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false })); m.position.y = y0; m.renderOrder = 6; m.userData.noRest = true; return m;
+}
+/* the white scale printed on beakers and flasks */
+const ckScaleT = {};
+function ckScale(root, rAt, hOf, max, H) {
+  const st = [1, 2, 5, 10, 20, 25, 50, 100, 200].find(q => max / q <= 6) || 500, y1 = hOf(Math.floor(max / st) * st), h = y1 + 0.004, w = Math.min(0.024, rAt(h / 2) * 0.95), W = 256, C = Math.round(W * h / w), key = [st, max, h, w].join(), Y = ml => C - hOf(ml) / h * C, fp = Math.min(0.0056 / h * C, W * 0.27);
+  const t = ckScaleT[key] || (ckScaleT[key] = canvasTex(W, C, g => { g.fillStyle = g.strokeStyle = '#f2f7f7'; g.font = `800 ${fp}px ${FONT}`; for (let ml = st / 2; ml <= max + 1e-6; ml += st / 2) { const big = Math.abs(ml / st - Math.round(ml / st)) < 1e-6, y = Y(ml); g.fillRect(0, y - 2.5, big ? W * 0.34 : W * 0.2, 5); if (big) g.fillText(String(Math.round(ml)), W * 0.4, Math.max(fp * 0.8, y + fp * 0.35)); } }));
+  const m = new THREE.Mesh(ckSheet(rAt(h) + 0.0007, rAt(0.004) + 0.0007, h, w), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, opacity: 0.85 })); m.position.y = h / 2; m.rotation.y = 1.02; m.renderOrder = 6; m.userData.noRest = true; root.add(m); return m;
+}
 const ckMesh = (g, geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = !mat.transparent; g.add(m); return m; };
 const ckBox = (w, h, d, r = 0.002) => new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2.2, h / 2.2, d / 2.2));
 const ckCyl = (r0, r1, h, n = 36, open = false) => new THREE.CylinderGeometry(r0, r1, h, n, 1, open);
@@ -141,7 +209,8 @@ function ckVessel(X, name, c) {
   const K = 36, J = 14, geo = new THREE.BufferGeometry(), P = new Float32Array(((J + 1) * (K + 1) + 2 * (K + 2)) * 3), idx = []; geo.setAttribute('position', new THREE.BufferAttribute(P, 3).setUsage(THREE.DynamicDrawUsage));
   for (let j = 0; j < J; j++) for (let k = 0; k < K; k++) { const a = j * (K + 1) + k, b = a + K + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
   const top0 = (J + 1) * (K + 1), bot0 = top0 + K + 2; for (let k = 0; k < K; k++) idx.push(top0, top0 + k + 2, top0 + k + 1, bot0, bot0 + k + 1, bot0 + k + 2); geo.setIndex(idx);
-  const mat = ckLiq(), liq = new THREE.Mesh(geo, mat); liq.renderOrder = 2; liq.frustumCulled = false; liq.userData.noRest = true; liq.visible = false; root.add(liq);
+  { const A = new Float32Array(P.length / 3 * 2); let i = 0; for (let j = 0; j <= J; j++) for (let k = 0; k <= K; k++) { A[i++] = Math.max(0.001, j / J); A[i++] = 0; } i += 2; for (let k = 0; k <= K; k++) { A[i++] = 0; A[i++] = 1; } geo.setAttribute('aw', new THREE.BufferAttribute(A, 2)); }
+  const mat = ckLiq(undefined, undefined, true), liq = new THREE.Mesh(geo, mat); liq.renderOrder = 2; liq.frustumCulled = false; liq.userData.noRest = true; liq.visible = false; root.add(liq);
   const v = { X, name, c, root, glass, liq, rAt, H, rm, full, max: c.max || full * 0.92, hOf, h2: 0, fizz: 0, tl: 0, side: 1, sx: 0, sz: 0, lv: c.lv };
   const shape = (h, sx, sz) => {
     let i = 0; const top = [], rr0 = rAt(h) * 0.985; for (let k = 0; k <= K; k++) { const a = k / K * Math.PI * 2; top.push(clamp(h - (sx * Math.cos(a) + sz * Math.sin(a)) * rr0, 0.0004, H)); }
@@ -152,9 +221,11 @@ function ckVessel(X, name, c) {
   };
   v.mouth = (out = V3()) => ckLab(root, _k3.set(0, H, 0), out); v.surf = () => ckLab(root, _k3.set(0, Math.max(0.001, v.h2), 0), V3()).y;
   Object.defineProperty(v, 's', { get: () => X.S.v[name] });
-  if (c.lab) { v.tag = csLabel(c.lab, c.sub || null, c.lw || clamp(c.r * 1.9, 0.02, 0.06)); v.tag.position.set(0, c.ly ?? H * 0.4, rAt(c.ly ?? H * 0.4) + 0.0022); root.add(v.tag); }
+  if (c.lab) { v.tag = ckWrap(c.lab, c.sub, rAt, c.ly ?? H * 0.4, H, c.lw || clamp(c.r * 1.9, 0.02, 0.06), H * 0.5); root.add(v.tag); }
+  if (!c.marks && c.scale !== false && (c.shape === 'beaker' || c.shape === 'erlen' || !c.shape) && c.r >= 0.02) v.scl = ckScale(root, rAt, hOf, v.max, H);
   if (c.marks) for (const [ml, t] of c.marks) { const y = hOf(ml), r = ckMesh(root, new THREE.TorusGeometry(rAt(y) + 0.0006, 0.00035, 6, 40, t ? Math.PI * 2 : 0.7), ckStd(c.markCol || 0xf4f7f8, 0.5), 0, y, 0); r.rotation.x = Math.PI / 2; r.rotation.z = t ? 0 : -Math.PI / 2 - 0.35; r.castShadow = false; if (t && t !== '|') { const l = csLabel(t, null, 0.018, 'rgba(255,255,255,.85)'); l.position.set(rAt(y) * 0.2, y + 0.004, rAt(y) + 0.002); root.add(l); } }
-  root.position.set(c.x, c.y || 0.0008, c.z);
+  v.face = k => { const a = ckFace(root.position.x, root.position.z) - 2 * Math.atan2(root.quaternion.y, root.quaternion.w), y = v.fy == null ? a : v.fy + (a - v.fy) * k; if (y === v.fy) return; v.fy = y; if (v.tag) v.tag.rotation.y = y; if (v.scl) v.scl.rotation.y = y + (v.tag ? 1.05 : 0.35); };
+  root.position.set(c.x, c.y || 0.0008, c.z); v.face(1);
   if (!c.noBlob && c.fixed && !c.y) blob(c.lv == null ? X.G : X.L[c.lv], c.x, c.z, c.r * 3, c.r * 3, 0.35);
   if (c.fixed) { X.G.add(root); X.parts.push({ look() { root.visible = c.lv == null || c.lv === X.lv(); } }); }
   else {
@@ -163,7 +234,7 @@ function ckVessel(X, name, c) {
     o.deskPose = (h, dt) => {
       let tg = null, bd = 9; for (const t of ckTargets(X, v)) { const q = t.mouth(_k2), e = Math.hypot(h.x - q.x, h.z - q.z), lim = Math.max(t.rm, 0.014) + 0.016; if (e < lim && e < bd) { bd = e; tg = t; } }
       if (tg !== o.tg) { o.tg = tg; if (tg) v.side = h.x >= tg.mouth(_k2).x ? 1 : -1; }
-      const want = o.squeeze && tg && v.s.ml > 0 && !c.keepIn && !v.shut; if (o.squeeze && c.keepIn) X.warn(c.keepIn); if (want) { if (!(v.flow > 0.45)) v.tl = Math.min(2.2, v.tl + dt * (v.flow > 0.02 ? 0.5 : 2)); } else v.tl = Math.max(0, v.tl - dt * 4);
+      const want = o.squeeze && tg && v.s.ml > 0 && !v.shut; if (want) { if (!(v.flow > 0.45)) v.tl = Math.min(2.2, v.tl + dt * (v.flow > 0.02 ? 0.5 : 2)); } else v.tl = Math.max(0, v.tl - dt * 4);
       if (tg) { const m = tg.mouth(V3()); root.quaternion.setFromAxisAngle(_k1.set(0, 0, 1), v.side * v.tl); root.position.set(m.x + v.side * tg.rm * 0.25, m.y + 0.012, m.z).sub(_k1.set(-v.side * rm, H, 0).applyQuaternion(root.quaternion)); }
       else { root.quaternion.identity(); root.position.set(h.x, 0.03, h.z); }
     };
@@ -173,14 +244,17 @@ function ckVessel(X, name, c) {
     fresh(S, l) { const q = c.init ? typeof c.init === 'function' ? c.init(l) || {} : c.init : {}; S.v[name] = { ml: q.ml || 0, n: { ...(q.n || {}) }, T: q.T ?? 25, g: q.g || 0 }; v.tl = 0; v.fizz = 0; },
     step(dt) {
       const s = v.s; if (!s) return; if (!isShown(root)) { v.flow = 0; return; }
-      const u = _k1.set(0, 1, 0).applyQuaternion(_kq.copy(root.quaternion).invert()), uy = Math.max(0.12, u.y); let sx = u.x / uy, sz = u.z / uy; const h = v.h2 = s.ml > 0.01 ? hOf(s.ml) : 0;
+      if (v.o && !v.o.held) v.face(Math.min(1, dt * 6));
+      const u = _k1.set(0, 1, 0).applyQuaternion(_kq.copy(root.quaternion).invert()), uy = Math.max(0.12, u.y); let sx = u.x / uy, sz = u.z / uy, dx = 0, dz = 0; const o0 = v.o, h = v.h2 = s.ml > 0.01 ? hOf(s.ml) : 0;
       const sl = Math.hypot(sx, sz), col = X.d.color ? X.d.color(X, name, s) : null, C = col || [0.85, 0.94, 1, 0.28]; v.col = C;
-      if (Math.abs(h - (v.sh || 0)) > 1e-5 || Math.abs(sx - v.sx) + Math.abs(sz - v.sz) > 0.004) { v.sh = h; v.sx = sx; v.sz = sz; if (h) shape(h, sx, sz); }
-      liq.visible = h > 0.0003; mat.color.setRGB(C[0], C[1], C[2]); mat.opacity = C[3] ?? 0.3;
-      v.flow = 0; const o = v.o; if (v.shut) return; if (c.keepIn && o && ckHeld(o) && h && h + rm * sl > H) { X.warn(c.keepIn); return; } if (!o || !ckHeld(o) || !h || sl < 0.1 || c.keepIn) { if (v.strOn) { v.strOn = false; X.FX.stream(name); } return; }
+      /* the surface lags behind when the vessel is moved, and settles */
+      if (o0) { const p = _k2.setFromMatrixPosition(root.matrixWorld), d = Math.min(dt, 0.05) || 0.016; if (ckHeld(o0) || v.wv > 0.0004) { const L0 = v.wl || (v.wl = { p: p.clone(), v: V3(), a: V3(), s: V3(), u: V3() }); if (!ckHeld(o0) && !v.wh) L0.p.copy(p); v.wh = ckHeld(o0); const jump = L0.p.distanceTo(p) > 0.25; _k3.copy(p).sub(L0.p).divideScalar(d); if (jump) _k3.set(0, 0, 0); L0.a.copy(_k3).sub(L0.v).divideScalar(d).clampLength(0, 6); L0.v.lerp(_k3, 0.5); L0.p.copy(p); const w = 22 * Math.sqrt(0.03 / Math.max(0.008, rm)); for (const e of ['x', 'z']) { L0.u[e] += (-w * w * (L0.s[e] - L0.a[e] / 9.8 * 0.55) - 5.5 * L0.u[e]) * d; L0.s[e] = clamp(L0.s[e] + L0.u[e] * d, -0.42, 0.42); } v.wv = Math.abs(L0.s.x) + Math.abs(L0.s.z) + (Math.abs(L0.u.x) + Math.abs(L0.u.z)) * 0.04; if (!(v.wv < 9)) { L0.s.set(0, 0, 0); L0.u.set(0, 0, 0); v.wv = 0; } _k3.set(L0.s.x, 0, L0.s.z).applyQuaternion(_kq); const lim = h ? Math.min(1, Math.max(0.0005, Math.min(H - h, h) * 0.8) / (rm * 0.45)) : 0; dx = _k3.x * lim; dz = _k3.z * lim; } }
+      if (Math.abs(h - (v.sh || 0)) > 1e-5 || Math.abs(sx + dx - v.sx) + Math.abs(sz + dz - v.sz) > 0.004) { v.sh = h; v.sx = sx + dx; v.sz = sz + dz; if (h) shape(h, sx + dx, sz + dz); }
+      liq.visible = h > 0.0003; { /* a new colour spreads through in a moment instead of switching */ const e = v.eS === X.S && v.eC && dt > 0 ? 1 - Math.exp(-dt * (c.mixV || 5)) : 1, E = v.eC || (v.eC = [0, 0, 0, 0]); v.eS = X.S; for (let i = 0; i < 4; i++) E[i] += ((C[i] ?? 0.3) - E[i]) * e; mat.color.setRGB(E[0], E[1], E[2]); const pale = E[3] < 0.42 ? Math.min(1, 0.5 + 1.2 * (Math.max(E[0], E[1], E[2]) - Math.min(E[0], E[1], E[2]))) : 1; mat.opacity = E[3] * pale; }
+      v.flow = 0; const o = v.o; if (v.shut) return; if (!o || !ckHeld(o) || !h || sl < 0.1) { if (v.strOn) { v.strOn = false; X.FX.stream(name); } return; }
       const ex = u.y < 0.12 ? 1 : h + rm * sl - H; if (ex <= 0.0002) { if (v.strOn) { v.strOn = false; X.FX.stream(name); } return; }
       v.flow = clamp(ex / 0.012, 0.03, 1); const lip = ckLab(root, _k2.set(-u.x, 0, -u.z).normalize().multiplyScalar(rm).setY(H), V3());
-      let dv = Math.min(s.ml, v.flow ** 1.4 * (c.rate || Math.max(6, full * 0.45)) * dt); const t = ckUnder(X, lip, v);
+      let dv = Math.min(s.ml, v.flow ** 1.4 * (c.rate || Math.max(6, full * 0.45)) * dt); const t = ckUnder(X, lip, v); if (c.keepIn && ckNowGap(X, 'kp' + name, 5000)) log(`${c.name || c.lab || '용액'}이(가) 쏟아지고 있어요. ${c.keepIn}. 되돌리기로 돌아갈 수 있어요`, true); if (X.d.onTake && s.ml > 0) X.d.onTake(X, name, dv / s.ml);
       if (!t) { if (ckNowGap(X, 'spill', 2500)) X.warn('그릇 밖으로 흐르고 있어요. 입구 바로 위에서 기울여요'); X.FX.stream(name, lip, 0.002, 0.0016, C); v.strOn = true; ckTake(s, dv); return; }
       if (t.recv) { X.once(o, `${c.name || c.lab || '용액'} 붓기`); t.recv(ckTake(s, dv), v); X.FX.stream(name, lip, t.surf(), 0.0012 + 0.0016 * v.flow, C); v.strOn = true; return; }
       if (t.s.ml + dv > t.max) { X.warn('그릇이 가득 찼어요. 더 부으면 넘쳐요'); dv = 0; X.FX.stream(name); return; }
@@ -200,17 +274,18 @@ function ckUnder(X, p, self, pad = 0.004) { let b = null, by = -9; for (const t 
 function ckInside(X, p, self) { for (const k in X.vs) { const v = X.vs[k]; if (v === self || !isShown(v.root)) continue; const l = _k3.copy(p).applyMatrix4(labRoot.matrixWorld); v.root.worldToLocal(l); if (l.y > -0.002 && l.y < v.H && Math.hypot(l.x, l.z) < v.rAt(l.y) + 0.002) return v; } return null; }
 
 /* ---- reagent bottle with a dropper ---- c: x, z, lab, sub, n (mmol per mL), T, col, drop (mL), cap (mL), glass, danger, lv, fast */
+const ckSat = c => Math.max(c[0], c[1], c[2]) - Math.min(c[0], c[1], c[2]);
 function ckBottleMesh(G, c) {
   const g = new THREE.Group(); g.position.set(c.x, 0, c.z); G.add(g); const s = c.s || 1;
-  const gl = ckMesh(g, new THREE.LatheGeometry(bottleProfile(s), 48), new THREE.MeshPhysicalMaterial({ color: c.glass || 0xbfd8dc, roughness: 0.08, transparent: true, opacity: c.glass ? 0.72 : 0.32, clearcoat: 1, depthWrite: !!c.glass })); gl.castShadow = true;
-  if (c.col) { const l = ckMesh(g, ckCyl(0.0186 * s, 0.0186 * s, 0.05 * s, 36), ckLiq(c.col.slice(0, 3), Math.max(0.35, c.col[3] || 0.35)), 0, 0.027 * s, 0); l.renderOrder = 1; }
-  const tag = csLabel(c.lab, c.sub || ' ', c.lw || 0.05); tag.position.set(0, 0.034 * s, 0.0208 * s); g.add(tag); blob(g, 0, 0, 0.06 * s, 0.06 * s, 0.4); return g;
+  const gl = ckMesh(g, new THREE.LatheGeometry(bottleProfile(s), 48), !c.glass ? M.glassLo : new THREE.MeshPhysicalMaterial({ color: c.glass || 0xbfd8dc, roughness: 0.08, transparent: true, opacity: c.glass ? 0.72 : 0.32, clearcoat: 1, depthWrite: !!c.glass })); gl.castShadow = true;
+  if (!c.glass || c.col) { const k = c.col || [0.8, 0.9, 0.96], l = ckMesh(g, ckCyl(0.0186 * s, 0.0186 * s, 0.05 * s, 36), ckLiq(k.slice(0, 3), c.col && ckSat(c.col) > 0.25 ? Math.max(0.45, c.col[3] || 0.35) : 0.16), 0, 0.027 * s, 0); l.renderOrder = 1; }
+  g.add(ckWrap(c.lab, c.sub, () => 0.02 * s, 0.033 * s, 0.062 * s, c.lw || 0.05, 0.034 * s)); g.children[g.children.length - 1].rotation.y = ckFace(c.x, c.z); blob(g, 0, 0, 0.06 * s, 0.06 * s, 0.4); return g;
 }
 function ckDropper(X, name, c) {
   const P = c.lv == null ? X.G : X.L[c.lv], bottle = ckBottleMesh(P, c), root = new THREE.Group(), cap = c.cap || 2, drop = c.drop || 0.05;
-  const bulb = ckMesh(root, new THREE.LatheGeometry([[0.0055, 0], [0.0075, 0.008], [0.0085, 0.02], [0.0078, 0.03], [0.0045, 0.036], [0, 0.0375]].map(p => new THREE.Vector2(...p)), 26), ckStd(c.bulb || 0x3f6f8c, 0.5));
+  const bulb = ckMesh(root, new THREE.LatheGeometry(new THREE.SplineCurve([[0.0052, -0.001], [0.0056, 0.003], [0.0074, 0.009], [0.0084, 0.02], [0.0077, 0.03], [0.0046, 0.0362], [0, 0.0376]].map(p => new THREE.Vector2(...p))).getPoints(28).map(p => new THREE.Vector2(Math.max(0, p.x), p.y)), 36), ckStd(c.bulb || 0x3f6f8c, 0.5));
   const pip = ckMesh(root, new THREE.LatheGeometry([[0.0046, 0], [0.0046, -0.062], [0.003, -0.072], [0.0013, -0.082], [0.0008, -0.0825]].map(p => new THREE.Vector2(...p)), 22), M.pipette);
-  const lm = ckLiq((c.col || [0.88, 0.95, 1]).slice(0, 3), Math.max(0.45, (c.col || [0, 0, 0, 0.4])[3] || 0.4)), liq = ckMesh(root, ckCyl(0.004, 0.0036, 1, 14), lm); liq.renderOrder = 1;
+  const lm = ckLiq((c.col || [0.88, 0.95, 1]).slice(0, 3), c.col && ckSat(c.col) > 0.25 ? Math.max(0.5, c.col[3] || 0.4) : 0.26), liq = ckMesh(root, ckCyl(0.004, 0.0036, 1, 14), lm); liq.renderOrder = 1;
   const home = V3(c.x, 0.0905, c.z), D = { name, c, root, squish: 0, t: 0, lv: c.lv, bottle };
   const o = D.o = ckTool(X, 'cdrop', root, [bulb, pip], home, null, { D, lv: c.lv, tip: V3(0, -0.0825, 0), seg: [V3(0, -0.07, 0), V3(0, 0.034, 0)], anchor: V3(0, 0.015, 0), lie: true, sqName: '짜기', pickMsg: `${c.lab} 스포이트를 들었어요. 그릇 위에서 짜면 방울이 떨어져요`, settle: () => { const p = root.position; if (Math.hypot(p.x - c.x, p.z - c.z) < 0.045) { o.free = false; animTo(o, home.clone(), new THREE.Quaternion(), 0.3); return; } return false; } });
   Object.defineProperty(D, 's', { get: () => X.S.dr[name] });
@@ -240,17 +315,17 @@ function ckDropper(X, name, c) {
 function ckJar(X, name, c) { // c: x, z, k (substance), col, lab, sub, lv
   const P = c.lv == null ? X.G : X.L[c.lv], g = new THREE.Group(); g.position.set(c.x, 0, c.z); P.add(g); const r = c.r || 0.025, h = c.h || 0.036;
   const gl = ckMesh(g, new THREE.LatheGeometry([[0, 0], [r - 0.002, 0], [r, 0.002], [r, h], [r + 0.0012, h + 0.001]].map(p => new THREE.Vector2(...p)), 40), M.glassLo); glassObjects.push(gl);
-  const pw = ckMesh(g, ckCyl(r - 0.0014, r - 0.0014, h * 0.6, 36), ckStd(c.col, 0.95), 0, h * 0.3 + 0.001, 0), top = ckMesh(g, new THREE.SphereGeometry(r - 0.0015, 28, 8, 0, 7, 0, Math.PI / 2), pw.material, 0, h * 0.6, 0); top.scale.y = 0.28;
-  const tag = csLabel(c.lab, c.sub || null, c.lw || 0.052); tag.position.set(0, h * 0.45, r + 0.002); g.add(tag); blob(g, 0, 0, r * 3, r * 3, 0.4); const J = { name, c, r, h, at: V3(c.x, h * 0.7, c.z), g, lv: c.lv }; (X.jars || (X.jars = {}))[name] = J; return J;
+  const pw = ckMesh(g, ckCyl(r - 0.0014, r - 0.0014, h * 0.6, 36), ckPow(c.col, 5, 1), 0, h * 0.3 + 0.001, 0), top = ckMesh(g, ckHeapGeo(0, 7 + name.length), ckPow(c.col, 2, 2), 0, h * 0.6 - 0.0004, 0); top.scale.set(r - 0.0014, 0.006, r - 0.0014); top.receiveShadow = true;
+  { const t = ckWrap(c.lab, c.sub, () => r, h * 0.45, h, c.lw || 0.052, h * 0.72); t.rotation.y = ckFace(c.x, c.z); g.add(t); } blob(g, 0, 0, r * 3, r * 3, 0.4); const J = { name, c, r, h, at: V3(c.x, h * 0.7, c.z), g, lv: c.lv }; (X.jars || (X.jars = {}))[name] = J; return J;
 }
 /* holder of a powder. c: form 'spoon' | 'paper', cap (g), x, z, lab; the powder pours out when it is tilted over a vessel (or while squeezed) */
 function ckHolder(X, name, c) {
   const root = new THREE.Group(), pap = c.form === 'paper', ms = []; let q0, tip, seg, carry;
   if (pap) { const sh = new THREE.PlaneGeometry(0.075, 0.075, 8, 8); sh.rotateX(-Math.PI / 2); const p = sh.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setY(i, 0.0012 + 3.2 * (x * x) + 1.2 * z * z); } sh.computeVertexNormals(); ms.push(ckMesh(root, sh, ckStd(0xcfdcea, 0.9, { side: THREE.DoubleSide }))); tip = V3(0, 0.004, -0.037); seg = [V3(-0.03, 0.004, 0.02), V3(0.03, 0.004, 0.02)]; q0 = ckQ(); carry = ckQ(); }
   else { ms.push(ckMesh(root, ckBox(0.0055, 0.0016, 0.105), M.steel, 0, 0, 0.03)); const b = ckMesh(root, new THREE.SphereGeometry(0.0095, 22, 10, 0, 7, Math.PI / 2, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xdfe3e6, metalness: 1, roughness: 0.2, side: THREE.DoubleSide }), 0, 0.0008, -0.03); b.scale.set(0.85, 0.5, 1.35); ms.push(b); tip = V3(0, 0, -0.034); seg = [V3(0, 0, -0.02), V3(0, 0, 0.08)]; q0 = ckQ(0, c.yaw || 0, 0); carry = ckQ(0.12, 0, 0); }
-  const heapM = ckStd(0xffffff, 0.95), heap = ckMesh(root, new THREE.SphereGeometry(1, 26, 10, 0, 7, 0, Math.PI / 2), heapM, 0, pap ? 0.0014 : -0.0006, pap ? 0 : -0.03); heap.visible = false; heap.userData.noRest = !pap;
+  const heapM = ckPow(0xffffff, 2, 2), heap = ckMesh(root, ckHeapGeo(1, 9), heapM, 0, pap ? 0.0014 : -0.0006, pap ? 0 : -0.03); heap.visible = false; heap.userData.noRest = !pap;
   const Q = { name, c, root, heap, lv: c.lv, rel: 0, pour: 0, X }; Object.defineProperty(Q, 's', { get: () => X.S.hd[name] });
-  const o = Q.o = ckTool(X, pap ? 'cpaper' : 'cspoon', root, ms, V3(c.x, pap ? 0.001 : 0.003, c.z), q0, { Q, lv: c.lv, homes: c.homes, tip, seg, anchor: pap ? V3(0, 0.004, 0.02) : V3(0, 0, 0.045), sqName: pap ? '기울이기' : '털어 넣기', carryQ: carry, pickMsg: pap ? '시약포지를 들었어요. 그릇 위에서 기울이면 가루가 들어가요' : '약숟가락을 들었어요. 시약에 대면 떠지고, 그릇이나 시약포지 위에서 기울이면 떨어져요', settle: () => { if (pap && ckOnBalance(X, o)) return; if (!pap && Q.s.g > 0) { Q.s.g = 0; log('숟가락에 남은 시약을 닦아 두었어요'); } return false; } });
+  const o = Q.o = ckTool(X, pap ? 'cpaper' : 'cspoon', root, ms, V3(c.x, pap ? 0.001 : 0.0052, c.z), q0, { Q, lv: c.lv, homes: c.homes, tip, seg, anchor: pap ? V3(0, 0.004, 0.02) : V3(0, 0, 0.045), sqName: pap ? '기울이기' : '털어 넣기', carryQ: carry, pickMsg: pap ? '시약포지를 들었어요. 그릇 위에서 기울이면 가루가 들어가요' : '약숟가락을 들었어요. 시약에 대면 떠지고, 그릇이나 시약포지 위에서 기울이면 떨어져요', settle: () => { if (pap && ckOnBalance(X, o)) return; if (!pap && Q.s.g > 0) { Q.s.g = 0; log('숟가락에 남은 시약을 닦아 두었어요'); } return false; } });
   o.onSqueeze = on => { if (!on) { o.undoOn = false; Q.rel = 0; } }; o.canSqueeze = () => !!o.tg && Q.s.g > 0;
   o.deskPose = (h, dt) => {
     let y = 0.045, tg = null, bd = 9; if (!pap) for (const j of Object.values(X.jars || {})) if ((j.lv == null || j.lv === X.lv()) && Math.hypot(h.x - j.at.x, h.z - j.at.z) < j.r) y = j.h * 0.62;
@@ -262,7 +337,7 @@ function ckHolder(X, name, c) {
   X.parts.push({
     lv: c.lv, fresh(S) { S.hd[name] = { k: null, g: 0 }; Q.rel = 0; Q.tl = 0; },
     step(dt) {
-      const s = Q.s; if (!s) return; heap.visible = s.g > 0.004; if (heap.visible) { const k = Math.cbrt(Math.min(1.4, s.g / (pap ? 10 : c.cap || 4))); heap.scale.set((pap ? 0.021 : 0.0072) * k, (pap ? 0.0105 : 0.005) * k, (pap ? 0.021 : 0.011) * k); heapM.color.set(ckPowCol(X, s.k)); }
+      const s = Q.s; if (!s) return; heap.visible = s.g > 0.004; if (heap.visible) { const k = Math.cbrt(Math.min(1.4, s.g / (pap ? 10 : c.cap || 4))); heap.scale.set((pap ? 0.021 : 0.0072) * k, (pap ? 0.0115 : 0.0052) * k, (pap ? 0.021 : 0.011) * k); heapM.color.set(ckPowCol(X, s.k)); }
       if (!ckHeld(o)) return; const t = tipLab(o);
       if (!pap) for (const j of Object.values(X.jars || {})) if ((j.lv == null || j.lv === X.lv()) && Math.hypot(t.x - j.at.x, t.z - j.at.z) < j.r && t.y < j.h * 0.85 && !o.squeeze) { if (s.g > 0.004 && s.k !== j.c.k) { X.warn('숟가락에 다른 시약이 남아 있어요. 먼저 덜어 내요'); return; } if (s.g < (c.cap || 4) * 0.9) { recordUndo(`${j.c.lab} 뜨기`); s.k = j.c.k; s.g = c.cap || 4; tick(0.8); log(`약숟가락으로 ${j.c.lab}을(를) 떴어요`, true); } return; }
       /* an empty spoon takes a little back from a paper */
@@ -302,13 +377,13 @@ function ckOnBalance(X, o) { // let go above the pan: stand on it
 /* waste beaker: anything poured in is gone */
 function ckWaste(X, c) { // c: x, z, lv
   const P = c.lv == null ? X.G : X.L[c.lv], g = new THREE.Group(), r = c.r || 0.03, h = c.h || 0.06; g.position.set(c.x, 0, c.z); P.add(g); const b = ckMesh(g, new THREE.LatheGeometry([[0, 0.001], [r - 0.003, 0], [r, 0.003], [r + 0.001, h], [r - 0.0005, h], [r - 0.002, 0.003], [0, 0.002]].map(p => new THREE.Vector2(...p)), 40), ckStd(0x6f7f86, 0.6)); b.receiveShadow = true;
-  const l = csLabel(c.lab || '폐액통', null, 0.036); l.position.set(0, h * 0.5, r + 0.002); g.add(l); blob(g, 0, 0, r * 3, r * 3, 0.4);
+  { const t = ckWrap(c.lab || '폐액통', null, () => r + 0.0006, h * 0.5, h, 0.04, h * 0.5); t.rotation.y = ckFace(c.x, c.z); g.add(t); } blob(g, 0, 0, r * 3, r * 3, 0.4);
   const T = { name: 'waste', rm: r, lv: c.lv, on: () => c.lv == null || c.lv === X.lv(), mouth: (out = V3()) => out.set(c.x, h, c.z), surf: () => 0.01, recv() {}, recvPow() {} }; X.targets.push(T); return T;
 }
 /* ---- push button, screen on a foot, table card ---- */
 function ckButton(X, P, c) { // c: x, y, z, w, d, label, col, click
   const g = new THREE.Group(); g.position.set(c.x, c.y || 0, c.z); if (c.rx) g.rotation.x = c.rx; P.add(g); const b = ckMesh(g, ckBox(c.w, 0.007, c.d || 0.022, 0.0025), ckStd(c.col || 0x0e7a66, 0.45), 0, 0.0035, 0);
-  const l = csLabel(c.label, null, c.w * (c.label.length > 9 ? 0.96 : c.label.length > 6 ? 0.92 : 1.15), 'rgba(0,0,0,0)', '#ffffff'); l.rotation.x = -Math.PI / 2; l.position.y = 0.0072; g.add(l); let t = 0; const o = { kind: 'cbtn', root: b, label: c.label, onClick: () => { t = 1; tick(1.2); c.click(); } }; own(o, [b], X.pickables);
+  const l = csLabel(c.label, null, c.w * (c.label.length > 9 ? 0.96 : c.label.length > 6 ? 0.92 : c.label.length < 4 ? 1.7 : 1.15), 'rgba(0,0,0,0)', '#ffffff'); l.rotation.x = -Math.PI / 2; l.position.y = 0.0072; g.add(l); let t = 0; const o = { kind: 'cbtn', root: b, label: c.label, onClick: () => { t = 1; tick(1.2); c.click(); } }; own(o, [b], X.pickables);
   X.parts.push({ lv: c.lv, step(dt) { if (t > 0) { t = Math.max(0, t - dt * 5); b.position.y = 0.0035 - 0.0025 * Math.sin(Math.PI * t); l.position.y = b.position.y + 0.0037; } } }); return { g, b, l, o };
 }
 function ckScreen(X, P, c) { // c: x, z, ry, w, h (m), cw, ch, draw(g, W, H), y
@@ -410,7 +485,16 @@ function ckClip(X, name, c) { // c: x, z, col, from: V3 (where its wire starts),
   C.wire = ckWire(X, c.lv == null ? X.G : X.L[c.lv], c.col, () => c.from, () => ckLab(root, _k3.set(0, 0.034, 0), V3())); return C;
 }
 /* bubbles that rise inside a narrow part: B.rate 0…1 */
+/* vapour: soft puffs that swell, drift and fade (same call as ckRise) */
+let ckPuffT = null;
+function ckMist(X, P, c) {
+  if (!ckPuffT) ckPuffT = canvasTex(128, 128, g => { const q = g.createRadialGradient(64, 64, 0, 64, 64, 64); for (let i = 0; i <= 10; i++) { const u = i / 10; q.addColorStop(u, `rgba(255,255,255,${(Math.exp(-u * u * 4.5) * (1 - u ** 4)).toFixed(3)})`); } g.fillStyle = q; g.fillRect(0, 0, 128, 128); });
+  const n = Math.round((c.n || 12) * 2.6), g = new THREE.BufferGeometry(), p = new Float32Array(n * 3), k4 = new Float32Array(n * 4).fill(1); g.setAttribute('position', new THREE.BufferAttribute(p, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('color', new THREE.BufferAttribute(k4, 4).setUsage(THREE.DynamicDrawUsage));
+  const m = new THREE.Points(g, new THREE.PointsMaterial({ map: ckPuffT, size: c.s * 7.5, sizeAttenuation: true, vertexColors: true, transparent: true, depthWrite: false, opacity: 0.2, color: c.col || 0xffffff })); m.frustumCulled = false; m.userData.noRest = true; m.renderOrder = 7; m.position.set(c.x || 0, c.y || 0, c.z || 0); m.visible = false; P.add(m); const B = { m, rate: 0, h: c.h, sp: c.sp || 1, r: c.r };
+  X.parts.push({ lv: c.lv, step(dt, now) { const k = clamp(B.rate, 0, 1); m.visible = k > 0.01; if (!m.visible) return; const t = now / 1000 * B.sp; for (let i = 0; i < n; i++) { const w = (t * (0.7 + 0.35 * ((i * 7) % 5) / 5) + i * 0.618) % 1, a = i * 2.4 + Math.sin(t * 0.9 + i) * 0.5, q = c.r * (0.75 * Math.sqrt(((i * 13) % 11) / 11) + 0.35 * w); p[i * 3] = Math.cos(a) * q + 0.006 * w * Math.sin(t * 1.7 + i * 1.3); p[i * 3 + 1] = w * B.h * 1.25; p[i * 3 + 2] = Math.sin(a) * q; k4[i * 4 + 3] = Math.min(1, w * 5) * (1 - w) ** 1.4 * k; } g.attributes.position.needsUpdate = g.attributes.color.needsUpdate = true; } }); return B;
+}
 function ckRise(X, P, c) { // c: x, y, z, r (radius of the column), h, n, s (size), lv
+  if ((c.s || 0) >= 0.003) return ckMist(X, P, c);
   const n = c.n || 24, m = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshPhysicalMaterial({ color: c.col || 0xffffff, transparent: true, opacity: 0.75, roughness: 0.05, clearcoat: 1, depthWrite: false }), n); m.frustumCulled = false; m.userData.noRest = true; m.renderOrder = 4; m.position.set(c.x || 0, c.y || 0, c.z || 0); m.count = 0; P.add(m); const B = { m, rate: 0, h: c.h, sp: c.sp || 1 };
   X.parts.push({ lv: c.lv, step(dt, now) { const k = Math.round(n * clamp(B.rate, 0, 1)); if (!k && !m.count) return; m.count = k; const t = now / 1000 * B.sp; for (let i = 0; i < k; i++) { const u = (t * (0.8 + 0.4 * ((i * 7) % 5) / 5) + i * 0.618) % 1, a = i * 2.4 + t, q = c.r * 0.7 * Math.sqrt(((i * 13) % 11) / 11); m.setMatrixAt(i, _km.compose(_k1.set(Math.cos(a) * q, u * B.h, Math.sin(a) * q), _kq.identity(), _ks.setScalar((c.s || 0.0008) * (0.6 + 0.7 * u)))); } m.instanceMatrix.needsUpdate = true; } }); return B;
 }
@@ -451,8 +535,8 @@ function ckSyringe(X, P, c) {
 /* a wide beaker of water that keeps its temperature. Vessels that stand in it take its temperature (see ckHeat) */
 function ckBath(X, name, c) { // c: x, z, T, lab, sub, r, h, ml, lv, ice, steam
   const v = ckVessel(X, name, { shape: 'beaker', r: c.r || 0.045, h: c.h || 0.065, x: c.x, z: c.z, fixed: true, lv: c.lv, noPour: true, lab: c.lab, sub: c.sub, lw: c.lw || 0.05, ly: 0.012, name: c.lab, init: { ml: c.ml || 210, T: c.T } }); v.bath = c.T;
-  if (c.ice) for (let i = 0; i < 7; i++) { const a = i * 2.4, m = ckMesh(v.root, ckBox(0.013, 0.012, 0.013, 0.002), new THREE.MeshPhysicalMaterial({ color: 0xeaf7ff, transparent: true, opacity: 0.6, roughness: 0.1 }), Math.cos(a) * 0.028, 0.037, Math.sin(a) * 0.028); m.rotation.set(i, i * 2, 0.3 * i); }
-  if (c.steam) { const B = ckRise(X, v.root, { y: 0.045, r: 0.034, h: 0.075, n: 14, s: 0.0042, sp: 0.35, lv: c.lv }); B.m.material.opacity = 0.09; B.rate = 1; }
+  if (c.ice) for (let i = 0; i < 7; i++) { const a = i * 2.4, m = ckMesh(v.root, ckBox(0.013, 0.012, 0.013, 0.002), ckIce, Math.cos(a) * 0.028, 0.037, Math.sin(a) * 0.028); m.rotation.set(i, i * 2, 0.3 * i); }
+  if (c.steam) { const B = ckRise(X, v.root, { y: 0.045, r: 0.034, h: 0.075, n: 14, s: 0.0042, sp: 0.35, lv: c.lv }); B.m.material.opacity = 0.22; B.rate = 1; }
   return v;
 }
 /* v takes the temperature of the bath it stands in, otherwise of the room */
@@ -524,7 +608,7 @@ function ckCards(X, c) {
 /* ---- metal plate (or anything that is hung in a solution) ---- c: x, z, w, h, t, col, lab, dip (height of the part that changes), dx, dz (place in a vessel), lv, make(root) → { ms, wet }, mass(), out() when it is put down outside.
    P.v = vessel whose liquid it touches; S.pl[name] = { c: 0…1 coat, k: colour of the coat, … } */
 function ckPlate(X, name, c) {
-  const root = new THREE.Group(), h = c.h || 0.06, w = c.w || 0.014, t = c.t || 0.0014, dip = c.dip || h * 0.45, base = new THREE.Color(c.col), mt = new THREE.MeshStandardMaterial({ color: c.col, metalness: 0.75, roughness: 0.38 }), wet = mt.clone(); let ms;
+  const root = new THREE.Group(), h = c.h || 0.06, w = c.w || 0.014, t = c.t || 0.0014, dip = c.dip || h * 0.45, base = new THREE.Color(c.col), mt = new THREE.MeshStandardMaterial({ color: c.col, metalness: 0.75, roughness: 0.38 }), wet = mt.clone(); wet.bumpMap = ckGrain(Math.max(1, w * 90), dip * 90, false); wet.bumpScale = 0; let ms;
   if (c.make) ms = c.make(root, wet, mt); else ms = [ckMesh(root, ckBox(w, h - dip, t, 0.0003), mt, 0, dip + (h - dip) / 2, 0), ckMesh(root, ckBox(w * 1.002, dip, t * 1.02, 0.0003), wet, 0, dip / 2, 0)];
   if (c.lab) { const l = csLabel(c.lab, null, Math.min(w * 0.95, 0.016), 'rgba(255,255,255,.88)'); l.position.set(0, h - 0.007, t / 2 + 0.0008); root.add(l); }
   const hit = ckMesh(root, ckBox(Math.max(w, 0.02), h, 0.014), new THREE.MeshBasicMaterial({ visible: false }), 0, h / 2, 0); hit.userData.noRest = true; ms.push(hit);
@@ -534,7 +618,7 @@ function ckPlate(X, name, c) {
   if (c.mass) o.mass = () => c.mass(Q);
   o.deskPose = p => { const v = over(p); root.quaternion.identity(); if (v) root.position.copy(ckLab(v.root, off(v), _k2)); else { root.position.set(p.x, c.yAt ? c.yAt(p) : 0.05, p.z); } };
   X.parts.push({ lv: c.lv, fresh(S) { (S.pl || (S.pl = {}))[name] = { c: 0, ...(c.init || {}) }; Q.v = null; Q.inT = 0; }, step(dt) {
-    const S = Q.s; if (!S) return; wet.color.copy(base); if (S.c > 0) wet.color.lerp(_kc.setHex(S.k ?? 0x7a3a22), Math.min(1, S.c)); wet.metalness = 0.75 - 0.55 * S.c * (c.matte ?? 1); wet.roughness = 0.38 + 0.5 * S.c * (c.matte ?? 1); if (o.anim && !ckHeld(o)) return;
+    const S = Q.s; if (!S) return; wet.color.copy(base); if (S.c > 0) wet.color.lerp(_kc.setHex(S.k ?? 0x7a3a22), Math.min(1, S.c)); wet.metalness = 0.75 - 0.55 * S.c * (c.matte ?? 1); wet.roughness = 0.38 + 0.5 * S.c * (c.matte ?? 1); wet.bumpScale = 5 * S.c * (c.matte ?? 1); if (o.anim && !ckHeld(o)) return;
     const p = ckLab(root, _k1.set(0, 0.001, 0), V3()), v = ckInside(X, p), on = v && v.s.ml > 0.3 && p.y < v.surf() + 0.001 ? v : null; if (on !== Q.v) { Q.v = on; Q.inT = 0; if (on) { if (ckHeld(o)) plink(0.8); if (c.enter) c.enter(on, Q); } } if (on) Q.inT += dt;
   } }); Q.top = () => ckLab(root, _k3.set(0, h + 0.0015, 0), V3()); (X.tools || (X.tools = {}))[name] = o; (X.pls || (X.pls = {}))[name] = Q; return Q;
 }

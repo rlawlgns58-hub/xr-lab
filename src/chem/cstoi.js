@@ -6,7 +6,7 @@
     fresh: () => ({ fl: {} }),
     card: [['탄산 칼슘과 염산', 'CaCO₃ + 2HCl → CaCl₂ + H₂O + CO₂', '묽은 염산이 튀지 않게 플라스크를 기울여 넣어요'], ['한계 반응물 찾기', 'CaCO₃ + 2HCl → CaCl₂ + H₂O + CO₂', '염산은 0.5 M, 80 mL예요. HCl은 0.040몰']],
     color: (X, k, s) => (s.n.CaCO3 || 0) > 0.05 ? [0.93, 0.95, 0.96, 0.62] : [0.86, 0.94, 0.98, 0.3],
-    mass: (X, v) => v.c.tare + 80 + ((X.S.fl[v.name] || {}).add || 0) - (v.s.g || 0),
+    mass: (X, v) => v.c.tare + v.s.ml + ((X.S.fl[v.name] || {}).add || 0) - (v.s.g || 0),
     build(X, G, L) {
       ckBalance(X, 'b', { x: 0.03, z: -0.05, w: 0.14 }); ckGear(X, 0.34, 0.0);
       for (let i = 0; i < 4; i++) ckVessel(X, 'f' + i, { shape: 'erlen', r: 0.034, h: 0.098, x: i === 3 ? 0.055 : -0.27 + i * 0.108, z: i === 3 ? -0.25 : -0.21, lab: '묽은 염산', sub: '80 mL', lw: 0.036, ly: 0.018, tare: TARE, keepIn: '플라스크 속 용액은 쏟지 않아요. 똑바로 세워 옮겨요', name: `플라스크 ${'ABCD'[i]}`, lv: i === 3 ? 1 : undefined, init: l => ({ ml: 80, n: { HCl: 80 * HM(l) } }), });
@@ -16,6 +16,7 @@
       for (let i = 0; i < 4; i++) ckHolder(X, 'p' + i, { form: 'paper', x: -0.09 + i * 0.09, z: 0.13, lv: i === 3 ? 1 : undefined });
       ckScreen(X, G, { x: 0.31, z: -0.19, ry: -0.38, w: 0.3, cw: 960, ch: 660, key: () => JSON.stringify(X.S.fl) + X.lv() + X.now, draw: (g, W, H) => draw(X, g, W, H) });
     },
+    onTake(X, k, f) { const F = X.S.fl[k], s = X.vs[k].s; if (F && F.add) F.add *= 1 - f; s.g = (s.g || 0) * (1 - f); },
     onPowder(X, to, k, g) { const F = X.S.fl[to] || (X.S.fl[to] = {}); if (F.m0 == null && ckNowGap(X, 'nom0', 4000)) X.warn('반응 전 플라스크의 질량을 아직 재지 않았어요. 되돌리기로 돌아가 먼저 재어요'); F.add = (F.add || 0) + g; },
     step(X, dt) {
       const S = X.S, B = X.bal.b; X.now = '';

@@ -46,6 +46,7 @@ def page(S):
     i = s.index('  buildDeep();\n'); j = s.index('  if (Q_EXP) { stSel.exp', i)
     s = s[:i] + f"  for (const k in CKX) try {{ CKX[k].build(); }} catch (e) {{ console.error('build ' + k, e); delete CKX[k]; }}\n  EXP = CKX.{f}; EXP.g.visible = true;\n" + s[j:]
     rx(r"window\.__lab = \{.*?\};\n", "window.__lab = { grab, release, distToSeg, settle, labInv, inputs, glide, glideArm, clickScreen, IMMnow: immNow, updateHeld, dynRes, WARM, allGrabs, veil, TEX_Q, handSkin, ZOOMV, zvToggle, zvClose, mouse, labRoot, EXPS, activePickables, raycaster, screens, camera, controls, renderer, scene, loop, wall, tidyUp, looseGrabs, restFree, staticLayout, state, applyBlackout, startExp, undo, redo, setConcl, deskPick, deskDrop, setSqueeze, conclState };\n")
+    sub("/[0-9]/.test(c) ? [21, 8, 0, 16, 0, 0, 1, 8, 8, 0][+c] : -1;", "/[0-9₀-₉]/.test(c) ? [21, 8, 0, 16, 0, 0, 1, 8, 8, 0][+c.normalize('NFKC')] : /[A-Za-z]/.test(c) ? (/[lr]/i.test(c) ? 8 : /[mn]/i.test(c) ? 16 : 0) : -1;")
     rx(r"if \(Q_EXP && HUB\[Q_EXP\]\.startsWith\('space/'\)\).*?\n", '\n')
     assert "deep" not in re.sub(r'hist\.|rdeep', '', cut(s, '/* ================= start / switch', '/* ================= boot'))
     open(R + S['file'], 'w', encoding='utf-8').write(s); print(S['file'], len(s), keys); return meta
