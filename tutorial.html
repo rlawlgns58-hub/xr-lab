@@ -577,9 +577,8 @@ function drawGuideScreen(g, s) {
   const ms = EXP.missions();
   g.fillStyle = '#6a7773'; g.font = `700 24px ${FONT}`; g.fillText('미션', 44, 160);
   if (renderer.xr.isPresenting) { // the bench is too close or too far for this wearer
-    g.textAlign = 'right'; g.fillText('실험대', 404, 160); g.textAlign = 'left';
-    sbtn(s, g, 'seat-near', 418, 126, 154, 50, '가까이', { size: 24, disabled: seat.d <= seat.min, click: () => seatMove(-1) });
-    sbtn(s, g, 'seat-far', 582, 126, 154, 50, '멀리', { size: 24, disabled: seat.d >= seat.max, click: () => seatMove(1) });
+    g.textAlign = 'right'; g.fillText('실험대', 372, 160); g.textAlign = 'left';
+    [['seat-near', '가까이', seat.d <= seat.min, () => seatMove(-1)], ['seat-far', '멀리', seat.d >= seat.max, () => seatMove(1)], ['seat-up', '올리기', seat.h <= seat.hMin, () => seatLift(1)], ['seat-down', '내리기', seat.h >= seat.hMax, () => seatLift(-1)]].forEach(([id, l, off, click], i) => sbtn(s, g, id, 386 + i * 142, 126, 132, 50, l, { size: 24, disabled: off, click }));
   }
   const nLoose = looseGrabs().length; sbtn(s, g, 'tidy', W - 32 - 200, 126, 200, 50, nLoose ? `정리 (${nLoose})` : '정리', { size: 24, disabled: !nLoose, click: tidyUp });
   ms.forEach((m, i) => { const y = 202 + i * (ms.length > 4 ? 49 : 54); checkMark(g, 62, y - 9, 18, m.done); g.fillStyle = m.done ? '#7b8682' : '#13201c'; fitFont(g, m.t, m.done ? 500 : 700, 29, W - 140); g.fillText(m.t, 96, y); });
@@ -1628,13 +1627,20 @@ function tuMark(k) {
   tuChanged();
 }
 function tuRecord() { const n = tuN(); if (!n) return; const r = { p: tux.person, n, t: tuSec() }, i = tux.recs.findIndex(q => q.p === r.p); if (i < 0) tux.recs.push(r); else tux.recs[i] = r; }
+/* the way on is always within sight: large buttons on the front wall, and step 1 steps aside by itself where the headset sends no signal */
+function tuWallBtns(g, s) {
+  const c = tuCur(), W = s.cw, H = s.ch; g.fillStyle = '#fbfaf5'; g.fillRect(0, 0, W, H);
+  const a = !tux.ready ? ['w-go', '시작', () => { tuBegin(); tuChanged(); }] : !c ? ['w-next', '다음 사람', tuNext] : c.k === 'center' ? ['w-ok', '맞췄어요, 다음', () => tuMark('center')] : ['w-skip', '건너뛰기', tuSkip];
+  sbtn(s, g, a[0], 4, 6, W * 0.56, H - 12, a[1], { size: 78, primary: a[0] !== 'w-skip', click: a[2] });
+  sbtn(s, g, 'w-seat', W * 0.56 + 28, 6, W * 0.44 - 32, H - 12, '실험대 눈앞으로', { size: 68, click: recenter });
+}
 function tuSkip() { const c = tuCur(); if (!c) return; if (TU_S.every(s => tux.ok[s.k] || tux.skip[s.k] || s === c)) tux.skip = {}; else tux.skip[c.k] = true; log(`${c.n}: 나중에 해도 돼요`, true); tuChanged(); }
 function tuNext() {
   recordUndo('다음 사람'); if (tux.t1 == null && tux.t0 != null) tux.t1 = performance.now(); tuRecord();
   tux.person++; tuReset(); tux.ready = false; log('헤드셋을 다음 사람에게 건네주세요. 쓰고 나서 [시작]을 눌러요', true); tuChanged();
 }
 function tuReset() {
-  Object.assign(tux, { ok: {}, skip: {}, seen: {}, dwell: {}, btn: 0, sl: 2, ang: 0, drops: 0, t0: null, t1: null });
+  Object.assign(tux, { ok: {}, skip: {}, seen: {}, dwell: {}, btn: 0, sl: 2, ang: 0, drops: 0, wait: 0, t0: null, t1: null });
   for (const o of tux.grabs) { if (o.held) release(o.held); if (o.desk) deskDrop(false); if (o.homeP.lengthSq()) { o.free = false; sendHome(o); } }
   for (const d of tux.fall) { TUG.remove(d.m); } tux.fall.length = 0; tuPose(); zvClose(); looseN = -1; shadowDirty = true;
 }
@@ -1675,16 +1681,16 @@ function tuWall() {
     if (on) { g.fillStyle = '#fff'; rr(g, 12, y, L - 24, 88, 18); g.fill(); g.strokeStyle = '#0e7a66'; g.lineWidth = 4; rr(g, 12, y, L - 24, 88, 18); g.stroke(); }
     if (ok) checkMark(g, 58, y + 44, 24, true); else { g.fillStyle = on ? '#0e7a66' : '#c3cfca'; g.beginPath(); g.arc(58, y + 44, 24, 0, 7); g.fill(); g.fillStyle = '#fff'; g.font = `900 30px ${FONT}`; g.textAlign = 'center'; g.fillText(i + 1, 58, y + 55); g.textAlign = 'left'; }
     g.fillStyle = ok ? '#66736e' : '#13201c'; fitFont(g, s.n, on ? 900 : 700, 36, L - 130); g.fillText(s.n, 100, y + 43); g.fillStyle = '#56635f'; fitFont(g, s.short, 500, 26, L - 130); g.fillText(s.short, 100, y + 75); });
-  const x = L + 48, w = W - x - 44; let ttl, txt, ic, foot = 'TV로 보는 친구들은 다음에 할 동작을 말로 알려 주세요';
-  if (!tux.ready) { ttl = '다음 사람 차례예요'; txt = '헤드셋을 건네주세요. 새로 쓴 사람은 오른쪽 옆면 터치패드를 길게 대어 화면을 맞추거나, 연습판의 [시작]을 눌러요.'; ic = 'pad'; }
-  else if (!c) { ttl = '모두 익혔어요!'; txt = `${tuTime(tuSec())} 걸렸어요. 연습판에서 [다음 사람]을 누르거나, 모두 끝났으면 [실험실로 가기]를 눌러요.`; ic = 'open'; }
+  const x = L + 48, w = W - x - 44; let ttl, txt, ic, foot = c && c.k === 'center' && tux.ready ? '실험대가 낮거나 높으면 왼쪽 안내 화면의 [올리기] [내리기]를 눌러요' : 'TV로 보는 친구들은 다음에 할 동작을 말로 알려 주세요';
+  if (!tux.ready) { ttl = '다음 사람 차례예요'; txt = '헤드셋을 건네주세요. 새로 쓴 사람은 오른쪽 옆면 터치패드를 길게 대어 화면을 맞추거나, 아래 [시작]을 눌러요.'; ic = 'pad'; }
+  else if (!c) { ttl = '모두 익혔어요!'; txt = `${tuTime(tuSec())} 걸렸어요. 이어서 할 사람이 있으면 [다음 사람], 모두 끝났으면 연습판의 [실험실로 가기]를 눌러요.`; ic = 'open'; }
   else { ttl = `${TU_S.indexOf(c) + 1}. ${c.n}`; txt = tuText(c); ic = tuIc(c); }
   g.fillStyle = '#13201c'; fitFont(g, ttl, 900, 72, w); g.fillText(ttl, x, 196);
-  g.fillStyle = '#e4f1ec'; rr(g, x, 232, w, 356, 28); g.fill(); tuIcon(g, ic, x + w / 2, 410, 310);
-  if (ic === 'pad') { g.fillStyle = '#0b6655'; g.font = `800 34px ${FONT}`; g.fillText('오른쪽 옆면', x + 24, 286); g.fillText('터치패드', x + 24, 328); g.textAlign = 'right'; g.fillText('길게 대기', x + w - 24, 286); g.textAlign = 'left'; }
-  if (c && c.k === 'look' && tux.ready) ['왼쪽', '앞', '오른쪽'].forEach((t, i) => { const px = x + w * [0.14, 0.5, 0.86][i], py = i === 1 ? 560 : 420; g.font = `800 34px ${FONT}`; g.fillStyle = tux.seen[i] ? '#0e7a66' : '#6a7773'; g.textAlign = 'center'; g.fillText((tux.seen[i] ? '✓ ' : '') + t, px, py); g.textAlign = 'left'; });
-  g.fillStyle = '#1f2b27'; g.font = `700 44px ${FONT}`; wrapText(g, txt, x, 660, w, 64, 4);
-  g.fillStyle = '#56635f'; fitFont(g, foot, 700, 30, w); g.fillText(foot, x, H - 34);
+  g.fillStyle = '#e4f1ec'; rr(g, x, 226, w, 320, 28); g.fill(); tuIcon(g, ic, x + w / 2, 386, 284);
+  if (ic === 'pad') { g.fillStyle = '#0b6655'; g.font = `800 34px ${FONT}`; g.fillText('오른쪽 옆면', x + 24, 276); g.fillText('터치패드', x + 24, 318); g.textAlign = 'right'; g.fillText('길게 대기', x + w - 24, 276); g.textAlign = 'left'; }
+  if (c && c.k === 'look' && tux.ready) ['왼쪽', '앞', '오른쪽'].forEach((t, i) => { const px = x + w * [0.14, 0.5, 0.86][i], py = i === 1 ? 534 : 396; g.font = `800 34px ${FONT}`; g.fillStyle = tux.seen[i] ? '#0e7a66' : '#6a7773'; g.textAlign = 'center'; g.fillText((tux.seen[i] ? '✓ ' : '') + t, px, py); g.textAlign = 'left'; });
+  g.fillStyle = '#1f2b27'; g.font = `700 44px ${FONT}`; wrapText(g, txt, x, 614, w, 62, 4);
+  g.fillStyle = '#56635f'; fitFont(g, foot, 700, 30, w); g.fillText(foot, x, H - 20);
   tux.cardTex.needsUpdate = true;
 }
 /* ---- practice board on the bench ---- */
@@ -1750,6 +1756,8 @@ function buildTut() {
     settle: () => { const o = tux.dp, p = o.root.position; if (Math.hypot(p.x - R.x, p.z - R.z) < 0.045) { o.free = false; animTo(o, o.homeP.clone(), o.homeQ.clone(), 0.3); looseCheck(); } else restFree(o); } });
   // practice board: a real lab screen, so its buttons behave exactly like the ones in the experiments
   const bd = sxBoard(tux, TUG, { c: V3(0.3, 0.22, -0.2), W: 0.36 }); bd.face.visible = false; bd.face.userData.magDone = true;
+  { const k = wall.w / 1440, b = makeSubScreen(1696, 200, 848 * k, 100 * k, wall.g, tuWallBtns, () => EXP === tux && renderer.xr.isPresenting); b.mesh.position.set((548 + 424 - 720) * k, (500 - 890) * k, 0.0135); tux.wscr = b; }
+  for (const e of ['sessionstart', 'sessionend']) renderer.xr.addEventListener(e, () => { pickFor = null; tux.wscr.dirty = true; });
   tux.scr = makeSubScreen(1400, 860, 0.36, bd.h, bd.face.parent, tuBoard, () => EXP === tux);
 }
 function tuPose() {
@@ -1761,6 +1769,8 @@ const _tuD = V3(), _tuP = V3();
 tux.update = function (dt) {
   const xr = renderer.xr.isPresenting, mode = !xr ? 'mouse' : inputs.some(s => s.source && s.isHand) ? 'hand' : inputs.some(s => s.source) ? 'ctrl' : tux.mode === 'mouse' ? 'hand' : tux.mode;
   if (mode !== tux.mode) { tux.mode = mode; tuWall(); }
+  tux.wscr.mesh.visible = xr;
+  if (xr && tux.ready && !tux.ok.center && !tux.skip.center && !howto.open) { tux.wait = (tux.wait || 0) + dt; if (tux.wait > 25) { tux.skip.center = true; log('1번은 나중에 해도 돼요. 2번으로 넘어갈게요', true); tuChanged(); } }
   if (!tux.ok.look && tux.ready && (!howto.open)) { // facing each of the three places for a moment
     const cam = xr ? renderer.xr.getCamera() : camera; cam.getWorldDirection(_tuD).transformDirection(labInv);
     [screens[0].group.position, wall.g.position, screens[1].group.position].forEach((p, i) => { if (tux.seen[i]) return; const a = _tuP.copy(p).sub(camLab).angleTo(_tuD); tux.dwell[i] = a < (xr ? 0.35 : 0.5) ? (tux.dwell[i] || 0) + dt : 0; if (tux.dwell[i] > 0.4) { tux.seen[i] = true; tick(1.3); if (tux.seen[0] && tux.seen[1] && tux.seen[2]) tuMark('look'); else tuWall(); } });
@@ -2357,7 +2367,7 @@ async function enterXR(mode) {
   if (QP.get('diag')) setTimeout(() => { if (renderer.xr.isPresenting) diagStart(); }, 5000);
   else setTimeout(() => { if (renderer.xr.isPresenting) howtoOpen(false); }, 1200);
   placed = false; markScreens();
-  { const ref = renderer.xr.getReferenceSpace(); if (ref && ref.addEventListener) ref.addEventListener('reset', () => { if (!renderer.xr.isPresenting) return; placed = false; if (typeof IMM !== 'undefined' && IMM.on) setTimeout(immAnchor, 60); }); } // 헤드셋의 화면 재정렬(갤럭시 XR: 오른쪽 터치패드 길게)
+  seat.t = -1; seat.last = null; { const ref = renderer.xr.getReferenceSpace(); if (ref && ref.addEventListener) ref.addEventListener('reset', onRecentre); } // 헤드셋의 화면 재정렬(갤럭시 XR: 오른쪽 터치패드 길게)
   if (userQuality) setTimeout(() => log('VR에서는 부드럽게 움직이도록 보통 화질로 시작해요. 메뉴에서 고화질로 바꿀 수 있어요', true), 1500);
   session.addEventListener('end', () => {
     arMode = false; room.visible = bench.visible = true; scene.background = BG; renderer.setClearColor(0x000000, 1);
@@ -2368,25 +2378,52 @@ async function enterXR(mode) {
 }
 $('#btnVR').addEventListener('click', () => enterXR('immersive-vr'));
 $('#btnAR').addEventListener('click', () => enterXR('immersive-ar'));
-/* distance from the wearer's head to the middle of the bench: moved by the buttons on the guide screen, kept for the next recentring */
-const seat = { d: 0.55, min: 0.45, max: 0.75 };
-try { const v = parseFloat(localStorage.getItem('xrlab.seat')); if (v >= seat.min && v <= seat.max) seat.d = v; } catch (e) { /* storage off */ }
+/* where the bench stands for the wearer: d = head to the middle of the bench, h = how far the bench top is below the eyes. Moved by the
+   buttons on the guide screen and kept for the next recentring */
+const seat = { d: 0.55, min: 0.45, max: 0.75, h: 0.4, hMin: 0.24, hMax: 0.6, t: -1, still: 0, off: 0, last: null, goal: null };
+try { const v = parseFloat(localStorage.getItem('xrlab.seat')); if (v >= seat.min && v <= seat.max) seat.d = v; const h = parseFloat(localStorage.getItem('xrlab.seatH')); if (h >= seat.hMin && h <= seat.hMax) seat.h = h; } catch (e) { /* storage off */ }
 function seatMove(k) {
   const d = clamp(Math.round((seat.d + k * 0.05) * 100) / 100, seat.min, seat.max), s = d - seat.d; if (Math.abs(s) < 0.001) return;
   seat.d = d; try { localStorage.setItem('xrlab.seat', String(d)); } catch (e) { /* storage off */ }
   const a = labRoot.rotation.y; labRoot.position.x -= Math.sin(a) * s; labRoot.position.z -= Math.cos(a) * s; labRoot.updateMatrixWorld(true);
   log(`실험대를 5 cm ${k > 0 ? '멀리' : '가까이'} 옮겼어요. 화면을 다시 맞춰도 이 거리가 유지돼요`, true); markScreens();
 }
-function placeLab(frame) {
+function seatLift(k) { // k = 1 up, -1 down
+  const h = clamp(Math.round((seat.h - k * 0.04) * 100) / 100, seat.hMin, seat.hMax), s = seat.h - h; if (Math.abs(s) < 0.001) return;
+  seat.h = h; try { localStorage.setItem('xrlab.seatH', String(h)); } catch (e) { /* storage off */ }
+  seat.goal = (seat.goal ?? labRoot.position.y) + s; log(`실험대를 4 cm ${k > 0 ? '올렸' : '내렸'}어요. 화면을 다시 맞춰도 이 높이가 유지돼요`, true); markScreens();
+}
+const _seatQ = new THREE.Quaternion(), _seatF = V3();
+function placeLab(frame, quiet) {
   const ref = renderer.xr.getReferenceSpace(); if (!ref) return;
   const pose = frame.getViewerPose(ref); if (!pose) return;
   const p = pose.transform.position, o = pose.transform.orientation;
-  const fwd = V3(0, 0, -1).applyQuaternion(new THREE.Quaternion(o.x, o.y, o.z, o.w)); fwd.y = 0;
+  const fwd = V3(0, 0, -1).applyQuaternion(_seatQ.set(o.x, o.y, o.z, o.w)); fwd.y = 0;
   if (fwd.lengthSq() < 1e-4) fwd.set(0, 0, -1); fwd.normalize();
   labRoot.rotation.set(0, Math.atan2(-fwd.x, -fwd.z), 0);
-  labRoot.position.set(p.x + fwd.x * seat.d, floorRef ? clamp(p.y - 0.48, 0.45, 1.3) : p.y - 0.48, p.z + fwd.z * seat.d);
-  placed = true; log('실험대를 눈앞에 맞췄어요', true);
+  labRoot.position.set(p.x + fwd.x * seat.d, p.y - seat.h, p.z + fwd.z * seat.d); // always measured from the eyes: the floor height a headset reports can be wrong or arrive late
+  placed = true; seat.goal = null; seat.off = seat.still = 0; if (!quiet) { seat.t = 0; log('실험대를 눈앞에 맞췄어요', true); }
 }
+/* every VR frame: (1) a recentre the headset does not announce shows up as a leap of the whole view; (2) in the first seconds after placing,
+   the bench is set again once the head is still, since the first pose often comes while the headset is being put on; (3) later only the
+   height follows, when the wearer looks straight ahead from clearly higher or lower than before */
+function seatWatch(frame, gap, dt) {
+  if (seat.goal != null) { const g = seat.goal - labRoot.position.y; if (Math.abs(g) < 0.001) { labRoot.position.y = seat.goal; seat.goal = null; shadowDirty = true; } else labRoot.position.y += g * Math.min(1, dt * 7); }
+  const ref = renderer.xr.getReferenceSpace(), pose = ref && frame.getViewerPose(ref); if (!pose || pose.emulatedPosition) { seat.last = null; return; }
+  const p = pose.transform.position, o = pose.transform.orientation; _seatF.set(0, 0, -1).applyQuaternion(_seatQ.set(o.x, o.y, o.z, o.w));
+  const pitch = Math.asin(clamp(_seatF.y, -1, 1)), yaw = Math.atan2(-_seatF.x, -_seatF.z), L = seat.last, sec = Math.max(gap, 0.008); seat.last = { x: p.x, y: p.y, z: p.z, yaw, pitch };
+  if (!L) return;
+  const mv = Math.hypot(p.x - L.x, p.y - L.y, p.z - L.z), tn = Math.max(Math.abs(L.pitch), Math.abs(pitch)) > 1.1 ? 0 : Math.abs(wrapAng(yaw - L.yaw));
+  if (seat.t >= 0.3 && ((mv > 0.12 && mv / sec > 6) || (tn > 0.17 && tn / sec > 14))) { onRecentre(); return; }
+  if (seat.t < 0) return; seat.t += dt;
+  if (inputs.some(s => s.holding) || immNow()) { seat.off = seat.still = 0; return; }
+  seat.still = mv / sec < 0.12 && tn / sec < 0.5 ? seat.still + dt : 0;
+  const dy = p.y - (seat.goal ?? labRoot.position.y) - seat.h, ahead = pitch > -0.35 && pitch < 0.6;
+  if (seat.t < 8) { if (seat.still > 0.6 && ahead && Math.abs(dy) > 0.06) placeLab(frame, true); return; }
+  seat.off = Math.abs(dy) > 0.16 && ahead ? seat.off + dt : 0;
+  if (seat.off > 1.5 && seat.still > 0.4) { seat.off = 0; seat.goal = p.y - seat.h; log('눈높이에 맞춰 실험대 높이를 옮겼어요', true); }
+}
+function onRecentre() { if (!renderer.xr.isPresenting) return; seat.last = null; reSeat(); tuCentered(true); }
 
 /* ================= main loop ================= */
 let last = performance.now(), lastRead = 0, loopErrT = 0;
@@ -2394,7 +2431,7 @@ function loop(t, frame) {
   const now = performance.now(), rawMs = now - last, dt = Math.min(0.05, rawMs / 1000); last = now;
   const xr = renderer.xr.isPresenting;
   if (xr) { if (frame) dynRes.apply(frame); xrPerfTick(dt); } else deskPerfTick(dt);
-  if (xr && frame && !placed) placeLab(frame);
+  if (xr && frame) { if (!placed) placeLab(frame); else seatWatch(frame, rawMs / 1000, dt); }
   labRoot.updateMatrixWorld(true); labInv.copy(labRoot.matrixWorld).invert();
   if (xr) renderer.xr.getCamera().getWorldPosition(camWorld); else camWorld.copy(camera.position);
   camLab.copy(camWorld).applyMatrix4(labInv);
