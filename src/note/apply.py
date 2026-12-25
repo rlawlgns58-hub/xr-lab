@@ -1,5 +1,5 @@
 """실험 노트(note.js)를 실험실 엔진에 연결한다: python3 src/note/apply.py
-integrated, earth, space, system.html에 한 번만 적용된다(이미 적용된 파일은 버전 표시만 바꾼다).
+integrated, earth, space, system.html에(tutorial.html은 사진기만 쓰므로 버전 표시만) 한 번만 적용된다(이미 적용된 파일은 버전 표시만 바꾼다).
 화학 세 쪽은 earth.html을 바탕으로 만들어지므로 이어서 src/chem/build.py를 실행한다."""
 import os, re, hashlib
 R = os.path.abspath(os.path.dirname(os.path.abspath(__file__)) + '/../..') + '/'
@@ -49,4 +49,4 @@ def patch(f):
     open(R + f, 'w', encoding='utf-8').write(s); print(f, 'connected', V)
 
 s = rd('report.html'); open(R + 'report.html', 'w', encoding='utf-8').write(re.sub(r"note\.js\?v=\w+'", f"note.js?v={V}'", s))
-for f in ['integrated.html', 'earth.html', 'space.html', 'system.html']: patch(f)
+for f in ['integrated.html', 'earth.html', 'space.html', 'system.html', 'tutorial.html']: patch(f)

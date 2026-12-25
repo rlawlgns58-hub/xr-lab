@@ -20,7 +20,7 @@ button:disabled{opacity:.5}
 </head>
 <body>
 <main><h1 id="h">기록함 연결</h1><p id="t" role="status">확인하는 중이에요…</p><div class="row" id="r"></div></main>
-<script src="send.js"></script>
+<script src="send.js?v=2"></script>
 <script>
 'use strict';
 const S = window.LABSEND, $ = i => document.getElementById(i);
@@ -32,6 +32,8 @@ async function check() {
   const r = await S.groups();
   if (r.ok) show('연결됐어요', r.groups.length ? `이제 이 기기에서 [제출]을 누르면 선생님의 구글 문서로 저장돼요. 등록된 반: ${r.groups.map(g => g.cls).join(', ')}` : '연결은 됐지만 모둠 명단이 비어 있어요. 스프레드시트의 [모둠 명단]을 채워 주세요.', [LAB, OFF]);
   else if (r.code === 'key') show('예전 연결 주소예요', '스프레드시트의 [기기 연결] 탭에서 새 주소를 눌러 주세요.', [OFF]);
+  else if (r.why === 'closed') show('기록함이 잠겨 있어요', '이 기기의 인터넷은 괜찮아요. 스프레드시트의 웹 앱이 로그인 없이는 열리지 않는 상태예요. 컴퓨터에서 Apps Script의 배포 → 배포 관리 → 연필 모양(수정)을 눌러 액세스 권한을 [모든 사용자]로, 버전을 [새 버전]으로 바꾸고 배포해 주세요. [Google 계정이 있는 모든 사용자]나 학교 이름이 붙은 항목은 안 돼요.', [['다시 확인', check, true], ['기록함 직접 열어 보기', S.link().u], OFF]);
+  else if (r.why === 'offline') show('인터넷에 연결되지 않았어요', '이 기기의 와이파이를 확인한 뒤 다시 눌러 주세요.', [['다시 확인', check, true], OFF]);
   else show('기록함에 닿지 못했어요', '인터넷 연결을 확인해 주세요. 계속 안 되면 스프레드시트 메뉴에서 [2. 연결 시험]을 눌러 원인을 확인해 주세요.', [['다시 확인', check, true], OFF]);
 }
 function home() {

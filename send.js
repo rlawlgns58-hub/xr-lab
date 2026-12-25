@@ -25,7 +25,15 @@ async function post(body, ms) {
   try { // text/plain keeps it a simple request: Google's script cannot answer a preflight
     const r = await fetch(l.u, { method: 'POST', body: JSON.stringify({ ...body, key: l.k }), headers: { 'Content-Type': 'text/plain;charset=utf-8' }, credentials: 'omit', signal: ac.signal });
     const o = JSON.parse(await r.text()); return o && typeof o === 'object' ? o : { ok: false, code: 'net' };
-  } catch (e) { return { ok: false, code: 'net', msg: '기록함에 닿지 못했어요. 인터넷 연결을 확인해 주세요.' }; } finally { clearTimeout(t); }
+  } catch (e) { return { ok: false, code: 'net', ...(await why(ac.signal.aborted)) }; } finally { clearTimeout(t); }
+}
+/* A login page, a missing doPost and a dead network all look the same to fetch (it may not read an answer without CORS headers).
+   Reaching another Google address tells them apart: then the network is fine and the web app itself does not answer strangers. */
+async function why(late) {
+  if (late) return { why: 'late', msg: '기록함의 답이 너무 늦어요. 잠시 뒤 다시 해 주세요.' };
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), 8000);
+  try { await fetch('https://www.gstatic.com/generate_204', { mode: 'no-cors', cache: 'no-store', credentials: 'omit', signal: ac.signal }); return { why: 'closed', msg: '인터넷은 되지만 기록함이 열려 있지 않아요. 선생님께 알려 주세요.' }; }
+  catch (e) { return { why: 'offline', msg: '인터넷에 연결되지 않았어요. 와이파이를 확인해 주세요.' }; } finally { clearTimeout(t); }
 }
 /** class and group names of the teacher's list; the last known list when offline */
 async function groups() {

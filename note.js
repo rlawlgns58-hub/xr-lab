@@ -5,7 +5,7 @@
    Photos stay in this browser (IndexedDB) and the report address carries everything else after '#'. Only [제출] sends anything, and only to the
    record box this device was connected to (connect.html). The student name never leaves the page. */
 import { thinkOf } from './think.js?v=cf524631';
-import './send.js?v=dd07fcfe';
+import './send.js?v=c862da1b';
 const SEND = window.LABSEND;
 const DB = 'xrlab-note', ST = 'notes', KEEP = 60, MAXE = 8;
 export function noteDb() {
@@ -39,7 +39,7 @@ export function initNote(E) {
   N.questions = () => E.conclOf(E.EXP).map(l => { const p = l.find(q => typeof q !== 'string'); if (!p) return null; let seen = false; return { k: p.k, ans: p.ans, opts: p.opts, line: l.map(q => typeof q === 'string' ? q : q === p && !seen ? (seen = true, '\u0001') : '( ? )').join('') }; }).filter(Boolean).filter(q => q.opts.length < 5).slice(0, 3); // a blank with many numbers is a result to work out, not a guess
   let saveT = 0; const touch = () => { saveT = performance.now() + 1200; if (N.scr) N.scr.dirty = true; };
   async function save() {
-    const c = N.cur; if (!c || !(c.ents.length || Object.keys(c.pre).length || c.done.length || c.obs || c.learn)) return;
+    const c = N.cur; if (E.mini || !c || !(c.ents.length || Object.keys(c.pre).length || c.done.length || c.obs || c.learn)) return;
     try {
       const old = await noteGet(c.id).catch(() => null), n = { id: c.id, at: Date.now(), name: E.EXP.name, lv: E.lvName(c.key, c.lv), data: N.data(0), pics: await Promise.all(c.ents.map(e => e.blob || (e.blob = new Promise(r => e.cv ? e.cv.toBlob(r, 'image/jpeg', 0.86) : r(null))))) };
       const G = N.graphPic(); if (G) { n.gt = G.title; n.gpic = await new Promise(r => G.c.toBlob(r, 'image/png')); } if (N.cur !== c) return;
@@ -58,35 +58,66 @@ export function initNote(E) {
   const eyeCam = () => { const c = xr() ? renderer.xr.getCamera() : E.camera; c.getWorldPosition(cam.position); c.getWorldQuaternion(cam.quaternion); cam.fov = xr() ? 58 : clamp(E.camera.fov * 0.92, 30, 60); };
   const toolCam = () => { const r = phone.root; r.updateMatrixWorld(true); cam.position.setFromMatrixPosition(r.matrixWorld); cam.quaternion.setFromRotationMatrix(_m.extractRotation(r.matrixWorld)); cam.position.add(_a.set(0, 0, -0.012).applyQuaternion(cam.quaternion)); cam.fov = 42; };
   const _m = new THREE.Matrix4(), _a = V3(), _b = V3(), _c = V3(), _q = new THREE.Quaternion();
+  const aimed = p => { const c = xr() ? renderer.xr.getCamera() : E.camera; return _c.copy(p).applyMatrix4(labRoot.matrixWorld).sub(c.getWorldPosition(_a)).normalize().dot(_b.set(0, 0, -1).applyQuaternion(c.getWorldQuaternion(_q))) > 0.82; };
   N.want = null; // a picture is taken inside the frame loop, never between frames
-  N.shoot = (by = 'eye') => { if (!E.EXP || N.want) return; if (N.cur.ents.length >= MAXE) { log(`사진은 ${MAXE}장까지 남길 수 있어요. 실험 노트의 [과정]에서 필요 없는 사진을 지워요`, true); N.go('proc'); return; } N.want = by; };
+  N.shoot = (by = 'eye') => { if (!E.EXP || N.want) return; if (N.cur.ents.length >= MAXE && E.mini) N.cur.ents.shift(); if (N.cur.ents.length >= MAXE) { log(`사진은 ${MAXE}장까지 남길 수 있어요. 실험 노트의 [과정]에서 필요 없는 사진을 지워요`, true); N.go('proc'); return; } N.want = by; };
   function takeNow(by) {
     if (!rtBig) rtBig = mkRT(800, 600, 4); (by === 'tool' ? toolCam : eyeCam)(); cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
     const hide = [phone.root, ...(by === 'tool' ? handsOf() : []), ...(N.scr ? [N.scr.group] : [])]; if (by !== 'tool' && lens.root.visible && !lens.o.latch && !lens.o.held) hide.push(lens.root); shootTo(rtBig, hide);
     const c = N.cur, e = { t: secs(), txt: str(E.EXP.readingText()), tags: [], cv: document.createElement('canvas'), snap: E.EXP.snapshot(), lens: lens.said() }; e.cv.width = 800; e.cv.height = 600; c.ents.push(e); N.sel = c.ents.length - 1;
     const buf = new Uint8Array(800 * 600 * 4), put = () => { const g = e.cv.getContext('2d'), im = g.createImageData(800, 600), W = 3200; for (let y = 0; y < 600; y++) im.data.set(buf.subarray((599 - y) * W, (600 - y) * W), y * W); for (let i = 3; i < im.data.length; i += 4) im.data[i] = 255; g.putImageData(im, 0, 0); touch(); };
     renderer.readRenderTargetPixelsAsync(rtBig, 0, 0, 800, 600, buf).then(put, () => { try { renderer.readRenderTargetPixels(rtBig, 0, 0, 800, 600, buf); put(); } catch (x) { console.error('photo', x); } });
-    tone(2400, 1500, 0.04, 0.06, 'square'); tone(1300, 900, 0.05, 0.05, 'square', 0.06); phone.flash = 1; log(`사진 ${c.ents.length}을 찍었어요. ${mmss(e.t)}, ${e.txt}`, true); touch();
+    tone(2400, 1500, 0.04, 0.06, 'square'); tone(1300, 900, 0.05, 0.05, 'square', 0.06); phone.flash = 1; log(E.mini ? '찰칵! 사진을 찍었어요' : `사진 ${c.ents.length}을 찍었어요. ${mmss(e.t)}, ${e.txt}`, true); touch(); if (E.onShot) E.onShot(by);
   }
 
-  /* ---- the camera: held like a phone, its screen shows what it sees, pressing takes the picture ---- */
+  /* ---- the camera: held like a phone, its screen shows what it sees. A finger of the other hand presses the big red button;
+     let go anywhere, it stays there in the air, so one hand is enough ---- */
   const tray = new THREE.Group(); labRoot.add(tray); const P0 = E.trayAt || V3(0.475, 0, 0.16); tray.position.copy(P0);
   const rbox = (w, h, d, r) => new RoundedBoxGeometry(w, h, d, 3, r), std = (c, r = 0.6, m = 0) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m });
   { const b = new THREE.Mesh(rbox(0.17, 0.006, 0.05, 0.0025), std(0x2a3337, 0.75)); b.position.y = 0.003; b.receiveShadow = b.castShadow = true; tray.add(b); }
   const phone = { root: new THREE.Group(), flash: 0, seeT: 0 }; {
-    const r = phone.root, body = new THREE.Mesh(rbox(0.092, 0.064, 0.009, 0.004), std(0x1d2428, 0.45, 0.2)); body.castShadow = true; r.add(body);
+    const r = phone.root, body = new THREE.Mesh(rbox(0.092, 0.112, 0.009, 0.004), std(0x1d2428, 0.45, 0.2)); body.position.y = -0.019; body.castShadow = true; r.add(body);
+    for (const s of [-1, 1]) { const g = new THREE.Mesh(rbox(0.006, 0.05, 0.012, 0.0025), std(0x4a5960, 0.8)); g.position.set(s * 0.045, -0.049, 0); r.add(g); } // rubber grips: held by an edge, so the hand never covers the picture
     const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.0095, 0.005, 32), std(0x10161a, 0.35, 0.5)); ring.rotation.x = Math.PI / 2; ring.position.set(0, 0, -0.0062); r.add(ring); const gl = new THREE.Mesh(new THREE.CircleGeometry(0.0062, 28), std(0x25405a, 0.08, 0.6)); gl.rotation.y = Math.PI; gl.position.set(0, 0, -0.0088); r.add(gl);
-    const bt = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.004, 24), std(0xd2452f, 0.5)); bt.position.set(0.032, 0.0335, 0); r.add(bt); phone.btn = bt;
+    phone.plate = canvasTex(688, 296, () => {}); const pl = new THREE.Mesh(new THREE.PlaneGeometry(0.086, 0.037), new THREE.MeshBasicMaterial({ map: phone.plate, toneMapped: false })); pl.position.set(0, -0.0535, 0.0047); pl.userData.noRest = true; pl.userData.magDone = true; r.add(pl);
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.0165, 0.0165, 0.003, 48), std(0xf4f6f6, 0.4)); rim.rotation.x = Math.PI / 2; rim.position.set(0, -0.0535, 0.0055); r.add(rim);
+    const bt = new THREE.Mesh(new THREE.CylinderGeometry(0.0135, 0.014, 0.006, 48), std(0xe03a2a, 0.45)); bt.rotation.x = Math.PI / 2; bt.position.set(0, -0.0535, 0.0085); r.add(bt); phone.btn = bt;
+    phone.hit = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.037, 0.007), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })); phone.hit.position.set(0, -0.0535, 0.0085); phone.hit.userData.noRest = true; r.add(phone.hit); // larger than the cap: a fingertip need not be exact
     phone.idle = canvasTex(512, 384, g => { g.fillStyle = '#0f1a1e'; g.fillRect(0, 0, 512, 384); g.strokeStyle = '#e8f2f0'; g.lineWidth = 12; rr(g, 156, 96, 200, 140, 24); g.stroke(); g.beginPath(); g.arc(256, 168, 42, 0, 7); g.stroke(); g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = `800 50px ${FONT}`; g.fillText('사진기', 256, 318); g.textAlign = 'left'; });
     phone.mat = new THREE.ShaderMaterial({ uniforms: { map: { value: phone.idle }, live: { value: 0 }, fl: { value: 0 } }, toneMapped: false, vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
       fragmentShader: 'uniform sampler2D map; uniform float live, fl; varying vec2 u; void main(){ vec3 c = texture2D(map, u).rgb; if (live < .5) c = pow(c, vec3(1. / 2.2)); vec2 e = min(u, 1. - u); if (live > .5 && min(e.x * 1.33, e.y) < .012) c = vec3(1.); gl_FragColor = vec4(mix(c, vec3(1.), fl), 1.); }' });
-    const sc = new THREE.Mesh(new THREE.PlaneGeometry(0.08, 0.06), phone.mat); sc.position.z = 0.0048; sc.userData.noRest = true; r.add(sc); phone.meshes = [body, sc];
+    const sc = new THREE.Mesh(new THREE.PlaneGeometry(0.086, 0.0645), phone.mat); sc.position.z = 0.0048; sc.userData.noRest = true; r.add(sc); phone.meshes = [body, sc];
+  }
+  function plate(n) {
+    const g = phone.plate.userData.g; g.fillStyle = '#10181b'; g.fillRect(0, 0, 688, 296); g.textAlign = 'center'; g.fillStyle = '#ffffff'; g.font = `800 66px ${FONT}`; g.fillText('촬영', 116, 170);
+    g.fillText(E.mini ? `${n}장` : `${n}/${MAXE}`, 572, 170); g.textAlign = 'left'; phone.plate.needsUpdate = true;
   }
   const tool = (kind, root, meshes, home, extra) => {
     const o = { kind, root, held: null, desk: false, deskMode: 'carry', anim: null, tip: V3(), seg: [V3(-0.03, 0, 0), V3(0.03, 0, 0)], anchor: V3(), homeP: home.clone().add(P0), homeQ: new THREE.Quaternion(), smoothed: false, stand: true, free: false, isNote: true };
     Object.defineProperties(o, Object.getOwnPropertyDescriptors(extra)); own(o, meshes, N.picks); root.position.copy(o.homeP); labRoot.add(root); N.grabs.push(o); allGrabs.push(o); return o;
   };
-  phone.o = tool('ncam', phone.root, phone.meshes, V3(-0.034, 0.0385, 0), { name: '사진기', get onClick() { return xr() ? undefined : () => N.shoot('eye'); }, onSqueeze(on) { if (on) N.shoot('tool'); } });
+  phone.o = tool('ncam', phone.root, phone.meshes, V3(-0.034, 0.0815, 0), {
+    name: '사진기', noMid: true, latch: null, seg: [V3(-0.042, -0.03, 0), V3(0.042, -0.03, 0)], anchor: V3(0.056, -0.078, 0), get onClick() { return xr() ? undefined : () => N.shoot('eye'); }, onSqueeze(on) { if (on) N.shoot('tool'); },
+    gripQ: p => { const o = phone.o; o.anchor.x = o.held && o.held.source && o.held.source.handedness === 'left' ? -0.056 : 0.056; return faceQ(p, phone.q0 = new THREE.Quaternion()); },
+    settle() { const o = phone.o; if (!xr() || o.root.position.distanceTo(o.homeP) < 0.1) { goHome(o); return; } o.anim = null; o.latch = true; o.free = true; log('사진기가 그 자리에 떠 있어요. 검지로 빨간 단추를 누르면 찍혀요', true); }
+  });
+  own({ kind: 'nshut', root: phone.btn, onClick: () => N.shoot(xr() ? 'tool' : 'eye') }, [phone.hit], N.picks);
+  /* in the hand the camera looks where the wearer looks through it. Turning the wrist further than that aims it by hand; it never rolls */
+  const _pq = new THREE.Quaternion(), _pi = new THREE.Quaternion(), _pd = V3();
+  function phoneStep(now) {
+    const o = phone.o, r = phone.root, nE = N.cur.ents.length; if (phone.nE !== nE) { phone.nE = nE; plate(nE); }
+    if (o.held !== phone.was) { phone.was = o.held; if (o.held) log(o.held.isHand ? '사진기를 들었어요. 다른 손 검지로 빨간 단추를 누르면 찍혀요' : '사진기를 들었어요. 든 손의 다른 단추를 누르면 찍혀요', true); }
+    if (o.held) {
+      o.latch = null; if (!o.flyIn) {
+        _pi.copy(phone.q0).invert().premultiply(r.quaternion); const a = 2 * Math.acos(Math.min(1, Math.abs(_pi.w))), free = o.held.isHand ? 0.6 : 0.2; // how far the wrist has turned since it was taken
+        faceQ(r.position, r.quaternion); if (a > free) r.quaternion.premultiply(_pq.identity().slerp(_pi, (a - free) / a));
+        _pd.set(0, 0, 1).applyQuaternion(r.quaternion); if (Math.abs(_pd.y) < 0.97) r.quaternion.setFromRotationMatrix(_m.lookAt(_pd, _a.set(0, 0, 0), UP));
+      }
+    } else if (!o.free) o.latch = null;
+    const live = !!(o.held || o.latch), wait = o.held ? 80 : aimed(r.position) ? 160 : 1e9;
+    if (live && now - phone.seeT > wait) { phone.seeT = now; see(); } phone.mat.uniforms.live.value = live && rtSee ? 1 : 0; phone.mat.uniforms.map.value = live && rtSee ? rtSee.texture : phone.idle;
+  }
+  function see() { if (!rtSee) rtSee = mkRT(480, 360, 0); toolCam(); cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); shootTo(rtSee, [phone.root, ...handsOf()]); }
 
   /* ================= 입자 돋보기: a window into the liquid behind it ================= */
   const lens = { root: new THREE.Group(), R: 0.043, set: '', list: [], P: [], tgt: null, info: null }; {
@@ -230,7 +261,7 @@ export function initNote(E) {
     }
     const x = 500, w = W - x - 36, e = c.ents[N.sel];
     if (!e) {
-      g.fillStyle = '#13201c'; g.font = `800 38px ${FONT}`; g.fillText('실험하면서 중요한 순간을 찍어 두세요', x, 180); const L = xr() ? ['오른쪽에 있는 사진기를 집어 원하는 곳을 비춰요.', '집은 채 중지를 엄지에 대면(컨트롤러는 다른 버튼) 찍혀요.', '가까이 대면 색과 눈금을 크게 담을 수 있어요.'] : ['아래 [사진 찍기]를 누르면 지금 보이는 화면이 찍혀요.', '화면을 돌리거나 가까이 당긴 뒤 찍어 보세요.']; g.fillStyle = '#3d4a46'; [...L, '시각과 측정값이 함께 적혀요.', '찍은 순간으로 돌아가 다르게 해 볼 수도 있어요.'].forEach((t, i) => { g.font = `500 31px ${FONT}`; fitFont(g, t, 500, 31, w); g.fillText('· ' + t, x, 250 + i * 52); });
+      g.fillStyle = '#13201c'; g.font = `800 38px ${FONT}`; g.fillText('실험하면서 중요한 순간을 찍어 두세요', x, 180); const L = xr() ? ['오른쪽에 있는 사진기를 집어 원하는 곳을 비춰요.', '다른 손 검지로 빨간 단추를 누르면 찍혀요.', '손을 놓으면 그 자리에 떠 있어 한 손으로도 찍어요.', '가까이 대면 색과 눈금을 크게 담을 수 있어요.'] : ['아래 [사진 찍기]를 누르면 지금 보이는 화면이 찍혀요.', '화면을 돌리거나 가까이 당긴 뒤 찍어 보세요.']; g.fillStyle = '#3d4a46'; [...L, '시각과 측정값이 함께 적혀요.', '찍은 순간으로 돌아가 다르게 해 볼 수도 있어요.'].forEach((t, i) => { g.font = `500 31px ${FONT}`; fitFont(g, t, 500, 31, w); g.fillText('· ' + t, x, 250 + i * 52); });
       sbtn(s, g, 'nshot', x, 640, 460, 100, '지금 보이는 것 찍기', { primary: true, size: 36, click: () => N.shoot('eye') }); return;
     }
     const ph = 392, pw = ph * 4 / 3; g.save(); rr(g, x, 126, pw, ph, 18); g.clip(); g.drawImage(e.cv, x, 126, pw, ph); g.restore();
@@ -366,10 +397,10 @@ export function initNote(E) {
     try {
       if (saveT && now > saveT) { saveT = 0; save(); }
       if (now - msT > 700) { msT = now; E.EXP.missions().forEach((m, i) => { if (m.done && !N.cur.done[i]) { N.cur.done[i] = secs(); saveT = saveT || now + 1500; } }); }
-      phone.flash = Math.max(0, phone.flash - dt * 4); phone.mat.uniforms.fl.value = phone.flash * 0.8; phone.btn.position.y = 0.0335 - 0.0015 * (phone.flash > 0.4 ? 1 : 0);
+      phone.flash = Math.max(0, phone.flash - dt * 4); phone.mat.uniforms.fl.value = phone.flash * 0.8; phone.btn.position.z = 0.0085 - 0.0025 * (phone.flash > 0.3 ? 1 : 0);
       lensStep(dt, now);
-      if (N.want) { const by = N.want; N.want = null; takeNow(by); }
-      const live = !!phone.o.held; if (live && now - phone.seeT > 80) { phone.seeT = now; if (!rtSee) rtSee = mkRT(480, 360, 0); toolCam(); cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); shootTo(rtSee, [phone.root, ...handsOf()]); } phone.mat.uniforms.live.value = live ? 1 : 0; phone.mat.uniforms.map.value = live && rtSee ? rtSee.texture : phone.idle;
+      phoneStep(now);
+      if (N.want) { const by = N.want; N.want = null; takeNow(by); if (by === 'tool') { see(); phone.seeT = now + 900; } } // the picture just taken stays on the screen for a moment
     } catch (e) { if (now - (N.eT || -1e9) > 3000) { N.eT = now; console.error('note', e); } }
   };
   N.lens = lens; N.phone = phone; N.save = save; N.tray = tray; N.info = info; return N;
