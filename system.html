@@ -301,13 +301,21 @@ function dragPart(X, meshes, opt) {
 }
 /* turned by hand around an axis through c() (lab space). A small knob also follows the twist of the wrist. turn(angle, dt, o) */
 function turnPart(X, meshes, opt) {
-  const ax = opt.axis || 'y', _q0 = new THREE.Quaternion(), _q1 = new THREE.Quaternion();
-  const ang = p => { const c = opt.c(), dx = p.x - c.x, dy = p.y - c.y, dz = p.z - c.z, [u, v] = ax === 'y' ? [dx, -dz] : ax === 'z' ? [dx, dy] : [dz, -dy]; return Math.hypot(u, v) < (opt.rMin || 0.012) ? null : Math.atan2(v, u); };
+  const ax = opt.axis || 'y', _q0 = new THREE.Quaternion(), _q1 = new THREE.Quaternion(), uv = p => { const c = opt.c(), dx = p.x - c.x, dy = p.y - c.y, dz = p.z - c.z; return ax === 'y' ? [dx, -dz] : ax === 'z' ? [dx, dy] : [dz, -dy]; };
+  const ang = p => { const [u, v] = uv(p); return Math.hypot(u, v) < (opt.rMin || 0.012) ? null : Math.atan2(v, u); };
+  /* A small knob: the hand turns it as if it held a lever of at least 3 cm, so a trembling finger does not swing it. A slow hand moves it finer than a quick one. What the opening fingers do in the last moment is taken back. */
+  const H = []; let L = [0, 1], P0 = null;
+  const knobTurn = (p, dt, first) => {
+    const [u, v] = uv(p), r = Math.hypot(u, v), hand = o.held && !o.held.rayD; if (r > 0.007) L = [u / r, v / r]; else if (first) L = opt.lever ? opt.lever() : [0, 1];
+    let d = first || !P0 ? 0 : (L[0] * (v - P0[1]) - L[1] * (u - P0[0])) / Math.max(r, opt.arm || 0.03); P0 = [u, v];
+    if (hand) { _q1.setFromRotationMatrix(_m2.extractRotation(o.held.frame)); if (!first) { const q = _q0.invert().premultiply(_q1), t = 2 * Math.atan2(q[ax], q.w), tw = Math.atan2(Math.sin(t), Math.cos(t)); if (Math.abs(tw) > Math.abs(d)) d = tw; } _q0.copy(_q1); }
+    if (first) { H.length = 0; o.vw = 0; return 0; } o.vw += (Math.abs(d) / Math.max(dt, 1e-3) - o.vw) * Math.min(1, dt * 14); d *= 0.5 + 0.5 * clamp((o.vw - 0.1) / 0.8, 0, 1); const now = performance.now(); H.push([now, d, opt.snap && opt.snap()]); while (H.length && now - H[0][0] > 300) H.shift(); return d;
+  };
   const o = dragPart(X, meshes, {
     ...opt, raw: true, plane: ax === 'y' ? 'y' : undefined, at: opt.c,
+    done(q) { if (opt.knob && o.wasHand && performance.now() - o.t0 > 350) { const now = performance.now(), h0 = H.find(h => now - h[0] < 110); let b = 0; if (opt.back) { if (h0) opt.back(h0[2]); } else for (const h of H) if (now - h[0] < 110) b += h[1]; if (b && Math.abs(b) < 0.4) { hist.drag = o.und; try { opt.turn(-b, 0.016, o); } finally { hist.drag = null; } } } H.length = 0; P0 = null; if (opt.done) opt.done(q); },
     move(p, dt, first) {
-      const a = ang(p); let d = a == null || first || o.a0 == null ? 0 : Math.atan2(Math.sin(a - o.a0), Math.cos(a - o.a0)); o.a0 = a;
-      if (opt.knob && o.held && !o.held.rayD) { _q1.setFromRotationMatrix(_m2.extractRotation(o.held.frame)); if (!first) { const r = _q0.invert().premultiply(_q1), t = 2 * Math.atan2(r[ax], r.w), tw = Math.atan2(Math.sin(t), Math.cos(t)); if (Math.abs(tw) > Math.abs(d)) d = tw; } _q0.copy(_q1); }
+      let d; if (opt.knob) { o.wasHand = !!(o.held && !o.held.rayD); d = knobTurn(p, dt, first); } else { const a = ang(p); d = a == null || first || o.a0 == null ? 0 : Math.atan2(Math.sin(a - o.a0), Math.cos(a - o.a0)); o.a0 = a; }
       if (first) { o.w = 0; o.sum = 0; } o.sum += d; o.w += (d / Math.max(dt, 1e-3) - o.w) * Math.min(1, dt * 9); o.mvT = performance.now(); if (!first) opt.turn(d, dt, o);
     }
   });

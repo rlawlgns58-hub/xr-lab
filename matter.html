@@ -309,13 +309,21 @@ function dragPart(X, meshes, opt) {
 }
 /* turned by hand around an axis through c() (lab space). A small knob also follows the twist of the wrist. turn(angle, dt, o) */
 function turnPart(X, meshes, opt) {
-  const ax = opt.axis || 'y', _q0 = new THREE.Quaternion(), _q1 = new THREE.Quaternion();
-  const ang = p => { const c = opt.c(), dx = p.x - c.x, dy = p.y - c.y, dz = p.z - c.z, [u, v] = ax === 'y' ? [dx, -dz] : ax === 'z' ? [dx, dy] : [dz, -dy]; return Math.hypot(u, v) < (opt.rMin || 0.012) ? null : Math.atan2(v, u); };
+  const ax = opt.axis || 'y', _q0 = new THREE.Quaternion(), _q1 = new THREE.Quaternion(), uv = p => { const c = opt.c(), dx = p.x - c.x, dy = p.y - c.y, dz = p.z - c.z; return ax === 'y' ? [dx, -dz] : ax === 'z' ? [dx, dy] : [dz, -dy]; };
+  const ang = p => { const [u, v] = uv(p); return Math.hypot(u, v) < (opt.rMin || 0.012) ? null : Math.atan2(v, u); };
+  /* A small knob: the hand turns it as if it held a lever of at least 3 cm, so a trembling finger does not swing it. A slow hand moves it finer than a quick one. What the opening fingers do in the last moment is taken back. */
+  const H = []; let L = [0, 1], P0 = null;
+  const knobTurn = (p, dt, first) => {
+    const [u, v] = uv(p), r = Math.hypot(u, v), hand = o.held && !o.held.rayD; if (r > 0.007) L = [u / r, v / r]; else if (first) L = opt.lever ? opt.lever() : [0, 1];
+    let d = first || !P0 ? 0 : (L[0] * (v - P0[1]) - L[1] * (u - P0[0])) / Math.max(r, opt.arm || 0.03); P0 = [u, v];
+    if (hand) { _q1.setFromRotationMatrix(_m2.extractRotation(o.held.frame)); if (!first) { const q = _q0.invert().premultiply(_q1), t = 2 * Math.atan2(q[ax], q.w), tw = Math.atan2(Math.sin(t), Math.cos(t)); if (Math.abs(tw) > Math.abs(d)) d = tw; } _q0.copy(_q1); }
+    if (first) { H.length = 0; o.vw = 0; return 0; } o.vw += (Math.abs(d) / Math.max(dt, 1e-3) - o.vw) * Math.min(1, dt * 14); d *= 0.5 + 0.5 * clamp((o.vw - 0.1) / 0.8, 0, 1); const now = performance.now(); H.push([now, d, opt.snap && opt.snap()]); while (H.length && now - H[0][0] > 300) H.shift(); return d;
+  };
   const o = dragPart(X, meshes, {
     ...opt, raw: true, plane: ax === 'y' ? 'y' : undefined, at: opt.c,
+    done(q) { if (opt.knob && o.wasHand && performance.now() - o.t0 > 350) { const now = performance.now(), h0 = H.find(h => now - h[0] < 110); let b = 0; if (opt.back) { if (h0) opt.back(h0[2]); } else for (const h of H) if (now - h[0] < 110) b += h[1]; if (b && Math.abs(b) < 0.4) { hist.drag = o.und; try { opt.turn(-b, 0.016, o); } finally { hist.drag = null; } } } H.length = 0; P0 = null; if (opt.done) opt.done(q); },
     move(p, dt, first) {
-      const a = ang(p); let d = a == null || first || o.a0 == null ? 0 : Math.atan2(Math.sin(a - o.a0), Math.cos(a - o.a0)); o.a0 = a;
-      if (opt.knob && o.held && !o.held.rayD) { _q1.setFromRotationMatrix(_m2.extractRotation(o.held.frame)); if (!first) { const r = _q0.invert().premultiply(_q1), t = 2 * Math.atan2(r[ax], r.w), tw = Math.atan2(Math.sin(t), Math.cos(t)); if (Math.abs(tw) > Math.abs(d)) d = tw; } _q0.copy(_q1); }
+      let d; if (opt.knob) { o.wasHand = !!(o.held && !o.held.rayD); d = knobTurn(p, dt, first); } else { const a = ang(p); d = a == null || first || o.a0 == null ? 0 : Math.atan2(Math.sin(a - o.a0), Math.cos(a - o.a0)); o.a0 = a; }
       if (first) { o.w = 0; o.sum = 0; } o.sum += d; o.w += (d / Math.max(dt, 1e-3) - o.w) * Math.min(1, dt * 9); o.mvT = performance.now(); if (!first) opt.turn(d, dt, o);
     }
   });
@@ -2175,6 +2183,28 @@ function ckBoxOf(X, P, c) { // c: x, y, z, w, h, d, max, types, v
   } }); return B;
 }
 const _ckY = V3(0, 1, 0), _ckW = new THREE.Color(0xffffff);
+/* ---- a tap (burette, gas valve) ---- shut = lying across, open = along the tube. It opens whichever way it is turned; turned back it stops at shut.
+   While it is held a small sign tells how far it is open. Squeezing (middle finger, Space) while holding it lets one drop through.
+   c: get(), set(k), tap (opening of a quick pinch), drop(), read(k) → text, undo, names for the log */
+function ckTap(X, hb, c) {
+  const z = c.z || 0.0125, sz = c.s || 1, mt = ckStd(0x2f6fd6, 0.38), bar = ckMesh(hb, new RoundedBoxGeometry(0.0105 * sz, 0.042 * sz, 0.0075, 3, 0.0032), mt, 0, 0, z), ax = ckMesh(hb, ckCyl(0.0036, 0.0036, z + 0.006, 18), mt, 0, 0, (z - 0.006) / 2), cap = ckMesh(hb, ckCyl(0.0058, 0.0058, 0.003, 24), ckStd(0xf0f4f6, 0.4), 0, 0, z + 0.0046); ax.rotation.x = cap.rotation.x = Math.PI / 2;
+  for (const s of [-1, 1]) for (const e of [0, 1]) ckMesh(hb, ckBox(0.0108 * sz, 0.0012, 0.0079), ckStd(0x1f4fa6, 0.5), 0, s * (0.0135 + e * 0.0032) * sz, z);
+  const hit = ckMesh(hb, ckBox(0.05, 0.06, 0.034), new THREE.MeshBasicMaterial({ visible: false }), 0, 0, z); hit.userData.noRest = true;
+  /* the sign */
+  const cv = document.createElement('canvas'); cv.width = 384; cv.height = 128; const g = cv.getContext('2d'), tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4; const sg = new THREE.Mesh(new THREE.PlaneGeometry(0.066, 0.022), new THREE.MeshBasicMaterial({ map: tx, transparent: true, toneMapped: false, depthTest: false })); sg.renderOrder = 30; sg.visible = false; sg.userData.noRest = true; hb.parent.add(sg); sg.position.copy(hb.position).add(V3(c.sx || 0.058, 0.03, z + 0.012));
+  const T = { dir: 1, show: 0, txt: '' }, draw = () => { const k = c.get(), t = [k < 0.02 ? '잠김' : `열림 ${Math.round(k * 100)} %`, c.read ? c.read(k) : '']; if (t.join() === T.txt) return; T.txt = t.join(); g.clearRect(0, 0, 384, 128); g.fillStyle = 'rgba(20,34,40,.92)'; rr(g, 2, 2, 380, 124, 26); g.fill(); g.fillStyle = k < 0.02 ? '#ffd27a' : '#fff'; g.font = `800 46px ${FONT}`; g.textAlign = 'center'; g.fillText(t[0], 192, t[1] ? 56 : 80); g.fillStyle = '#9fd8ff'; g.font = `700 34px ${FONT}`; g.fillText(t[1], 192, 104); tx.needsUpdate = true; };
+  T.pose = () => { hb.rotation.z = Math.PI / 2 * (1 - T.dir * c.get()); };
+  const o = T.o = turnPart(X, [bar, cap, hit], { root: hb, axis: 'z', rMin: 0.004, knob: true, arm: 0.03, seg: [V3(0, -0.02 * sz, z), V3(0, 0.02 * sz, z)], c: () => ckLab(hb, V3(0, 0, z)), lever: () => [-Math.sin(hb.rotation.z), Math.cos(hb.rotation.z)], msg: c.msg, snap: () => [c.get(), T.dir], back(v) { c.set(v[0]); T.dir = v[1]; T.pose(); },
+    turn(d) {
+      let k = c.get(); const q = d / (Math.PI / 2); if (o.fresh !== o.t0) { o.fresh = o.t0; T.shut = false; o.acc = 0; }
+      if (k <= 0) { if (T.shut && Math.sign(q) === T.dir) return; o.acc += q; if (Math.abs(o.acc) < 0.012) return; T.dir = o.acc < 0 ? 1 : -1; T.shut = false; }
+      recordUndo(c.undo || '꼭지 돌리기'); const n = clamp(k - q * T.dir, 0, 1), n5 = Math.floor(n * 20), k5 = Math.floor(k * 20); c.set(n); T.pose();
+      if (n <= 0 && k > 0) { T.shut = true; o.acc = 0; tick(0.6); if (o.held && o.held.source) haptic(o.held, 0.6, 30); } else if (n5 !== k5 && o.held && o.held.source) haptic(o.held, 0.15, 8);
+    },
+    done() { const k = c.get(); if (k > 0 && k < 0.045) { c.set(0); T.pose(); tick(0.6); } T.show = 1.2; }, tap() { recordUndo(c.undo || '꼭지 돌리기'); const op = c.get() > 0.02; T.dir = 1; c.set(op ? 0 : c.tap || 0.2); T.pose(); tick(op ? 0.6 : 1.1); log(op ? '꼭지를 잠갔어요' : '꼭지를 조금 열었어요'); } });
+  if (c.lv != null) o.lv = c.lv; if (c.drop) { o.onSqueeze = on => { if (on) { recordUndo('한 방울 떨어뜨리기'); c.drop(); } }; o.canSqueeze = () => false; o.sqName = '한 방울'; }
+  T.step = dt => { const h = ckHeld(o); T.show = h ? 1.2 : Math.max(0, T.show - dt); sg.visible = T.show > 0; if (sg.visible) draw(); }; return T;
+}
 /* ---- burette on a stand ---- the tap is turned by hand: 0 = shut, 1 = fully open. The burette itself is a fixed vessel (S.v[name]); S.tap[name] keeps the tap */
 function ckBurette(X, name, c) { // c: x, z, lv, init, max (mL), y (height of the tip), n, col
   const P = c.lv == null ? X.G : X.L[c.lv], y0 = c.y || 0.1, g = new THREE.Group(); g.position.set(c.x, 0, c.z); P.add(g); const back = -0.075;
@@ -2183,16 +2213,15 @@ function ckBurette(X, name, c) { // c: x, z, lv, init, max (mL), y (height of th
   const fn = ckMesh(v.root, new THREE.LatheGeometry([[0.0016, -0.012], [0.0022, -0.001], [0.0135, 0.014], [0.014, 0.0145]].map(p => new THREE.Vector2(...p)), 30), M.glassLo, 0, v.H, 0); if (c.funnel === false) fn.visible = false; v.fn = fn; const H0 = v.H; v.mouth = (o = V3()) => ckLab(v.root, _k3.set(0, H0 + 0.015, 0), o);
   const tick2 = canvasTex(64, 1024, q => { q.clearRect(0, 0, 64, 1024); q.fillStyle = '#1b2a30'; const n = (c.scale || 30); for (let i = 0; i <= n * 1; i++) { const y = 12 + i / n * 1000; q.fillRect(0, y - 1.2, i % 5 ? 18 : 34, 2.6); if (i % 5 === 0) { q.font = '800 24px sans-serif'; q.fillText(String(i), 36, y + 8); } } }), h0 = v.hOf(c.scale || 30), sc = new THREE.Mesh(new THREE.PlaneGeometry(0.012, h0 * 1.024), new THREE.MeshBasicMaterial({ map: tick2, transparent: true, depthWrite: false })); sc.position.set(0.0012, h0 / 2, (c.r || 0.0052) + 0.0014); sc.renderOrder = 6; v.root.add(sc);
   ckMesh(g, new THREE.LatheGeometry([[0.0011, 0], [0.0014, 0.012], [0.0034, 0.028]].map(p => new THREE.Vector2(...p)), 18), M.glassLo, 0, y0, 0);
-  const hb = new THREE.Group(); hb.position.set(0, y0 + 0.018, 0); g.add(hb); const bar = ckMesh(hb, ckBox(0.008, 0.028, 0.005), ckStd(0x2f6fd6, 0.4), 0, 0, 0.0125), ax = ckMesh(hb, ckCyl(0.0034, 0.0034, 0.02, 14), ckStd(0x2f6fd6, 0.4), 0, 0, 0.003); ax.rotation.x = Math.PI / 2; const hit = ckMesh(hb, ckBox(0.03, 0.036, 0.02), new THREE.MeshBasicMaterial({ visible: false }), 0, 0, 0.012); hit.userData.noRest = true;
+  const hb = new THREE.Group(); hb.position.set(0, y0 + 0.018, 0); g.add(hb);
   const B = { v, g, tip: V3(c.x, y0, c.z), lv: c.lv }; const S = () => X.S.tap || (X.S.tap = {});
   B.open = () => S()[name] || 0; B.set = k => { S()[name] = clamp(k, 0, 1); };
-  /* closed = lying across, open = along the tube */
-  const pose = () => { hb.rotation.z = Math.PI / 2 * (1 - B.open()); };
-  B.o = turnPart(X, [bar, hit], { root: hb, axis: 'z', rMin: 0.004, seg: [V3(0, -0.014, 0.012), V3(0, 0.014, 0.012)], c: () => ckLab(hb, V3(0, 0, 0.012)), knob: true, msg: '뷰렛 꼭지를 잡았어요. 돌리면 열리고, 되돌리면 잠겨요', turn(d) { recordUndo('뷰렛 꼭지 돌리기'); B.set(B.open() - d / (Math.PI / 2)); pose(); }, tap() { recordUndo('뷰렛 꼭지'); B.set(B.open() > 0.02 ? 0 : c.tapOpen || 0.14); pose(); log(B.open() ? '꼭지를 조금 열었어요' : '꼭지를 잠갔어요'); } }); B.o.lv = c.lv;
-  X.parts.push({ lv: c.lv, look: pose, fresh(q) { q.tap = q.tap || {}; q.tap[name] = 0; B.acc = 0; }, step(dt) {
-    const k = B.open(), s = v.s; pose(); if (k < 0.02 || !s || s.ml <= 0) { X.FX.stream(name); B.flow = 0; return; } const rate = (c.rate || 6) * k ** 2; B.flow = rate; if (c.jet) { c.jet(dt, rate, B); return; }
+  B.rate = q => (c.rate || 6) * q ** (c.pw || 2.5); const drops = () => { const f = B.rate(B.open()); return B.open() < 0.02 ? '' : f > 1.6 ? `1초에 ${f.toFixed(1)} mL` : f >= 0.05 ? `1초에 ${(f / 0.05).toFixed(1)}방울` : `${(0.05 / f).toFixed(1)}초에 1방울`; };
+  const T = ckTap(X, hb, { z: 0.0125, lv: c.lv, get: B.open, set: B.set, tap: c.tapOpen, read: drops, undo: '뷰렛 꼭지 돌리기', drop: c.jet ? null : () => { B.one = (B.one || 0) + 1; }, msg: `뷰렛 꼭지를 잡았어요. 돌린 만큼 열려요. 천천히 돌리면 더 섬세해져요${c.jet ? '' : '. 잡은 채 중지를 톡 붙이면 한 방울'}` }), pose = T.pose; B.o = T.o; B.T = T;
+  X.parts.push({ lv: c.lv, look: pose, fresh(q) { q.tap = q.tap || {}; q.tap[name] = 0; B.acc = 0; B.one = 0; T.dir = 1; }, step(dt) {
+    const k = B.open(), s = v.s; pose(); T.step(dt); if (!s || s.ml <= 0) B.one = 0; if ((k < 0.02 && !B.one) || !s || s.ml <= 0) { X.FX.stream(name); B.flow = 0; return; } const rate = k < 0.02 ? 0 : B.rate(k); B.flow = rate; if (c.jet) { c.jet(dt, rate, B); return; }
     const t = ckUnder(X, B.tip, v, 0.002), C = v.col || [0.85, 0.94, 1, 0.3], give = ml => { const q = ckTake(s, ml); if (!t) { X.warn('뷰렛 아래에 그릇이 없어요. 꼭지를 잠가요'); return; } if (t.s.ml + ml > t.max) { X.warn('그릇이 가득 찼어요'); B.set(0); return; } ckGive(t.s, q); if (X.d.onMix) X.d.onMix(X, t.name, name, ml); };
-    if (rate > 1.6) { X.FX.stream(name, B.tip, t ? t.surf() : 0.002, 0.0011, C); give(rate * dt); } else { X.FX.stream(name); B.acc += rate * dt; while (B.acc >= 0.05) { B.acc -= 0.05; X.FX.drop(B.tip, t ? t.surf() : 0.002, C, 0.0018, () => plink(1)); give(0.05); } } } });
+    if (rate > 1.6) { X.FX.stream(name, B.tip, t ? t.surf() : 0.002, 0.0011, C); give(rate * dt); } else { X.FX.stream(name); if (B.one) { B.acc += 0.05 * B.one; B.one = 0; } B.acc += rate * dt; while (B.acc >= 0.05) { B.acc -= 0.05; X.FX.drop(B.tip, t ? t.surf() : 0.002, C, 0.0018, () => plink(1)); give(0.05); } } } });
   return B;
 }
 /* conical beaker of the stand etc.: plain flat rack for test tubes. returns slots */
@@ -2496,8 +2525,7 @@ function ckLens(X) { // the vessels the lens can look into, with their contents 
     build(X, G, L) {
       ckBalance(X, 'ba', { x: -0.17, z: 0.05, w: 0.12, dg: 2 }); X.tools = {}; const CC = { k0: 0x2f6fd6, k1: 0x2b8a6f, k2: 0xc98a10, k3: 0x8a4a9c };
       for (const k in CAN) { const l = CAN[k][2], g = new THREE.Group(), b = ckMesh(g, ckCyl(0.0165, 0.0165, 0.07, 32), ckStd(CC[k], 0.35), 0, 0.035, 0), s = ckMesh(g, new THREE.SphereGeometry(0.0165, 28, 10, 0, 7, 0, Math.PI / 2), ckStd(0xd5dadd, 0.3, { metalness: 0.7 }), 0, 0.07, 0), n = ckMesh(g, ckCyl(0.005, 0.005, 0.012, 18), M.steel, 0, 0.088, 0); s.scale.y = 0.6; const t = csLabel(CAN[k][1], l ? '종류 ?' : '종류 ?', 0.029); t.position.set(0, 0.038, 0.0172); g.add(t); const o = ckTool(X, 'ccan', g, [b, s, n], V3(-0.3 + (l ? (+k[1] - 1) * 0.05 : 0), 0.0008, l ? -0.12 : -0.1), null, { lv: l, mass: () => 120 + X.S.g[k], seg: [V3(0, 0.02, 0), V3(0, 0.08, 0)], anchor: V3(0, 0.045, 0), stand: true, pickMsg: `${CAN[k][1]}을 들었어요. 저울에 올리거나 고무관에 연결해요`, settle: () => { const p = g.position; if (Math.hypot(p.x - SK.x, p.z - SK.z) < 0.045) { if (X.S.on && X.S.on !== k) { X.warn('다른 통이 연결되어 있어요'); return false; } recordUndo('통 연결'); X.S.on = k; X.S.tap = 0; o.free = true; animTo(o, V3(SK.x, 0.0085, SK.z), new THREE.Quaternion(), 0.25); tick(1.2); log('통을 고무관에 연결했어요. 파란 밸브를 돌리면 기체가 나와요', true); looseCheck(); X.changed(); return; } return ckOnBalance(X, o) ? undefined : false; } }); X.tools[k] = o; X.parts.push({ lv: l, step() { if (ckHeld(o) && X.S.on === k) { X.S.on = null; X.S.tap = 0; X.changed(); } } }); }
-      ckMesh(G, ckCyl(0.024, 0.026, 0.008, 32), M.dark, SK.x, 0.004, SK.z); ckMesh(G, ckCyl(0.0035, 0.0035, 0.125, 12), M.steel, SK.x - 0.03, 0.0625, SK.z); ckMesh(G, ckBox(0.036, 0.008, 0.012), M.dark, SK.x - 0.014, 0.118, SK.z); const kb = new THREE.Group(); kb.position.set(SK.x + 0.004, 0.118, SK.z + 0.008); G.add(kb); const bar = ckMesh(kb, ckBox(0.009, 0.034, 0.006), ckStd(0x2f6fd6, 0.4), 0, 0, 0.008), ax = ckMesh(kb, ckCyl(0.005, 0.005, 0.014, 16), ckStd(0x2f6fd6, 0.4), 0, 0, 0.002); ax.rotation.x = Math.PI / 2; const hit = ckMesh(kb, ckBox(0.036, 0.04, 0.022), new THREE.MeshBasicMaterial({ visible: false }), 0, 0, 0.008); hit.userData.noRest = true; X.kb = kb;
-      X.vo = turnPart(X, [bar, hit], { root: kb, axis: 'z', rMin: 0.005, knob: true, seg: [V3(0, -0.015, 0.008), V3(0, 0.015, 0.008)], c: () => ckLab(kb, V3(0, 0, 0.008)), msg: '밸브를 잡았어요. 세로로 돌리면 열리고 가로로 돌리면 잠겨요', turn(d) { recordUndo('밸브 돌리기'); X.S.tap = clamp(X.S.tap - d / (Math.PI / 2), 0, 1); }, tap() { recordUndo('밸브'); X.S.tap = X.S.tap > 0.05 ? 0 : 0.5; } }); csFlat(G, '밸브와 고무관', '통을 여기에 세워요', SK.x, SK.z + 0.05, 0.065);
+      ckMesh(G, ckCyl(0.024, 0.026, 0.008, 32), M.dark, SK.x, 0.004, SK.z); ckMesh(G, ckCyl(0.0035, 0.0035, 0.125, 12), M.steel, SK.x - 0.03, 0.0625, SK.z); ckMesh(G, ckBox(0.036, 0.008, 0.012), M.dark, SK.x - 0.014, 0.118, SK.z); const kb = new THREE.Group(); kb.position.set(SK.x + 0.004, 0.118, SK.z + 0.008); G.add(kb); X.kb = kb; X.tp = ckTap(X, kb, { z: 0.009, get: () => X.S.tap, set: k => { X.S.tap = k; }, tap: 0.5, undo: '밸브 돌리기', msg: '밸브를 잡았어요. 돌린 만큼 열리고, 되돌리면 잠겨요' }); X.vo = X.tp.o; csFlat(G, '밸브와 고무관', '통을 여기에 세워요', SK.x, SK.z + 0.05, 0.065);
       /* trough */
       const t = new THREE.Group(); t.position.copy(TR); G.add(t); const w = 0.13, d = 0.095, h = 0.064; for (const [a, b, c, x, y, z] of [[w, h, 0.002, 0, h / 2, -d / 2], [w, h, 0.002, 0, h / 2, d / 2], [0.002, h, d, -w / 2, h / 2, 0], [0.002, h, d, w / 2, h / 2, 0], [w, 0.002, d, 0, 0.001, 0]]) ckMesh(t, new THREE.BoxGeometry(a, b, c), M.glassHi, x, y, z); const wt = ckMesh(t, new THREE.BoxGeometry(w - 0.003, YO - 0.002, d - 0.003), ckLiq([0.55, 0.8, 0.95], 0.3), 0, YO / 2 + 0.001, 0); wt.renderOrder = 1; blob(G, TR.x, TR.z, w * 1.3, d * 1.4, 0.4); const tl = csLabel('수조', '물 25 ℃', 0.034); tl.position.set(-0.04, 0.014, d / 2 + 0.002); t.add(tl);
       ckWire(X, G, 0xb8763a, () => V3(SK.x + 0.004, 0.118, SK.z - 0.004), () => V3(TR.x - 0.004, 0.014, TR.z), 0.02).castShadow = false;
@@ -2509,7 +2537,7 @@ function ckLens(X) { // the vessels the lens can look into, with their contents 
       ckScreen(X, G, { x: 0.33, z: -0.18, ry: -0.48, w: 0.3, cw: 940, ch: 680, key: () => [X.lv(), X.S.vg.toFixed(0), X.S.lift.toFixed(4), X.S.vr, X.S.recs.length, JSON.stringify(X.S.m1)].join(), draw: (g, W, H) => draw(X, g, W, H) }); ckGear(X, 0.34, 0.07);
     },
     step(X, dt) {
-      const S = X.S; X.kb.rotation.z = Math.PI / 2 * (1 - S.tap); X.cy.position.y = S.lift; let y = yi(S); const k = S.on, f = k && S.tap > 0.04 ? 85 * S.tap : 0; X.bb.rate = f ? 0.3 + S.tap * 0.7 : 0; X.bb.h = Math.max(0.006, y - S.lift - 0.004);
+      const S = X.S; X.tp.pose(); X.tp.step(dt); X.cy.position.y = S.lift; let y = yi(S); const k = S.on, f = k && S.tap > 0.04 ? 85 * S.tap ** 1.6 : 0; X.bb.rate = f ? 0.3 + S.tap * 0.7 : 0; X.bb.h = Math.max(0.006, y - S.lift - 0.004);
       if (f) { if (S.m1[k] == null) { S.tap = 0; X.warn('통의 처음 질량을 저울로 먼저 재요'); } else { const dv = Math.min(f * dt, 505 - S.vg); if (dv <= 0) { S.tap = 0; X.warn('눈금실린더가 가득 찼어요. 밸브를 잠갔어요'); } S.vg += dv; S.g[k] -= dv / 1000 * (1 - PW * (X.lv() ? 1 : 0)) / (R * T) * GN[CAN[k][0]][2]; S.gk = k; S.vr = null; if (ckNowGap(X, 'bub', 130)) tone(300 + Math.random() * 240, 420, 0.08, 0.02); } }
       const h = Math.max(1e-4, y - S.lift - 0.001); X.cw.scale.y = h; X.cw.position.y = h / 2 + 0.001; const eq = Math.abs(y - YO) < 0.0022, mv = X.co.held || X.co.desk; X.eq = eq; X.et = eq && !f && !mv && S.vg > 300 ? (X.et || 0) + dt : 0; if (X.et > 0.6 && S.vr == null) { recordUndo('부피 기록'); S.vr = Math.round(S.vg); chime(); log(`안과 밖의 수면 높이가 같아요. 기체의 부피는 ${S.vr} mL예요`, true); X.changed(); } if (S.vg > 300 && !f && !eq && S.vr != null && Math.abs(y - YO) > 0.004) { S.vr = null; X.changed(); }
       const it = X.bal.ba.items()[0]; if (it && it.kind === 'ccan' && X.bal.ba.steady && Math.abs(X.bal.ba.s.tare) < 1e-6) { const c = Object.keys(CAN).find(q => X.tools[q] === it), m = 120 + S.g[c]; if (S.m1[c] == null) { recordUndo('처음 질량'); S.m1[c] = m; tick(1.2); log(`${CAN[c][1]}의 처음 질량: ${m.toFixed(2)} g`, true); X.changed(); } else if (S.m1[c] - m > 0.05 && !S.recs.some(r => r.k === c)) { if (S.gk !== c || S.vr == null) { if (ckNowGap(X, 'nov', 6000)) X.warn('안과 밖의 수면을 맞추어 부피를 먼저 재요'); } else { recordUndo('질량 기록'); chime(); const r = { k: c, m: S.m1[c] - m, v: S.vr, a: S.m1[c], z: m }, q = near(M1(r, X.lv())); log(`나온 기체 ${r.m.toFixed(2)} g, 분자량 ${M1(r, X.lv()).toFixed(1)}. ${q[0]}와 가장 비슷해요`.replace('뷰테인와', '뷰테인과').replace('탄소와', '탄소와'), true); X.rec(r); } } }
