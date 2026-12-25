@@ -4,6 +4,7 @@
    - 정리(관찰한 내용, 알게 된 점)와 제출: send.js가 선생님의 구글 기록함으로 보낸다
    Photos stay in this browser (IndexedDB) and the report address carries everything else after '#'. Only [제출] sends anything, and only to the
    record box this device was connected to (connect.html). The student name never leaves the page. */
+import { thinkOf } from './think.js?v=6e72ed2d';
 import './send.js?v=dd07fcfe';
 const SEND = window.LABSEND;
 const DB = 'xrlab-note', ST = 'notes', KEEP = 60, MAXE = 8;
@@ -41,6 +42,7 @@ export function initNote(E) {
     const c = N.cur; if (!c || !(c.ents.length || Object.keys(c.pre).length || c.done.length || c.obs || c.learn)) return;
     try {
       const old = await noteGet(c.id).catch(() => null), n = { id: c.id, at: Date.now(), name: E.EXP.name, lv: E.lvName(c.key, c.lv), data: N.data(0), pics: await Promise.all(c.ents.map(e => e.blob || (e.blob = new Promise(r => e.cv ? e.cv.toBlob(r, 'image/jpeg', 0.86) : r(null))))) };
+      const G = N.graphPic(); if (G) { n.gt = G.title; n.gpic = await new Promise(r => G.c.toBlob(r, 'image/png')); } if (N.cur !== c) return;
       if (old && old.memo) n.memo = old.memo; if (old && old.saved) n.saved = old.saved; await notePut(n); const a = await noteAll(); for (const o of a.slice(KEEP)) await noteDel(o.id);
     } catch (e) { /* storage off or full: the QR report still works */ }
   }
@@ -97,7 +99,7 @@ export function initNote(E) {
     lens.atlas = canvasTex(1024, 1024, () => {}); const CAP = 96, geo = new THREE.PlaneGeometry(1, 1), at = lens.at = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 4), 4), ps = lens.ps = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 4), 4); at.setUsage(THREE.DynamicDrawUsage); ps.setUsage(THREE.DynamicDrawUsage);
     const ig = new THREE.InstancedBufferGeometry(); ig.index = geo.index; ig.setAttribute('position', geo.attributes.position); ig.setAttribute('uv', geo.attributes.uv); ig.setAttribute('ps', ps); ig.setAttribute('at', at); ig.instanceCount = 0; lens.geo = ig; lens.CAP = CAP;
     lens.balls = new THREE.Mesh(ig, new THREE.ShaderMaterial({ uniforms: { map: { value: lens.atlas }, R: { value: lens.R } }, transparent: true, depthWrite: false, toneMapped: false,
-      vertexShader: 'attribute vec4 ps; attribute vec4 at; varying vec2 u; varying vec2 q; varying float a; void main(){ vec3 e = (inverse(modelMatrix) * vec4(cameraPosition, 1.)).xyz; vec3 p = vec3(ps.xy + position.xy * ps.w, ps.z); float t = e.z / max(1e-4, e.z - p.z); q = e.xy + (p.xy - e.xy) * t; u = at.xy + uv * .25; a = at.z; gl_Position = projectionMatrix * modelViewMatrix * vec4(q, 0.0002, 1.); }',
+      vertexShader: 'attribute vec4 ps; attribute vec4 at; varying vec2 u; varying vec2 q; varying float a; void main(){ vec3 e = (inverse(modelMatrix) * vec4(cameraPosition, 1.)).xyz; vec2 o = position.xy * ps.w; float s = sin(at.w), c = cos(at.w); vec3 p = vec3(ps.xy + vec2(o.x * c - o.y * s, o.x * s + o.y * c), ps.z); float t = e.z / max(1e-4, e.z - p.z); q = e.xy + (p.xy - e.xy) * t; u = at.xy + uv * .25; a = at.z; gl_Position = projectionMatrix * modelViewMatrix * vec4(q, 0.0002, 1.); }',
       fragmentShader: 'uniform sampler2D map; uniform float R; varying vec2 u; varying vec2 q; varying float a; void main(){ float r = length(q); float k = 1. - smoothstep(R * .985, R, r); if (k <= 0.) discard; vec4 c = texture2D(map, u); gl_FragColor = vec4(pow(max(c.rgb, 0.), vec3(1. / 2.2)), c.a * a * k); }' }));
     lens.balls.frustumCulled = false; lens.balls.renderOrder = 21; lens.balls.userData.noRest = true; r.add(lens.balls);
     lens.tag = canvasTex(760, 250, () => {}); lens.tagM = new THREE.Mesh(new THREE.PlaneGeometry(0.114, 0.0375), new THREE.MeshBasicMaterial({ map: lens.tag, transparent: true, toneMapped: false, depthWrite: false })); lens.tagM.position.set(0, lens.R + 0.026, 0.001); lens.tagM.renderOrder = 22; lens.tagM.userData.noRest = true; lens.tagM.userData.magCopy = true; r.add(lens.tagM);
@@ -116,13 +118,13 @@ export function initNote(E) {
     H2PO4: ['H₂PO₄⁻', [['O', -0.95, 0.75], ['O', 0.95, 0.75], ['P', 0, 0], ['O', -0.8, -0.95], ['O', 0.8, -0.95], ['H', -1.7, 1.15], ['H', 1.7, 1.15]], '인산 이수소 이온'], HPO4: ['HPO₄²⁻', [['O', -0.95, 0.75], ['O', 0.95, 0.75], ['P', 0, 0], ['O', -0.8, -0.95], ['O', 0.8, -0.95], ['H', 1.7, 1.15]], '인산 수소 이온'], Fru: ['과당', [['O', 0, 1.2], ['C', 1.1, 0.4], ['C', 0.7, -0.85], ['C', -0.7, -0.85], ['C', -1.1, 0.4], ['C', 2, 1], ['O', 1.3, -1.7], ['O', -1.3, -1.7], ['O', -2, 1]], '과당 분자'],
     AgN: ['Ag(NH₃)₂⁺', [['N', -1.35, 0], ['Ag', 0, 0], ['N', 1.35, 0], ['H', -2, 0.6], ['H', -2, -0.6], ['H', 2, 0.6], ['H', 2, -0.6]], '은 암모니아 이온'], HM: ['H₂N(CH₂)₆NH₂', [['N', -2.2, 0.2], ['C', -1.4, -0.3], ['C', -0.7, 0.3], ['C', 0, -0.3], ['C', 0.7, 0.3], ['C', 1.4, -0.3], ['N', 2.2, 0.2]], '헥사메틸렌다이아민'], AdC: ['ClCO(CH₂)₄COCl', [['Cl', -2.2, 0.2], ['C', -1.3, -0.3], ['C', -0.5, 0.3], ['C', 0.5, -0.3], ['C', 1.3, 0.3], ['Cl', 2.2, -0.2]], '염화 아디프산'], DCM: ['CH₂Cl₂', [['H', 0, 1], ['Cl', -1.1, -0.4], ['Cl', 1.1, -0.4], ['C', 0, 0]], '다이클로로메테인'], SA: ['살리실산', [['C', -0.6, 1.05], ['C', 0.6, 1.05], ['C', 1.2, 0], ['C', 0.6, -1.05], ['C', -0.6, -1.05], ['C', -1.2, 0], ['O', 1.3, 1.9], ['C', 2.1, -0.2], ['O', 2.6, 0.7]], '살리실산'], ASA: ['아스피린', [['C', -0.9, 0.95], ['C', 0.1, 0.95], ['C', 0.6, 0], ['C', 0.1, -0.95], ['C', -0.9, -0.95], ['C', -1.4, 0], ['O', 0.9, 1.7], ['C', 1.8, 1.3], ['O', 2.2, 0.4], ['C', 1.5, -0.6], ['O', 2.2, -1.2]], '아세틸 살리실산'], AcO: ['(CH₃CO)₂O', [['C', -2, -0.4], ['C', -1.1, 0.3], ['O', -1.1, 1.3], ['O', 0, -0.3], ['C', 1.1, 0.3], ['O', 1.1, 1.3], ['C', 2, -0.4]], '아세트산 무수물'], Ink: ['잉크', [['B', 0, 0]], '잉크 입자'], SA0: ['?', [['X', 0, 0]], '입자']
   };
-  function lensAtlas(ids) { // up to 16 pictures, redrawn only when the kinds of particles change
+  function lensAtlas(ids, mute) { // up to 16 pictures, redrawn only when the kinds of particles change
     const g = lens.atlas.userData.g; g.clearRect(0, 0, 1024, 1024);
     ids.forEach((id, i) => {
       const [f, at, , tint] = SP[id] || SP.SA0, cx = (i % 4) * 256 + 128, cy = Math.floor(i / 4) * 256 + 128; let m = 0; for (const [e, x, y, s = 1] of at) m = Math.max(m, Math.hypot(x, y) + ATOM[e][1] * s); const u = 112 / Math.max(m, 1.3);
       if (tint) { g.fillStyle = tint; g.globalAlpha = 0.5; g.beginPath(); g.arc(cx, cy, 122, 0, 7); g.fill(); g.globalAlpha = 1; }
       for (const [e, x, y, s = 1] of at) { const r = ATOM[e][1] * s * u, X = cx + x * u, Y = cy - y * u, gr = g.createRadialGradient(X - r * 0.35, Y - r * 0.4, r * 0.08, X, Y, r); gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.28, ATOM[e][0]); gr.addColorStop(1, shade(ATOM[e][0])); g.fillStyle = gr; g.beginPath(); g.arc(X, Y, r, 0, 7); g.fill(); g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 2; g.stroke(); }
-      if (id !== 'H2O') { g.textAlign = 'center'; g.textBaseline = 'middle'; let fs = 74; do { g.font = `900 ${fs}px ${FONT}`; fs -= 2; } while (g.measureText(f).width > 226 && fs > 22); g.lineWidth = 11; g.lineJoin = 'round'; g.strokeStyle = 'rgba(8,20,26,.88)'; g.strokeText(f, cx, cy + 3); g.fillStyle = '#fff'; g.fillText(f, cx, cy + 3); g.textAlign = 'left'; g.textBaseline = 'alphabetic'; }
+      if (id !== 'H2O' && !mute) { g.textAlign = 'center'; g.textBaseline = 'middle'; let fs = 74; do { g.font = `900 ${fs}px ${FONT}`; fs -= 2; } while (g.measureText(f).width > 226 && fs > 22); g.lineWidth = 11; g.lineJoin = 'round'; g.strokeStyle = 'rgba(8,20,26,.88)'; g.strokeText(f, cx, cy + 3); g.fillStyle = '#fff'; g.fillText(f, cx, cy + 3); g.textAlign = 'left'; g.textBaseline = 'alphabetic'; }
     }); lens.atlas.needsUpdate = true;
   }
   const shade = h => { const n = parseInt(h.slice(1), 16); return `rgb(${[n >> 16, n >> 8 & 255, n & 255].map(v => Math.round(v * 0.45)).join(',')})`; };
@@ -134,7 +136,7 @@ export function initNote(E) {
   lens.label = info => {
     const g = lens.tag.userData.g, W = 760, H = 250; g.clearRect(0, 0, W, H); g.fillStyle = 'rgba(14,24,28,.98)'; rr(g, 0, 0, W, H, 26); g.fill(); g.textAlign = 'center';
     if (!info) { g.fillStyle = '#ffd166'; g.font = `900 52px ${FONT}`; g.fillText('입자 돋보기', W / 2, 96); g.fillStyle = '#e8f2f0'; fitFont(g, '용액이 든 그릇 앞에 대 보세요', 600, 40, W - 50); g.fillText('용액이 든 그릇 앞에 대 보세요', W / 2, 172); }
-    else { g.fillStyle = '#ffd166'; fitFont(g, info.name, 900, 46, W - 50); g.fillText(info.name, W / 2, 62); const C = counts(info), t = C.length ? C.filter(q => q.id !== 'H2O').map(q => `${(SP[q.id] || SP.SA0)[0]} ${q.n || '거의 없음'}`).join('   ') : ''; const tx = t || '녹아 있는 입자가 없어요'; g.fillStyle = '#fff'; fitFont(g, tx, 800, 44, W - 40); g.fillText(tx, W / 2, 132); const nt = info.note || (info.list.length > 1 || C.length ? '개수의 비가 실제 양의 비예요. 물은 일부만 보여요' : '물 분자만 보여요'); g.fillStyle = '#b9cbd0'; fitFont(g, nt, 600, 33, W - 40); g.fillText(nt, W / 2, 200); }
+    else { g.fillStyle = '#ffd166'; fitFont(g, info.name, 900, 46, W - 50); g.fillText(info.name, W / 2, 62); const C = counts(info), t = C.length ? C.filter(q => q.id !== 'H2O').map(q => `${(SP[q.id] || SP.SA0)[0]} ${q.n || '거의 없음'}`).join('   ') : ''; const tx = t || (info.mute ? '물 분자 H₂O' : '녹아 있는 입자가 없어요'); g.fillStyle = '#fff'; fitFont(g, tx, 800, 44, W - 40); g.fillText(tx, W / 2, 132); const nt = info.note || (info.list.length > 1 || C.length ? '개수의 비가 실제 양의 비예요. 물은 일부만 보여요' : '물 분자만 보여요'); g.fillStyle = '#b9cbd0'; fitFont(g, nt, 600, 33, W - 40); g.fillText(nt, W / 2, 200); }
     g.textAlign = 'left'; lens.tag.needsUpdate = true;
   };
   lens.said = () => lens.info && (lens.o.held || lens.o.desk || lens.o.latch) ? `${lens.info.name}: ${counts(lens.info).filter(q => q.id !== 'H2O' && q.n).map(q => `${(SP[q.id] || SP.SA0)[0]} ${q.n}`).join(', ') || '물 분자'}` : '';
@@ -155,7 +157,8 @@ export function initNote(E) {
     const d = _c.copy(c).sub(e), n = d.length(); d.divideScalar(n || 1); let b = null, bs = 1e9;
     for (const t of L) { const v = V3().copy(t.p).sub(e), al = v.dot(d), off = v.addScaledVector(d, -al).length(), past = al - n; if (off > t.r + 0.028 || past < -t.r - 0.03 || past > (xr() ? 0.3 : 1.2)) continue; const s = off + Math.max(0, past) * 0.15; if (s < bs) { bs = s; b = t; } } return b;
   }
-  const rnd = () => Math.random() * 2 - 1;
+  const rnd = () => Math.random() * 2 - 1, turns = id => id === 'H2O' || !!(lens.info && lens.info.mute), _d = V3(), _iq = new THREE.Quaternion();
+  const flat = v => _d.set(v[0], v[1], v[2]).applyQuaternion(_iq); // a direction on the bench as it looks through the ring
   function lensStep(dt) {
     const o = lens.o, r = lens.root; if (!r.visible) { lens.line.visible = false; return; } const act = o.held || o.desk || o.latch != null; lens.rest = !act;
     if (o.held || o.desk || (o.latch != null && !o.anim)) { faceQ(r.position, _q); if (o.latch != null && !o.held) r.quaternion.slerp(_q, Math.min(1, dt * 5)); else r.quaternion.copy(_q); }
@@ -163,15 +166,15 @@ export function initNote(E) {
     const D = lens.disc.material.uniforms.on; D.value += ((t ? 1 : 0) - D.value) * Math.min(1, dt * 9);
     lens.line.visible = !!t && o.latch != null && !o.held; if (lens.line.visible) { const A = lens.line.geometry.attributes.position; A.setXYZ(0, r.position.x, r.position.y - 0.02, r.position.z - 0.002); A.setXYZ(1, t.p.x, t.p.y, t.p.z); A.needsUpdate = true; }
     const ids = t ? ['H2O', ...t.list.filter(q => q[1] > 0 && q[0] !== 'H2O').map(q => q[0])].slice(0, 16) : lens.list, C = t ? counts(t) : [];
-    if (t) { const k = ids.join(); if (k !== lens.set) { lens.set = k; lens.list = ids; lensAtlas(ids); for (const p of lens.P) if (!ids.includes(p.id)) p.die = true; } const lk = t.name + (t.note || '') + C.map(q => q.id + q.n).join(); if (lk !== lens.lk) { lens.lk = lk; lens.label(t); } } else if (lens.lk !== null) { lens.lk = null; lens.label(null); }
+    if (t) { const k = ids.join() + (t.mute ? '|' : ''); if (k !== lens.set) { lens.set = k; lens.list = ids; lensAtlas(ids, t.mute); for (const p of lens.P) if (!ids.includes(p.id)) p.die = true; } const lk = t.name + (t.note || '') + C.map(q => q.id + q.n).join(); if (lk !== lens.lk) { lens.lk = lk; lens.label(t); } } else if (lens.lk !== null) { lens.lk = null; lens.label(null); }
     const want = t ? { ...(t.dry ? {} : { H2O: 16 }), ...Object.fromEntries(C.map(q => [q.id, q.n])) } : {}, have = {}; for (const p of lens.P) if (!p.die) { have[p.id] = (have[p.id] || 0) + 1; if (have[p.id] > (want[p.id] || 0)) p.die = true; }
-    for (const id in want) for (let i = have[id] || 0; i < want[id] && lens.P.length < lens.CAP; i++) lens.P.push({ id, x: rnd() * lens.R * 1.1, y: rnd() * lens.R * 1.1, z: -0.004 - Math.random() * 0.05, vx: rnd(), vy: rnd(), vz: rnd(), a: 0, s: id === 'H2O' ? 0.0115 : 0.0185 });
-    const sp = 0.03 * (t ? clamp(1 + ((t.T ?? 25) - 25) / 55, 0.35, 2.6) : 1), B = lens.R * 1.3; let n = 0;
-    for (const p of lens.P) { p.a += ((p.die ? 0 : p.id === 'H2O' ? 0.5 : 1) - p.a) * Math.min(1, dt * 5); const j = Math.sqrt(dt) * 3; p.vx += rnd() * j; p.vy += rnd() * j; p.vz += rnd() * j; const v = Math.hypot(p.vx, p.vy, p.vz) || 1; p.vx /= v; p.vy /= v; p.vz /= v; p.x += p.vx * sp * dt; p.y += p.vy * sp * dt; p.z += p.vz * sp * dt; if (Math.abs(p.x) > B) { p.x = Math.sign(p.x) * B; p.vx *= -1; } if (Math.abs(p.y) > B) { p.y = Math.sign(p.y) * B; p.vy *= -1; } if (p.z > -0.003) { p.z = -0.003; p.vz *= -1; } if (p.z < -0.056) { p.z = -0.056; p.vz *= -1; } }
+    for (const id in want) for (let i = have[id] || 0; i < want[id] && lens.P.length < lens.CAP; i++) lens.P.push({ id, x: rnd() * lens.R * 1.1, y: rnd() * lens.R * 1.1, z: -0.004 - Math.random() * 0.05, vx: rnd(), vy: rnd(), vz: rnd(), a: 0, r: turns(id) ? Math.random() * 6.28 : 0, w: rnd(), s: id === 'H2O' && !(t && t.mute) ? 0.0115 : 0.0185 });
+    const sp = 0.03 * (t ? clamp(1 + ((t.T ?? 25) - 25) / 55, 0.35, 2.6) : 1), B = lens.R * 1.3; let n = 0, aim = null; const go = {}; _iq.copy(r.quaternion).invert(); if (t && t.pull) { flat(t.pull); aim = Math.atan2(_d.y, _d.x); } if (t && t.go) for (const id in t.go) { flat(t.go[id]); go[id] = [_d.x, _d.y]; } // pull: the way the hydrogen ends turn, go: the way an ion travels in a current
+    for (const p of lens.P) { p.a += ((p.die ? 0 : p.id === 'H2O' && !(t && t.mute) ? 0.5 : 1) - p.a) * Math.min(1, dt * 5); const j = Math.sqrt(dt) * 3; p.vx += rnd() * j; p.vy += rnd() * j; p.vz += rnd() * j; const v = Math.hypot(p.vx, p.vy, p.vz) || 1; p.vx /= v; p.vy /= v; p.vz /= v; p.x += p.vx * sp * dt; p.y += p.vy * sp * dt; p.z += p.vz * sp * dt; const gv = go[p.id]; if (gv) { p.x += gv[0] * dt; p.y += gv[1] * dt; if (Math.abs(p.x) > B && p.x * gv[0] > 0) p.x = -Math.sign(p.x) * B; if (Math.abs(p.y) > B && p.y * gv[1] > 0) p.y = -Math.sign(p.y) * B; } if (turns(p.id)) { p.w += (rnd() * 3 - p.w) * Math.min(1, dt * 2); if (aim != null) { const da = Math.atan2(Math.sin(aim - p.r + (p.id === 'H2O' ? Math.PI / 2 : 0)), Math.cos(aim - p.r + (p.id === 'H2O' ? Math.PI / 2 : 0))); p.r += (da * 4 + p.w * 1.6) * dt; } else p.r += p.w * dt; } if (Math.abs(p.x) > B) { p.x = Math.sign(p.x) * B; p.vx *= -1; } if (Math.abs(p.y) > B) { p.y = Math.sign(p.y) * B; p.vy *= -1; } if (p.z > -0.003) { p.z = -0.003; p.vz *= -1; } if (p.z < -0.056) { p.z = -0.056; p.vz *= -1; } }
     lens.P = lens.P.filter(p => !p.die || p.a > 0.03);
     for (let i = 0; i < lens.P.length; i++) for (let k = i + 1; k < lens.P.length; k++) { const p = lens.P[i], q = lens.P[k]; if (p.id === 'H2O' || q.id === 'H2O') continue; const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) + 1e-6, need = 0.0125; if (d < need) { const f = (need - d) * 0.5 * Math.min(1, dt * 5) / d; p.x -= dx * f; p.y -= dy * f; q.x += dx * f; q.y += dy * f; } } // names stay readable
     lens.P.sort((p, q) => (q.id === 'H2O') - (p.id === 'H2O') || p.z - q.z);
-    for (const p of lens.P) { const i = lens.list.indexOf(p.id); if (i < 0) continue; lens.ps.setXYZW(n, p.x, p.y, p.z, p.s); lens.at.setXYZW(n, (i % 4) / 4, 0.75 - Math.floor(i / 4) / 4, p.a, 0); n++; } lens.geo.instanceCount = n; lens.balls.visible = n > 0; if (n) { lens.ps.needsUpdate = lens.at.needsUpdate = true; }
+    for (const p of lens.P) { const i = lens.list.indexOf(p.id); if (i < 0) continue; lens.ps.setXYZW(n, p.x, p.y, p.z, p.s); lens.at.setXYZW(n, (i % 4) / 4, 0.75 - Math.floor(i / 4) / 4, p.a, p.r); n++; } lens.geo.instanceCount = n; lens.balls.visible = n > 0; if (n) { lens.ps.needsUpdate = lens.at.needsUpdate = true; }
   }
 
   /* ================= the notebook board ================= */
@@ -234,6 +237,11 @@ export function initNote(E) {
   N.back = i => { const e = N.cur.ents[i]; if (!e) return; E.recordUndo('기록한 순간으로 돌아가기'); E.EXP.restore(e.snap); e.snap = E.EXP.snapshot(); E.repick(); N.close(); E.checkMissions(); log(`${mmss(e.t)}에 찍은 순간으로 돌아왔어요. 이번에는 다르게 해 보세요 (되돌리기로 취소)`, true); };
 
   /* ================= report ================= */
+  N.think = () => thinkOf(E.EXP.key, E.state.level);
+  N.graphPic = () => { // bars and models are drawn by the experiment itself: they travel as a picture
+    const gd = E.EXP.graphData(); if (!gd || !gd.draw || (gd.pts && gd.pts.length)) return null; const c = document.createElement('canvas'); c.width = 1100; c.height = 660; const g = c.getContext('2d'), k = 2.5; g.fillStyle = '#fff'; g.fillRect(0, 0, 1100, 660); g.scale(k, k); g.translate(6, 12);
+    const w = 428, h = 242, f = () => gd.draw(g, 0, 0, w, h); try { if (E.roomyText) E.roomyText(g, w, h, f); else f(); } catch (e) { console.error('graph', e); return null; } return { c, title: str(gd.title) };
+  };
   function graphOf(gd, nMax) {
     if (!gd || !gd.pts || !gd.pts.length) return null;
     const X = v => Math.round(clamp((v - gd.xMin) / (gd.xMax - gd.xMin || 1), 0, 1) * 500), Y = v => Math.round(clamp((v - gd.yMin) / (gd.yMax - gd.yMin || 1), 0, 1) * 200), ok = p => Number.isFinite(p[0]) && Number.isFinite(p[1]);
@@ -251,7 +259,7 @@ export function initNote(E) {
     const sh = (t, n) => cut < 3 || t.length <= n ? t : t.slice(0, n - 1) + '…';
     return [1, X.key, X.name, E.lvName(X.key, E.state.level), [d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes()], str(X.conditionText()), E.studentName || '', ms.map((m, i) => [m.done ? 1 : 0, cut > 2 ? '' : m.t, m.done && c.done[i] ? Math.round(c.done[i]) : 0]), td.cols.map(q => q.t), td.rows.slice(0, nRow).map(r => r.map(q => q && typeof q === 'object' && q.sw ? [str(q.t), q.sw] : E.cellText(q))), Math.max(0, td.rows.length - nRow),
       graphOf(X.graphData(), [48, 32, 24, 16, 10, 8][cut]), concl, [], E.predText ? E.predText() : '', written(cut),
-      c.ents.map(e => [Math.round(e.t), sh(e.txt, 26), [...e.tags], cut > 3 ? '' : sh(e.lens, 40)]), Q.filter(q => c.pre[q.k]).map(q => [cut > 4 ? '' : q.line, c.pre[q.k].v, X.cAns[q.k] || '']), c.id, [N.cls, N.grp], E.kind];
+      c.ents.map(e => [Math.round(e.t), sh(e.txt, 26), [...e.tags], cut > 3 ? '' : sh(e.lens, 40)]), Q.filter(q => c.pre[q.k]).map(q => [cut > 4 ? '' : q.line, c.pre[q.k].v, X.cAns[q.k] || '']), c.id, [N.cls, N.grp], E.kind, cut > 4 ? '' : N.think()];
   };
   N.pack = async data => {
     const raw = new TextEncoder().encode(JSON.stringify(data)); let b; if (typeof CompressionStream === 'undefined') b = [0, ...raw]; else b = [1, ...new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer())];
@@ -274,7 +282,7 @@ export function initNote(E) {
   }
   function drawSum(g, s, W) {
     BOX.forEach(([k, t, ph], i) => {
-      const y = 126 + i * 404, v = N.cur[k]; g.fillStyle = '#13201c'; g.font = `800 38px ${FONT}`; g.fillText(t, 44, y + 48); sbtn(s, g, 'nw-' + k, W - 296, y, 260, 68, v ? '고쳐 쓰기' : '쓰기', { size: 32, primary: !v, click: () => write(t, () => N.cur[k], q => { N.cur[k] = q; }, 400) });
+      const y = 126 + i * 404, v = N.cur[k], ask = k === 'learn' ? N.think() : ''; g.fillStyle = '#13201c'; g.font = `800 38px ${FONT}`; g.fillText(t, 44, y + 48); if (ask) { g.font = `700 27px ${FONT}`; g.fillStyle = '#8a4b12'; const q = lines(g, ask, W - 580).slice(0, 2); q.forEach((l, j) => g.fillText(l.trimEnd(), 262, y + (q.length > 1 ? 32 : 47) + j * 36)); } sbtn(s, g, 'nw-' + k, W - 296, y, 260, 68, v ? '고쳐 쓰기' : '쓰기', { size: 32, primary: !v, click: () => write(t, () => N.cur[k], q => { N.cur[k] = q; }, 400) });
       g.fillStyle = '#fff'; rr(g, 32, y + 82, W - 64, 300, 20); g.fill(); g.strokeStyle = '#b9c8c3'; g.lineWidth = 3; g.stroke(); g.fillStyle = v ? '#13201c' : '#6b7974'; g.font = `500 34px ${FONT}`; const L = lines(g, v || ph, W - 140), n = 5; L.slice(0, n).forEach((q, j) => g.fillText(j === n - 1 && L.length > n ? q.trimEnd().slice(0, -1) + '…' : q, 62, y + 140 + j * 50));
       s.buttons.push({ id: 'nb-' + k, x: 32, y: y + 82, w: W - 64, h: 300, click: () => write(t, () => N.cur[k], q => { N.cur[k] = q; }, 400) });
     });
@@ -313,7 +321,7 @@ export function initNote(E) {
   N.record = async () => { // the same facts as the report, in words the document can print; the student name is left out on purpose
     const D = N.data(0), c = N.cur, cell = q => Array.isArray(q) ? q[0] : q, pre = D[17].map((q, i) => `${i + 1}. ${q[0].replace('\u0001', `[${q[1]}]`)}${q[2] ? (q[2] === q[1] ? ' → 실험 뒤에도 같은 답' : ` → 실험 뒤에는 [${q[2]}]`) : ''}`);
     const shots = c.ents.map((e, i) => ({ blob: e.blob || (e.blob = new Promise(r => e.cv ? e.cv.toBlob(r, 'image/jpeg', 0.86) : r(null))), cap: [mmss(e.t), e.txt, e.tags.map(t => tags[t]).join(', '), e.lens, e.memo].filter(Boolean).join(' / ') }));
-    const rec = { name: D[2], level: D[3], cond: D[5], pred: [D[14], ...pre].filter(Boolean).join('\n'), obs: c.obs, learn: c.learn, steps: D[7].map(m => [m[0], m[1] + (m[2] ? ` (${mmss(m[2])})` : '')]), cols: D[8], rows: D[9].map(r => r.map(cell)), concl: D[12], graph: SEND.graphPng(D[11]), graphTitle: D[11] ? D[11][0] : '', photos: [] };
+    const rec = { name: D[2], level: D[3], cond: D[5], pred: [D[14], ...pre].filter(Boolean).join('\n'), obs: c.obs, learn: c.learn && N.think() ? `[생각해 볼 문제] ${N.think()}\n${c.learn}` : c.learn, steps: D[7].map(m => [m[0], m[1] + (m[2] ? ` (${mmss(m[2])})` : '')]), cols: D[8], rows: D[9].map(r => r.map(cell)), concl: D[12], graph: SEND.graphPng(D[11]), graphTitle: D[11] ? D[11][0] : '', photos: [] }, G = rec.graph ? null : N.graphPic(); if (G) { rec.graph = G.c.toDataURL('image/png'); rec.graphTitle = G.title; }
     for (const q of shots) rec.photos.push({ img: await asUrl(await q.blob), cap: q.cap }); return rec;
   };
   N.submit = async () => {

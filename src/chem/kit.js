@@ -471,10 +471,19 @@ function ckRack(X, P, c) { // c: x, z, n, dx
 /* let go near a slot: stand in it */
 function ckSnap(X, o, list, r = 0.03) { let b = null, bd = r; for (const s of list) { const e = Math.hypot(o.root.position.x - s.x, o.root.position.z - s.z); if (e < bd && !X.grabs.some(q => q !== o && !ckHeld(q) && isShown(q.root) && q.v && Math.hypot(q.root.position.x - s.x, q.root.position.z - s.z) < 0.006)) { bd = e; b = s; } } if (!b) return null; o.free = b.distanceTo(o.homeP) > 0.004; animTo(o, V3(b.x, b.y, b.z), new THREE.Quaternion(), 0.25); tick(1); looseCheck(); return b; }
 /* ---- wires and crocodile clips ---- S.clip[name] = id of the terminal it bites (null = free) */
+const ckLastP = X => { const r = [...X.S.recs].reverse().find(q => q.p != null); return r ? `마지막으로 잰 pH ${r.p.toFixed(X.key === 'rka' && !X.lv() ? 0 : 2)}` : 'pH를 재기 전'; };
 function ckWire(X, P, col, a, b, sag = 0.03) { // a(), b(): ends in lab space
   const n = 18, m = new THREE.Mesh(new THREE.BufferGeometry(), ckStd(col, 0.55)); m.userData.noRest = true; m.frustumCulled = false; P.add(m); const pa = V3(9, 9, 9), pb = V3();
-  const step = () => { const A = a(), B = b(); if (A.distanceTo(pa) + B.distanceTo(pb) < 4e-4) return; pa.copy(A); pb.copy(B); const L = A.distanceTo(B), m1 = A.clone().lerp(B, 0.3), m2 = A.clone().lerp(B, 0.7), y = Math.max(0.004, Math.min(A.y, B.y) - sag * Math.max(0.2, 1 - L * 1.6)); m1.y = Math.max(y, m1.y - sag * 1.2); m2.y = Math.max(y, m2.y - sag * 1.2); m.geometry.dispose(); m.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([A, m1, m2, B]), n, 0.0015, 7); };
+  const step = () => { const A = a(), B = b(); if (A.distanceTo(pa) + B.distanceTo(pb) < 4e-4) return; pa.copy(A); pb.copy(B); const L = A.distanceTo(B), m1 = A.clone().lerp(B, 0.3), m2 = A.clone().lerp(B, 0.7), y = Math.max(0.004, Math.min(A.y, B.y) - sag * Math.max(0.2, 1 - L * 1.6)); m1.y = Math.max(y, m1.y - sag * 1.2); m2.y = Math.max(y, m2.y - sag * 1.2); m.geometry.dispose(); m.userData.pts = [A, m1, m2, B]; m.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(m.userData.pts), n, 0.0015, 7); };
+  m.userData.cv = () => new THREE.CatmullRomCurve3(m.userData.pts || [a(), b()]);
   X.parts.push({ step, look() { pa.set(9, 9, 9); step(); } }); return m;
+}
+/* electrons in a wire, seen only while the particle lens is in use. dir(): 1 from the start of the wire to its end, -1 back, 0 no current */
+let ckElT = null; const ckLensOn = () => !!NOTE && !!(NOTE.lens.o.held || NOTE.lens.o.desk || NOTE.lens.o.latch != null);
+function ckFlow(X, w, P, dir) {
+  if (!ckElT) ckElT = canvasTex(96, 96, g => { g.fillStyle = '#ffe27a'; g.beginPath(); g.arc(48, 48, 42, 0, 7); g.fill(); g.strokeStyle = '#1b2a30'; g.lineWidth = 5; g.stroke(); g.fillStyle = '#1b2a30'; g.font = `900 56px ${FONT}`; g.textAlign = 'center'; g.fillText('e⁻', 48, 67); g.textAlign = 'left'; });
+  const N = 9, ge = new THREE.BufferGeometry(), at = new THREE.BufferAttribute(new Float32Array(N * 3), 3), p = V3(); at.setUsage(THREE.DynamicDrawUsage); ge.setAttribute('position', at); const m = new THREE.Points(ge, new THREE.PointsMaterial({ map: ckElT, size: 0.0085, transparent: true, depthTest: false, toneMapped: false })); m.frustumCulled = false; m.renderOrder = 19; m.visible = false; m.userData.noRest = true; P.add(m); let u = 0;
+  X.parts.push({ step(dt) { const d = dir(); m.visible = !!d && ckLensOn(); if (!m.visible) return; const c = w.userData.cv(); u = (u + d * dt * 0.09 + 1) % 1; for (let i = 0; i < N; i++) { c.getPoint((i / N + u) % 1, p); at.setXYZ(i, p.x, p.y, p.z); } at.needsUpdate = true; } });
 }
 function ckClip(X, name, c) { // c: x, z, col, from: V3 (where its wire starts), ends: () => [{ id, p: V3, ok }], lv, label
   const root = new THREE.Group(), mt = ckStd(c.col, 0.5), b = ckMesh(root, ckBox(0.011, 0.024, 0.009, 0.0025), mt, 0, 0.022, 0), j = ckMesh(root, ckBox(0.0055, 0.014, 0.007, 0.0012), M.steel, 0, 0.007, 0), hit = ckMesh(root, ckBox(0.03, 0.045, 0.03), new THREE.MeshBasicMaterial({ visible: false }), 0, 0.018, 0); hit.userData.noRest = true;
