@@ -186,7 +186,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { XRHandMeshModel } from 'three/addons/webxr/XRHandMeshModel.js';
 import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
-import { initNote } from './note.js?v=3fb88dc3';
+import { initNote } from './note.js?v=24d64715';
 {
 const $ = s => document.querySelector(s);
 const FONT = `'Noto Sans KR', system-ui, 'Apple SD Gothic Neo', sans-serif`;
@@ -2685,11 +2685,13 @@ function ecBuildBasic(G) {
   const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.002, 20), new THREE.MeshStandardMaterial({ color: 0x0b0d10, roughness: 0.1, metalness: 0.5 })); lens.rotation.x = Math.PI / 2; lens.position.copy(EC.lensL); PR.add(lens);
   const lring = new THREE.Mesh(new THREE.TorusGeometry(0.0062, 0.0012, 8, 24), M.steel); lring.position.copy(EC.lensL); PR.add(lring);
   const flatQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0.35));
-  B.phone = ecTool(G, 'phone', PR, pm, EC.phone0.clone().setY(0.0045), flatQ, { seg: [V3(0, -0.06, 0), V3(0, 0.06, 0)], anchor: V3(0, -0.03, 0), tip: EC.lensL.clone(), pickMsg: '휴대폰을 들었어요. 스크린의 그림자를 가리키면 렌즈가 그 자리에 가요. 클릭(Space): 사진 · 오른쪽 클릭: 그 자리에 세워 두기' });
+  B.phone = ecTool(G, 'phone', PR, pm, EC.phone0.clone().setY(0.0045), flatQ, { seg: [V3(-0.012, -0.05, 0), V3(-0.012, 0.06, 0)], anchor: V3(-0.03, -0.02, 0), tip: EC.lensL.clone(), pickMsg: '휴대폰을 들었어요. 스크린의 그림자를 가리키면 렌즈가 그 자리에 가요. 클릭(Space): 사진 · 오른쪽 클릭: 그 자리에 세워 두기' });
   B.phone.restQ = flatQ;
   B.phone.deskMoveFn = () => ecPhoneDesk();
   B.phone.onSqueeze = on => { if (on) ecPhoto(); };
-  B.phone.canSqueeze = () => true;
+  B.phone.canSqueeze = () => true; B.phone.noMid = true;
+  { const sb = new THREE.Mesh(new THREE.CylinderGeometry(0.0105, 0.011, 0.005, 40), new THREE.MeshStandardMaterial({ color: 0xe03a2a, roughness: 0.45 })); sb.rotation.x = Math.PI / 2; sb.position.set(0, -0.052, 0.0062); sb.userData.noRest = true; PR.add(sb);
+    const sh = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.032, 0.006), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })); sh.position.set(0, -0.052, 0.0062); sh.userData.noRest = true; PR.add(sh); own({ kind: 'ecshut', root: sb, onClick: () => { if (renderer.xr.isPresenting || B.phone.desk) ecPhoto(); else deskPick(B.phone); } }, [sh], ecx.pickables); } // the shutter: a fingertip of the other hand
   B.phone.settle = () => { if (ecPhoneOnScreen()) { B.phone.free = true; B.phone.anim = null; looseCheck(); log('휴대폰을 스크린 앞에 세워 두었어요', true); } else restFree(B.phone); };
   // labels
   ecFlat(G, '그림자 스크린', '흰 종이를 붙인 판', EC.scr0.x + 0.2, EC.scr0.z + 0.1, 0.085);
@@ -3328,7 +3330,7 @@ ecx.restore = s => {
 };
 ecx.onTidy = () => { ecx.sig = ''; };
 ecx.howto = {
-  hand: [{ i: 'pinch', t: '집기', d: '스탠드·공·스크린·휴대폰을 꼬집듯 잡아요' }, { i: 'move', t: '렌즈 대기', d: '휴대폰 뒷면 렌즈를 그림자 속에서 전구 쪽으로' }, { i: 'middle', t: '사진 찍기', d: '휴대폰을 든 채 중지를 엄지에 톡' }, { i: 'circle', t: '달 공전 (심화)', d: '달을 잡고 궤도를 따라 돌려요' }],
+  hand: [{ i: 'pinch', t: '집기', d: '스탠드·공·스크린·휴대폰을 꼬집듯 잡아요' }, { i: 'move', t: '렌즈 대기', d: '휴대폰 뒷면 렌즈를 그림자 속에서 전구 쪽으로' }, { i: 'poke', t: '사진 찍기', d: '다른 손 검지로 휴대폰의 빨간 단추를 눌러요' }, { i: 'circle', t: '달 공전 (심화)', d: '달을 잡고 궤도를 따라 돌려요' }],
   ctrl: [{ i: 'trigger', t: '집기', d: '트리거를 당겨 잡고, 놓으면 그 자리에 둬요' }, { i: 'button', t: '사진 찍기', d: '휴대폰을 잡은 채 다른 버튼' }, { i: 'circle', t: '달 공전 (심화)', d: '달을 잡고 궤도를 따라 돌려요' }],
   mouse: [{ i: 'click', t: '들기', d: '휴대폰을 클릭해 들고 그림자를 가리켜요' }, { i: 'space', t: '사진 찍기', d: '든 채로 클릭하거나 Space' }, { i: 'rclick', t: '세워 두기', d: '오른쪽 클릭: 그 자리에 둬요' }, { i: 'drag', t: '달 공전 (심화)', d: '달을 누른 채 궤도를 따라 끌어요' }]
 };
@@ -6193,12 +6195,13 @@ function grab(st, o, f, viaRay, b) {
   if (o.onClick) { glideArm(); o.onClick(null); haptic(st, 0.4, 25); return; }
   for (const s of inputs) if (s !== st && s.holding === o) { s.holding = null; if (o.squeeze) setSqueeze(o, false); }
   if (o.desk) deskDrop(false);
+  if (o.gripQ) viaRay = true; // always taken by its handle
   o.anim = null; o.held = st; if (o.kind === 'thermo') o.well = -1;
   if (o.onHeld) o.lastAng = null;
   holdStart(st, o, f, viaRay);
   const far = viaRay && !o.onHeld ? { t: 0, p: o.root.position.clone(), q: o.root.quaternion.clone() } : null;
   if (viaRay && !o.onHeld) {
-    const p = labLocal(V3().setFromMatrixPosition(f)), q = o.kind === 'thermo' ? yawFacing(p) : o.kind === 'magnet' ? o.root.quaternion.clone() : new THREE.Quaternion();
+    const p = labLocal(V3().setFromMatrixPosition(f)), q = o.gripQ ? o.gripQ(p) : o.kind === 'thermo' ? yawFacing(p) : o.kind === 'magnet' ? o.root.quaternion.clone() : new THREE.Quaternion();
     o.root.quaternion.copy(q); o.root.position.copy(p).sub(o.anchor.clone().applyQuaternion(q));
   }
   o.root.updateMatrixWorld(true);
@@ -6298,7 +6301,7 @@ function updateInput(st, dt) {
         st.openT = d > relD && (!st.nat || d > 0.06) ? (st.openT || 0) + dt : 0;
         if (st.openT > 0.045 || (st.openT && d > relD + 0.02)) { st.pinch = false; st.openT = 0; if (st.holding) release(st); if (st.squeezingOther) { setSqueeze(st.squeezingOther, false); st.squeezingOther = null; } }
       }
-      if (st.holding && (st.holding.kind === 'dropper' || st.holding.onSqueeze) && md) {
+      if (st.holding && (st.holding.kind === 'dropper' || st.holding.onSqueeze) && !st.holding.noMid && md) {
         const dm = t.distanceTo(md);
         if (!st.mid) { if (dm < 0.022) { st.mid = true; st.midMin = dm; setSqueeze(st.holding, true); } }
         else { st.midMin = Math.min(st.midMin, dm); if (dm > Math.max(0.026, st.midMin + 0.012)) { st.mid = false; setSqueeze(st.holding, false); } }

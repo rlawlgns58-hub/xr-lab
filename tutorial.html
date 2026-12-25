@@ -147,7 +147,7 @@ label.nm input{flex:1;font:inherit;font-size:16px;min-height:40px;padding:0 10px
   <div class="card mcard" role="dialog" aria-labelledby="stTitle">
     <button id="stHome" class="stHome">← 처음 화면</button>
     <h2 id="stTitle">VR 기본 기능 튜토리얼</h2>
-    <p>실험실에서 쓰는 동작 9가지를 익혀요. 한 사람에 3~5분쯤 잡으면 돼요.</p>
+    <p>실험실에서 쓰는 동작 10가지를 익혀요. 한 사람에 3~5분쯤 잡으면 돼요.</p>
     <div id="uTabs" hidden></div>
     <ol class="tulist"><li><b>시작하기</b>를 누르고, 헤드셋에서는 왼쪽 위의 <b>VR로 들어가기</b>를 눌러요.</li><li>정면 벽에 나오는 동작을 따라 해요. 순서를 바꾸거나 건너뛰어도 괜찮아요.</li><li>모둠이 함께 쓸 때는 한 사람이 끝날 때마다 <b>다음 사람</b>을 누르고 헤드셋을 건네줘요.</li></ol>
     <p class="tukey"><b>화면이 틀어졌을 때</b> 갤럭시 XR 헤드셋 오른쪽 옆면의 터치패드에 손가락을 대고 그대로 있으면 화면이 가운데로 맞춰져요.</p>
@@ -163,6 +163,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { XRHandMeshModel } from 'three/addons/webxr/XRHandMeshModel.js';
 import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
+import { initNote } from './note.js?v=24d64715';
 {
 const $ = s => document.querySelector(s);
 const FONT = `'Noto Sans KR', system-ui, 'Apple SD Gothic Neo', sans-serif`;
@@ -858,13 +859,14 @@ function log(text, force = false) {
 
 /* ================= grab framework ================= */
 const allGrabs = [];
-let EXP = null;
+let EXP = null, NOTE = null; // NOTE: only its camera is used here
 const state = { exp: 'tut', level: 0 };
 const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _s = V3(), _q = new THREE.Quaternion(), labInv = new THREE.Matrix4();
 const camWorld = V3(), camLab = V3();
-function activeGrabs() { return EXP.grabs; }
+const agc = { e: null, n: -1, a: [] };
+function activeGrabs() { if (!NOTE) return EXP.grabs; if (agc.e !== EXP || agc.n !== EXP.grabs.length) { agc.e = EXP; agc.n = EXP.grabs.length; agc.a = [...EXP.grabs, ...NOTE.grabs]; } return agc.a; }
 let pickCache = null, pickFor = null;
-function activePickables() { if (pickFor !== EXP) { pickFor = EXP; pickCache = [...(ZOOMV.open ? ZOOMV.open.picks : []), ...screens.filter(s => s.live()).map(s => s.mesh), ...EXP.pickables, ...ZOOMV.btns]; } return pickCache; }
+function activePickables() { if (pickFor !== EXP) { pickFor = EXP; pickCache = [...(ZOOMV.open ? ZOOMV.open.picks : []), ...screens.filter(s => s.live()).map(s => s.mesh), ...EXP.pickables, ...(NOTE ? NOTE.picks : []), ...ZOOMV.btns]; } return pickCache; }
 
 /* ---- magnifier: any text panel (analysis boards, side screens, wall card) can be pulled up close and large ----
    a small round button sits just above each panel's top-right corner; the enlarged copy shares the live texture
@@ -1594,10 +1596,10 @@ function sxAutoShadow(X) {
 
 /* ===================================================================
    VR 기본 기능 튜토리얼
-   실험실에서 쓰는 동작 9가지를 실험실과 똑같은 조작 코드로 익힌다. 순서는 권할 뿐 강제하지 않는다.
+   실험실에서 쓰는 동작 10가지를 실험실과 똑같은 조작 코드로 익힌다. 순서는 권할 뿐 강제하지 않는다.
    모둠(4~5명)이 기기 한 대를 돌려 쓰고 나머지는 TV로 보므로, 안내는 정면 벽에 크게 쓰고 [다음 사람]으로 처음부터 다시 시작한다.
    =================================================================== */
-const TU_LV = [{ desc: '화면 가운데 맞추기, 단추 누르기, 집어서 옮기기, 손잡이 밀기, 스포이트 짜기까지 실험실에서 쓰는 동작 9가지를 하나씩 해 봐요. 순서대로 하지 않아도 괜찮아요.' }];
+const TU_LV = [{ desc: '화면 가운데 맞추기, 단추 누르기, 집어서 옮기기, 손잡이 밀기, 스포이트 짜기까지 실험실에서 쓰는 동작 10가지를 하나씩 해 봐요. 순서대로 하지 않아도 괜찮아요.' }];
 const TU_S = [
   { k: 'center', n: '화면 가운데 맞추기', ic: 'pad', short: '터치패드 길게', hand: '헤드셋 오른쪽 옆면의 터치패드에 손가락을 대고 그대로 있어요. 실험대가 눈앞으로 와요.', ctrl: '갤럭시 XR은 헤드셋 오른쪽 옆면 터치패드를 길게 대요. 퀘스트 3은 오른쪽 컨트롤러의 메타 단추를 길게 눌러요.', mouse: '아래의 [시점 초기화]를 눌러요. 헤드셋에서는 오른쪽 옆면 터치패드를 길게 대요.' },
   { k: 'look', n: '고개 돌려 둘러보기', ic: 'look', short: '왼쪽 · 앞 · 오른쪽', hand: '왼쪽 안내 화면, 앞쪽 벽, 오른쪽 기록 화면을 차례로 바라봐요.', mouse: '빈 곳을 누른 채 끌어서 왼쪽 안내 화면과 오른쪽 기록 화면 쪽을 봐요.' },
@@ -1607,7 +1609,8 @@ const TU_S = [
   { k: 'slide', n: '손잡이 밀기', ic: 'slide', short: '밝기 8에 맞추기', hand: '왼쪽 앞의 밝기 손잡이를 집은 채 옆으로 밀어 밝기를 8에 맞추고 놓아요.', ctrl: '밝기 손잡이를 트리거로 잡은 채 옆으로 밀어 8에 맞추고 놓아요.', mouse: '밝기 손잡이를 누른 채 옆으로 끌어 8에 맞추고 놓아요.' },
   { k: 'turn', n: '다이얼 돌리기', ic: 'circle', short: '초록 눈금까지', hand: '다이얼을 집고 원을 그리며 돌려, 흰 선이 초록 눈금에 오면 놓아요.', ctrl: '다이얼을 트리거로 잡고 원을 그리며 돌려, 흰 선을 초록 눈금에 맞춰요.', mouse: '다이얼을 누른 채 원을 그리며 끌어, 흰 선을 초록 눈금에 맞춰요.' },
   { k: 'drop', n: '스포이트 짜기', ic: 'middle', short: '비커에 세 방울', hand: '스포이트를 엄지와 검지로 들고 비커 위로 옮겨요. 그대로 가운뎃손가락을 엄지에 붙이면 한 방울 떨어져요.', ctrl: '스포이트를 트리거로 들고 비커 위에서 그립 단추를 눌렀다 떼면 한 방울 떨어져요.', mouse: '스포이트를 클릭해 들고, 비커 위에서 클릭하면 한 방울이에요. 비커 밖을 클릭하면 놓아요.', ci: 'button', mi: 'click' },
-  { k: 'zoom', n: '글씨 크게 보기', ic: 'mag', short: '돋보기 단추', hand: '화면 오른쪽 위의 돋보기 단추를 손으로 가리켜 초록 고리가 걸리면, 엄지와 검지를 모아요. 화면이 눈앞에 크게 떠요. 빨간 × 단추로 닫아요.', ctrl: '화면 오른쪽 위의 돋보기 단추를 가리켜 초록 고리가 걸리면 트리거를 당겨요. 화면이 눈앞에 크게 떠요. 빨간 × 단추로 닫아요.', mouse: '화면 오른쪽 위의 돋보기 단추를 누르면 그 화면이 눈앞에 크게 떠요. 빨간 × 단추로 닫아요.' }
+  { k: 'zoom', n: '글씨 크게 보기', ic: 'mag', short: '돋보기 단추', hand: '화면 오른쪽 위의 돋보기 단추를 손으로 가리켜 초록 고리가 걸리면, 엄지와 검지를 모아요. 화면이 눈앞에 크게 떠요. 빨간 × 단추로 닫아요.', ctrl: '화면 오른쪽 위의 돋보기 단추를 가리켜 초록 고리가 걸리면 트리거를 당겨요. 화면이 눈앞에 크게 떠요. 빨간 × 단추로 닫아요.', mouse: '화면 오른쪽 위의 돋보기 단추를 누르면 그 화면이 눈앞에 크게 떠요. 빨간 × 단추로 닫아요.' },
+  { k: 'photo', n: '사진 찍기', ic: 'cam', short: '사진기의 빨간 단추', hand: '오른쪽 앞의 사진기를 집어 들고 다른 손 검지로 빨간 단추를 눌러요. 손을 놓으면 그 자리에 떠 있어서 한 손으로도 찍어요.', ctrl: '오른쪽 앞의 사진기를 트리거로 들고, 같은 손의 옆 단추를 누르면 찍혀요. 놓으면 그 자리에 떠 있어요.', mouse: '오른쪽 앞의 사진기를 클릭하거나 아래 [사진 찍기]를 누르면 지금 보이는 화면이 찍혀요.' }
 ];
 const TUG = new THREE.Group(); labRoot.add(TUG); TUG.visible = false;
 const tux = { key: 'tut', name: 'VR 기본 기능 익히기', g: TUG, grabs: [], pickables: [], cAns: {}, mPrev: [], recs: [], person: 1, warnT: -1e9, ok: {}, skip: {}, seen: {}, dwell: {}, btn: 0, sl: 2, ang: 0, drops: 0, ready: true, mode: 'mouse' };
@@ -1622,7 +1625,7 @@ function tuBegin() { if (tux.t0 == null) tux.t0 = performance.now(); tux.ready =
 function tuMark(k) {
   if (tux.ok[k]) return;
   tuBegin(); tux.ok[k] = true; const s = TU_S.find(q => q.k === k);
-  if (tuAll()) { tux.t1 = performance.now(); tuRecord(); chime(); log(`아홉 가지를 모두 익혔어요! ${tuTime(tuSec())} 걸렸어요`, true); }
+  if (tuAll()) { tux.t1 = performance.now(); tuRecord(); chime(); log(`열 가지를 모두 익혔어요! ${tuTime(tuSec())} 걸렸어요`, true); }
   else { chime(); log(`잘했어요: ${s.n}`, true); }
   tuChanged();
 }
@@ -1642,7 +1645,7 @@ function tuNext() {
 function tuReset() {
   Object.assign(tux, { ok: {}, skip: {}, seen: {}, dwell: {}, btn: 0, sl: 2, ang: 0, drops: 0, wait: 0, t0: null, t1: null });
   for (const o of tux.grabs) { if (o.held) release(o.held); if (o.desk) deskDrop(false); if (o.homeP.lengthSq()) { o.free = false; sendHome(o); } }
-  for (const d of tux.fall) { TUG.remove(d.m); } tux.fall.length = 0; tuPose(); zvClose(); looseN = -1; shadowDirty = true;
+  for (const d of tux.fall) { TUG.remove(d.m); } tux.fall.length = 0; if (NOTE) NOTE.start(); tuPose(); zvClose(); looseN = -1; shadowDirty = true;
 }
 function tuGoLab() { const go = () => { location.href = 'index.html#int'; }, s = renderer.xr.getSession(); if (s) s.end().then(go, go); else go(); }
 /* called by the engine: the headset's own recentre (터치패드 길게) or the on-screen view reset */
@@ -1662,11 +1665,15 @@ function tuPad(g, cx, cy, S) { // right side of a head wearing the headset; a fi
 }
 function tuIcon(g, k, cx, cy, S) {
   if (k === 'pad') return tuPad(g, cx, cy, S);
-  if (!['look', 'reach', 'slide', 'mag'].includes(k)) return hIcon(g, k, cx, cy, S);
+  if (!['look', 'reach', 'slide', 'mag', 'cam'].includes(k)) return hIcon(g, k, cx, cy, S);
   g.save(); g.translate(cx - S / 2, cy - S / 2); g.scale(S / 100, S / 100); g.lineCap = 'round'; const A = '#0e7a66';
   const arrow = (x1, y1, x2, y2) => { const a = Math.atan2(y2 - y1, x2 - x1); g.strokeStyle = g.fillStyle = A; g.lineWidth = 6; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); g.beginPath(); g.moveTo(x2 + Math.cos(a) * 9, y2 + Math.sin(a) * 9); g.lineTo(x2 + Math.cos(a + 2.3) * 11, y2 + Math.sin(a + 2.3) * 11); g.lineTo(x2 + Math.cos(a - 2.3) * 11, y2 + Math.sin(a - 2.3) * 11); g.fill(); };
   if (k === 'look') { g.fillStyle = '#f3d3b8'; g.beginPath(); g.ellipse(50, 52, 22, 27, 0, 0, 7); g.fill(); g.fillStyle = '#4a3a32'; g.beginPath(); g.ellipse(50, 38, 24, 17, 0, Math.PI, 0); g.fill(); g.fillStyle = '#15191b'; rr(g, 27, 42, 46, 18, 8); g.fill(); arrow(22, 74, 10, 58); arrow(78, 74, 90, 58); }
   else if (k === 'slide') { g.fillStyle = '#23282d'; rr(g, 8, 62, 84, 12, 6); g.fill(); g.fillStyle = '#1a9ab8'; rr(g, 52, 36, 20, 32, 6); g.fill(); g.fillStyle = '#eef6f8'; g.fillRect(55, 36, 14, 5); arrow(20, 24, 74, 24); }
+  else if (k === 'cam') { // the camera in one hand, a fingertip on its red button
+    g.fillStyle = '#1d2428'; rr(g, 20, 6, 48, 62, 5); g.fill(); g.fillStyle = '#8fd0ef'; g.fillRect(24, 10, 40, 30); g.fillStyle = '#5f9d62'; g.beginPath(); g.moveTo(24, 40); g.lineTo(38, 24); g.lineTo(48, 34); g.lineTo(54, 29); g.lineTo(64, 40); g.fill();
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(44, 54, 10.5, 0, 7); g.fill(); g.fillStyle = '#e03a2a'; g.beginPath(); g.arc(44, 54, 8.5, 0, 7); g.fill();
+    g.strokeStyle = '#c99a78'; g.lineWidth = 12; g.beginPath(); g.moveTo(52, 57); g.lineTo(88, 74); g.stroke(); g.strokeStyle = '#ffe3cc'; g.lineWidth = 9.5; g.stroke(); }
   else if (k === 'mag') { g.fillStyle = '#16231f'; g.beginPath(); g.arc(50, 50, 40, 0, 7); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 6; g.beginPath(); g.arc(45, 45, 17, 0, 7); g.stroke(); g.lineWidth = 8; g.beginPath(); g.moveTo(58, 58); g.lineTo(73, 73); g.stroke(); g.lineWidth = 4; g.beginPath(); g.moveTo(37, 45); g.lineTo(53, 45); g.moveTo(45, 37); g.lineTo(45, 53); g.stroke(); }
   else { hIcon(g, 'pinch', 27, 66, 66); g.fillStyle = '#e0a020'; g.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 6 : 14; g.lineTo(80 + Math.cos(a) * r, 20 + Math.sin(a) * r); } g.fill(); g.strokeStyle = A; g.lineWidth = 3.5; g.setLineDash([5, 6]); g.beginPath(); g.moveTo(68, 30); g.lineTo(50, 48); g.stroke(); }
   g.restore();
@@ -1677,10 +1684,10 @@ function tuWall() {
   g.textAlign = 'left'; g.fillStyle = '#fbfaf5'; g.fillRect(0, 0, W, H); g.fillStyle = '#0e7a66'; g.fillRect(0, 0, W, 96);
   g.fillStyle = '#fff'; g.font = `900 50px ${FONT}`; g.fillText('VR 기본 기능 익히기', 36, 66); g.textAlign = 'right'; g.font = `800 40px ${FONT}`; g.fillText(`${tux.person}번째 사람 · ${tuN()} / ${TU_S.length}`, W - 36, 63); g.textAlign = 'left';
   g.fillStyle = '#eef3f0'; g.fillRect(0, 96, L, H - 96);
-  TU_S.forEach((s, i) => { const y = 116 + i * 96, on = s === c && tux.ready, ok = tux.ok[s.k];
-    if (on) { g.fillStyle = '#fff'; rr(g, 12, y, L - 24, 88, 18); g.fill(); g.strokeStyle = '#0e7a66'; g.lineWidth = 4; rr(g, 12, y, L - 24, 88, 18); g.stroke(); }
-    if (ok) checkMark(g, 58, y + 44, 24, true); else { g.fillStyle = on ? '#0e7a66' : '#c3cfca'; g.beginPath(); g.arc(58, y + 44, 24, 0, 7); g.fill(); g.fillStyle = '#fff'; g.font = `900 30px ${FONT}`; g.textAlign = 'center'; g.fillText(i + 1, 58, y + 55); g.textAlign = 'left'; }
-    g.fillStyle = ok ? '#66736e' : '#13201c'; fitFont(g, s.n, on ? 900 : 700, 36, L - 130); g.fillText(s.n, 100, y + 43); g.fillStyle = '#56635f'; fitFont(g, s.short, 500, 26, L - 130); g.fillText(s.short, 100, y + 75); });
+  TU_S.forEach((s, i) => { const y = 108 + i * 88, on = s === c && tux.ready, ok = tux.ok[s.k];
+    if (on) { g.fillStyle = '#fff'; rr(g, 12, y, L - 24, 84, 18); g.fill(); g.strokeStyle = '#0e7a66'; g.lineWidth = 4; rr(g, 12, y, L - 24, 84, 18); g.stroke(); }
+    if (ok) checkMark(g, 58, y + 42, 24, true); else { g.fillStyle = on ? '#0e7a66' : '#c3cfca'; g.beginPath(); g.arc(58, y + 42, 24, 0, 7); g.fill(); g.fillStyle = '#fff'; g.font = `900 30px ${FONT}`; g.textAlign = 'center'; g.fillText(i + 1, 58, y + 53); g.textAlign = 'left'; }
+    g.fillStyle = ok ? '#66736e' : '#13201c'; fitFont(g, s.n, on ? 900 : 700, 36, L - 130); g.fillText(s.n, 100, y + 40); g.fillStyle = '#56635f'; fitFont(g, s.short, 500, 26, L - 130); g.fillText(s.short, 100, y + 71); });
   const x = L + 48, w = W - x - 44; let ttl, txt, ic, foot = c && c.k === 'center' && tux.ready ? '실험대가 낮거나 높으면 왼쪽 안내 화면의 [올리기] [내리기]를 눌러요' : 'TV로 보는 친구들은 다음에 할 동작을 말로 알려 주세요';
   if (!tux.ready) { ttl = '다음 사람 차례예요'; txt = '헤드셋을 건네주세요. 새로 쓴 사람은 오른쪽 옆면 터치패드를 길게 대어 화면을 맞추거나, 아래 [시작]을 눌러요.'; ic = 'pad'; }
   else if (!c) { ttl = '모두 익혔어요!'; txt = `${tuTime(tuSec())} 걸렸어요. 이어서 할 사람이 있으면 [다음 사람], 모두 끝났으면 연습판의 [실험실로 가기]를 눌러요.`; ic = 'open'; }
@@ -1799,7 +1806,7 @@ tux.conclusions = () => [
   ['물건을 집을 때는 엄지와 ', { k: 'c', opts: ['검지', '새끼손가락'], ans: '검지' }, '를 모으고, 놓을 때는 손가락을 ', { k: 'd', opts: ['벌린다', '더 세게 모은다'], ans: '벌린다' }, '.'],
   ['글씨가 작아 보이면 화면 위의 ', { k: 'e', opts: ['돋보기', '정리'], ans: '돋보기' }, ' 단추를 누른다.']
 ];
-tux.missions = () => { const k = tux.ok; return [['화면을 맞추고 고개 돌려 둘러보기', k.center && k.look], ['단추를 누르고 글씨 크게 보기', k.press && k.zoom], ['블록을 옮기고 멀리 있는 별 가져오기', k.move && k.far], ['손잡이 밀기 · 다이얼 돌리기 · 스포이트 짜기', k.slide && k.turn && k.drop]].map(([t, d]) => ({ t, done: !!d })); };
+tux.missions = () => { const k = tux.ok; return [['화면을 맞추고 고개 돌려 둘러보기', k.center && k.look], ['단추를 누르고, 블록과 별 옮기기', k.press && k.move && k.far], ['손잡이 밀기 · 다이얼 돌리기 · 스포이트 짜기', k.slide && k.turn && k.drop], ['글씨 크게 보고 사진 찍기', k.zoom && k.photo]].map(([t, d]) => ({ t, done: !!d })); };
 tux.actions = () => [{ id: 't-skip', label: '건너뛰기', disabled: !tuCur() || !tux.ready, click: tuSkip }, { id: 't-next', label: '다음 사람', disabled: !tux.ready || tux.t0 == null, click: tuNext }, { id: 't-lab', label: '실험실로 가기', click: tuGoLab }];
 tux.bar = () => [{ id: 'center', label: '시점 초기화', primary: !tux.ok.center }, ...(tux.ready ? [] : [{ id: 'go', label: '시작', primary: true }]), { id: 'skip', label: '건너뛰기', disabled: !tuCur() || !tux.ready }, { id: 'next', label: '다음 사람', disabled: !tux.ready || tux.t0 == null }, { id: 'lab', label: '실험실로 가기' }];
 tux.barAction = id => { if (id === 'center') recenter(); else if (id === 'skip') tuSkip(); else if (id === 'next') tuNext(); else if (id === 'lab') tuGoLab(); else if (id === 'go') { tuBegin(); tuChanged(); } };
@@ -1833,7 +1840,7 @@ function startExp(exp, level) {
   for (const o of EXP.grabs) if (o.free) { o.free = false; sendHome(o); if (o.onHome) o.onHome(); }
   EXP._lay = null; EXP.setLevel(level); shadowDirty = true; looseN = -1; zvScan(scene); sharpenText();
   wallSync();
-  hist.past.length = 0; hist.future.length = 0; res.page = 0;
+  hist.past.length = 0; hist.future.length = 0; res.page = 0; if (NOTE) NOTE.start();
   screens[0].page = 'guide';
   checkMissions(true);
   $('#expTitle').textContent = EXP.name; $('#expLv').textContent = `${lvName(exp, level)} 단계`;
@@ -2022,12 +2029,13 @@ function grab(st, o, f, viaRay, b) {
   if (o.onClick) { glideArm(); o.onClick(null); haptic(st, 0.4, 25); return; }
   for (const s of inputs) if (s !== st && s.holding === o) { s.holding = null; if (o.squeeze) setSqueeze(o, false); }
   if (o.desk) deskDrop(false);
+  if (o.gripQ) viaRay = true; // always taken by its handle
   o.anim = null; o.held = st; if (o.kind === 'thermo') o.well = -1;
   if (o.onHeld) o.lastAng = null;
   holdStart(st, o, f, viaRay);
   const far = viaRay && !o.onHeld ? { t: 0, p: o.root.position.clone(), q: o.root.quaternion.clone() } : null;
   if (viaRay && !o.onHeld) {
-    const p = labLocal(V3().setFromMatrixPosition(f)), q = o.kind === 'thermo' ? yawFacing(p) : o.kind === 'magnet' ? o.root.quaternion.clone() : new THREE.Quaternion();
+    const p = labLocal(V3().setFromMatrixPosition(f)), q = o.gripQ ? o.gripQ(p) : o.kind === 'thermo' ? yawFacing(p) : o.kind === 'magnet' ? o.root.quaternion.clone() : new THREE.Quaternion();
     o.root.quaternion.copy(q); o.root.position.copy(p).sub(o.anchor.clone().applyQuaternion(q));
   }
   o.root.updateMatrixWorld(true);
@@ -2127,7 +2135,7 @@ function updateInput(st, dt) {
         st.openT = d > relD && (!st.nat || d > 0.06) ? (st.openT || 0) + dt : 0;
         if (st.openT > 0.045 || (st.openT && d > relD + 0.02)) { st.pinch = false; st.openT = 0; if (st.holding) release(st); if (st.squeezingOther) { setSqueeze(st.squeezingOther, false); st.squeezingOther = null; } }
       }
-      if (st.holding && (st.holding.kind === 'dropper' || st.holding.onSqueeze) && md) {
+      if (st.holding && (st.holding.kind === 'dropper' || st.holding.onSqueeze) && !st.holding.noMid && md) {
         const dm = t.distanceTo(md);
         if (!st.mid) { if (dm < 0.022) { st.mid = true; st.midMin = dm; setSqueeze(st.holding, true); } }
         else { st.midMin = Math.min(st.midMin, dm); if (dm > Math.max(0.026, st.midMin + 0.012)) { st.mid = false; setSqueeze(st.holding, false); } }
@@ -2302,14 +2310,14 @@ addEventListener('keyup', e => { if (e.code === 'Space' && deskObj) setSqueeze(d
 const bar = $('#bar');
 function renderBar() {
   if (!EXP || renderer.xr.isPresenting) return;
-  const items = [...EXP.bar(), { id: 'tidy', label: '정리', disabled: !looseGrabs().length }, { id: 'undo', label: '되돌리기', disabled: !hist.past.length }, { id: 'redo', label: '다시 실행', disabled: !hist.future.length }, { id: 'sheet', label: '결과 기록', pressed: !$('#drawer').hidden }];
+  const items = [...EXP.bar(), { id: 'tidy', label: '정리', disabled: !looseGrabs().length }, { id: 'undo', label: '되돌리기', disabled: !hist.past.length }, { id: 'redo', label: '다시 실행', disabled: !hist.future.length }, { id: 'shot', label: '사진 찍기' }, { id: 'sheet', label: '결과 기록', pressed: !$('#drawer').hidden }];
   bar.innerHTML = items.map(b => `<button data-id="${b.id}"${b.hold ? ' data-hold="1"' : ''}${b.primary ? ' class="primary"' : ''}${b.pressed != null ? ` aria-pressed="${!!b.pressed}"` : ''}${b.disabled ? ' disabled' : ''}>${esc(b.label)}</button>`).join('');
   $('#dUndo').disabled = !hist.past.length; $('#dRedo').disabled = !hist.future.length;
 }
 bar.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.dataset.hold) return;
   ensureAudio(); glideArm(); const id = b.dataset.id;
-  if (id === 'undo') undo(); else if (id === 'redo') redo(); else if (id === 'sheet') toggleDrawer(); else if (id === 'tidy') tidyUp(); else EXP.barAction(id);
+  if (id === 'undo') undo(); else if (id === 'redo') redo(); else if (id === 'sheet') toggleDrawer(); else if (id === 'shot') NOTE.shoot('eye'); else if (id === 'tidy') tidyUp(); else EXP.barAction(id);
   renderBar(); markScreens();
 });
 bar.addEventListener('pointerdown', e => { const b = e.target.closest('button[data-hold]'); if (!b || b.disabled) return; e.preventDefault(); ensureAudio(); EXP.hold(b.dataset.id, true); });
@@ -2541,6 +2549,7 @@ function loop(t, frame) {
   if (!xr && drawerDirty && now - drawerLast > 300) renderDrawer();
   if (!xr && EXP && now - lastRead > 120) { lastRead = now; $('#readText').textContent = (IMM.on && IMM.on.C && IMM.on.C.info.userData.t1) || EXP.readingText(); }
   if (!xr) controls.update();
+  if (NOTE) NOTE.tick(dt, now);
   glideBegin(dt); veilTick(dt); markTick(now); texFlush(); renderer.render(scene, camera); glideEnd(); if (!xr) warmTick(now);
   if (diag.on || diag.hideAt) diagTick(rawMs, performance.now() - now);
 }
@@ -2568,6 +2577,9 @@ async function boot() {
   makeScreen(1380, 960, 0.46, 0.32, V3(0.735, 0.2, -0.02), drawResultScreen);
   buildTut();
   EXP = tux; tux.g.visible = true;
+  NOTE = initNote({ THREE, V3, scene, labRoot, labInv, renderer, camera, screens, M, FONT, rr, sbtn, fitFont, wrapText, checkMark, canvasTex, log, tone, tick, clamp, RoundedBoxGeometry, inputs, allGrabs, animTo, restFree, isShown, own, state, conclOf, conclState, cellText, lvName, recordUndo, checkMissions, markScreens, sharpenText, zvClose, roomyText,
+    kind: 'sci', trayAt: V3(0.48, 0, 0.2), get EXP() { return EXP; }, get studentName() { return studentName; }, repick() { pickFor = null; }, howtoClose() { if (howto.open) howtoClose(); }, mouseRay() { raycaster.setFromCamera(mouse, camera); return raycaster.ray; },
+    mini: true, onShot: () => tuMark('photo') });
   if (Q_EXP) { stSel.exp = Q_EXP; stSel.level = Math.max(0, Math.min(2, parseInt(QP.get('lv'), 10) || 0)); startEl.hidden = true; }
   renderStart(); setQuality(true);
   startExp(stSel.exp, stSel.level);
@@ -2581,7 +2593,7 @@ async function boot() {
   renderer.setAnimationLoop(loop);
   checkXR();
   const ld = $('#loading'); ld.style.opacity = '0'; setTimeout(() => ld.remove(), 600);
-  window.__lab = { grab, release, settle, labInv, inputs, clickScreen, ZOOMV, zvToggle, zvClose, mouse, labRoot, EXPS, tux, TU, activePickables, screens, camera, controls, renderer, scene, loop, wall, tidyUp, state, startExp, undo, redo, setConcl, deskPick, deskDrop };
+  window.__lab = { NOTE, grab, release, settle, labInv, inputs, clickScreen, ZOOMV, zvToggle, zvClose, mouse, labRoot, EXPS, tux, TU, activePickables, screens, camera, controls, renderer, scene, loop, wall, tidyUp, state, startExp, undo, redo, setConcl, deskPick, deskDrop };
 }
 boot();
 }

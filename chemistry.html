@@ -214,7 +214,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { XRHandMeshModel } from 'three/addons/webxr/XRHandMeshModel.js';
 import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
-import { initNote } from './note.js?v=3fb88dc3';
+import { initNote } from './note.js?v=24d64715';
 {
 const $ = s => document.querySelector(s);
 const FONT = `'Noto Sans KR', system-ui, 'Apple SD Gothic Neo', sans-serif`;
@@ -3105,12 +3105,13 @@ function grab(st, o, f, viaRay, b) {
   if (o.onClick) { glideArm(); o.onClick(null); haptic(st, 0.4, 25); return; }
   for (const s of inputs) if (s !== st && s.holding === o) { s.holding = null; if (o.squeeze) setSqueeze(o, false); }
   if (o.desk) deskDrop(false);
+  if (o.gripQ) viaRay = true; // always taken by its handle
   o.anim = null; o.held = st; if (o.kind === 'thermo') o.well = -1;
   if (o.onHeld) o.lastAng = null;
   holdStart(st, o, f, viaRay);
   const far = viaRay && !o.onHeld ? { t: 0, p: o.root.position.clone(), q: o.root.quaternion.clone() } : null;
   if (viaRay && !o.onHeld) {
-    const p = labLocal(V3().setFromMatrixPosition(f)), q = o.kind === 'thermo' ? yawFacing(p) : o.kind === 'magnet' ? o.root.quaternion.clone() : new THREE.Quaternion();
+    const p = labLocal(V3().setFromMatrixPosition(f)), q = o.gripQ ? o.gripQ(p) : o.kind === 'thermo' ? yawFacing(p) : o.kind === 'magnet' ? o.root.quaternion.clone() : new THREE.Quaternion();
     o.root.quaternion.copy(q); o.root.position.copy(p).sub(o.anchor.clone().applyQuaternion(q));
   }
   o.root.updateMatrixWorld(true);
@@ -3210,7 +3211,7 @@ function updateInput(st, dt) {
         st.openT = d > relD && (!st.nat || d > 0.06) ? (st.openT || 0) + dt : 0;
         if (st.openT > 0.045 || (st.openT && d > relD + 0.02)) { st.pinch = false; st.openT = 0; if (st.holding) release(st); if (st.squeezingOther) { setSqueeze(st.squeezingOther, false); st.squeezingOther = null; } }
       }
-      if (st.holding && (st.holding.kind === 'dropper' || st.holding.onSqueeze) && md) {
+      if (st.holding && (st.holding.kind === 'dropper' || st.holding.onSqueeze) && !st.holding.noMid && md) {
         const dm = t.distanceTo(md);
         if (!st.mid) { if (dm < 0.022) { st.mid = true; st.midMin = dm; setSqueeze(st.holding, true); } }
         else { st.midMin = Math.min(st.midMin, dm); if (dm > Math.max(0.026, st.midMin + 0.012)) { st.mid = false; setSqueeze(st.holding, false); } }
