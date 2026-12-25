@@ -5,7 +5,7 @@
    Photos stay in this browser (IndexedDB) and the report address carries everything else after '#'. Only [제출] sends anything, and only to the
    record box this device was connected to (connect.html). The student name never leaves the page. */
 import { thinkOf } from './think.js?v=cf524631';
-import './send.js?v=dd07fcfe';
+import './send.js?v=c862da1b';
 const SEND = window.LABSEND;
 const DB = 'xrlab-note', ST = 'notes', KEEP = 60, MAXE = 8;
 export function noteDb() {
