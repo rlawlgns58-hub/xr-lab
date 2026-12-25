@@ -4,7 +4,9 @@ integrated, earth, space, system.html에 한 번만 적용된다(이미 적용�
 import os, re, hashlib
 R = os.path.abspath(os.path.dirname(os.path.abspath(__file__)) + '/../..') + '/'
 rd = lambda p: open(R + p, encoding='utf-8').read()
-V = hashlib.sha1(rd('note.js').encode()).hexdigest()[:8]
+ver = lambda p: hashlib.sha1(rd(p).encode()).hexdigest()[:8]
+_n = re.sub(r"send\.js\?v=\w+'", f"send.js?v={ver('send.js')}'", rd('note.js')); open(R + 'note.js', 'w', encoding='utf-8').write(_n)
+V = ver('note.js')
 
 INIT = """  NOTE = initNote({ THREE, V3, scene, labRoot, labInv, renderer, camera, screens, M, FONT, rr, sbtn, fitFont, wrapText, checkMark, canvasTex, log, tone, tick, clamp, RoundedBoxGeometry, inputs, allGrabs, animTo, restFree, isShown, own, state, conclOf, conclState, cellText, lvName, recordUndo, checkMissions, markScreens, sharpenText, zvClose,
     kind: 'sci', trayAt: V3(0.55, 0, 0.255), get EXP() { return EXP; }, get studentName() { return studentName; }, repick() { pickFor = null; }, howtoClose() { if (howto.open) howtoClose(); }, mouseRay() { raycaster.setFromCamera(mouse, camera); return raycaster.ray; }PRED });

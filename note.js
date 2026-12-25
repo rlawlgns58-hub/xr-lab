@@ -1,7 +1,11 @@
 /* 실험 노트: 모든 실험실이 함께 쓰는 파일
    - 실험 전 예상(결론 빈칸을 미리 골라 보기), 손에 드는 사진기, 과정 기록, 기록한 순간으로 돌아가기, 보고서(QR)
    - 입자 돋보기: EXP.lens가 있는 실험에서 그릇 속 이온과 분자를 실제 비율로 보여 준다
-   Nothing is sent to a server. Photos stay in this browser (IndexedDB); the report address carries everything else after '#'. */
+   - 정리(관찰한 내용, 알게 된 점)와 제출: send.js가 선생님의 구글 기록함으로 보낸다
+   Photos stay in this browser (IndexedDB) and the report address carries everything else after '#'. Only [제출] sends anything, and only to the
+   record box this device was connected to (connect.html). The student name never leaves the page. */
+import './send.js?v=dd07fcfe';
+const SEND = window.LABSEND;
 const DB = 'xrlab-note', ST = 'notes', KEEP = 60, MAXE = 8;
 export function noteDb() {
   return new Promise((ok, no) => { try { const q = indexedDB.open(DB, 1); q.onupgradeneeded = () => q.result.createObjectStore(ST, { keyPath: 'id' }); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); } catch (e) { no(e); } });
@@ -21,20 +25,20 @@ const str = v => String(v == null ? '' : v);
 export function initNote(E) {
   const { THREE, V3, scene, labRoot, labInv, renderer, screens, M, FONT, rr, sbtn, fitFont, wrapText, checkMark, canvasTex, log, tone, tick, clamp, RoundedBoxGeometry, inputs, allGrabs, animTo, restFree, isShown, own } = E;
   const xr = () => renderer.xr.isPresenting, UP = V3(0, 1, 0), tags = TAGS[E.kind] || TAGS.sci;
-  const N = { open: false, page: 'pre', sel: -1, cls: '', grp: '', picks: [], grabs: [], cur: null, scr: null, rep: { qr: null, busy: false, err: '', info: null, n: 0 } };
+  const N = { open: false, page: 'pre', sel: -1, cls: '', grp: '', picks: [], grabs: [], cur: null, scr: null, edit: null, showQr: false, roster: SEND.cached(), rep: { qr: null, busy: false, err: '', info: null, n: 0 } };
   try { const s = JSON.parse(localStorage.getItem('xrlab.class') || '{}'); N.cls = str(s.c); N.grp = str(s.g); } catch (e) { /* storage off */ }
   const saveClass = () => { try { localStorage.setItem('xrlab.class', JSON.stringify({ c: N.cls, g: N.grp })); } catch (e) { /* storage off */ } };
 
   /* ================= one note per run ================= */
   const newId = () => { const a = new Uint32Array(2); crypto.getRandomValues(a); return a[0].toString(36).padStart(7, '0').slice(-6) + a[1].toString(36).padStart(7, '0').slice(-4); };
-  N.fresh = () => { N.cur = { id: newId(), key: E.EXP.key, lv: E.state.level, t0: performance.now(), pre: {}, ents: [], done: [], order: {} }; N.sel = -1; };
-  N.start = () => { N.close(); N.fresh(); N.page = 'pre'; for (const o of N.grabs) { o.held = null; o.anim = null; o.free = false; o.latch = null; o.root.position.copy(o.homeP); o.root.quaternion.copy(o.homeQ); } lens.root.visible = !!E.EXP.lens; lens.label(null); };
+  N.fresh = () => { N.cur = { id: newId(), key: E.EXP.key, lv: E.state.level, t0: performance.now(), pre: {}, ents: [], done: [], order: {}, obs: '', learn: '', sent: null }; N.sel = -1; N.edit = null; };
+  N.start = () => { N.close(); N.fresh(); if (N.sub.st !== 'busy') N.sub = { st: '', msg: '' }; N.page = 'pre'; for (const o of N.grabs) { o.held = null; o.anim = null; o.free = false; o.latch = null; o.root.position.copy(o.homeP); o.root.quaternion.copy(o.homeQ); } lens.root.visible = !!E.EXP.lens; lens.label(null); };
   const secs = () => (performance.now() - N.cur.t0) / 1000;
   /* the first blank of up to three conclusion lines, answered before the experiment without being told whether it is right */
   N.questions = () => E.conclOf(E.EXP).map(l => { const p = l.find(q => typeof q !== 'string'); if (!p) return null; let seen = false; return { k: p.k, ans: p.ans, opts: p.opts, line: l.map(q => typeof q === 'string' ? q : q === p && !seen ? (seen = true, '\u0001') : '( ? )').join('') }; }).filter(Boolean).slice(0, 3);
   let saveT = 0; const touch = () => { saveT = performance.now() + 1200; if (N.scr) N.scr.dirty = true; };
   async function save() {
-    const c = N.cur; if (!c || !(c.ents.length || Object.keys(c.pre).length || c.done.length)) return;
+    const c = N.cur; if (!c || !(c.ents.length || Object.keys(c.pre).length || c.done.length || c.obs || c.learn)) return;
     try {
       const old = await noteGet(c.id).catch(() => null), n = { id: c.id, at: Date.now(), name: E.EXP.name, lv: E.lvName(c.key, c.lv), data: N.data(0), pics: await Promise.all(c.ents.map(e => e.blob || (e.blob = new Promise(r => e.cv ? e.cv.toBlob(r, 'image/jpeg', 0.86) : r(null))))) };
       if (old && old.memo) n.memo = old.memo; if (old && old.saved) n.saved = old.saved; await notePut(n); const a = await noteAll(); for (const o of a.slice(KEEP)) await noteDel(o.id);
@@ -177,15 +181,28 @@ export function initNote(E) {
     const pos = V3(0, 0.28, 0.09), gr = new THREE.Group(); gr.position.copy(pos); gr.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(V3(0, 0.48, 0.45), pos, UP));
     const back = new THREE.Mesh(new RoundedBoxGeometry(s.w + 0.016, s.h + 0.016, 0.008, 3, 0.006), M.dark); back.position.z = -0.0048; gr.add(back, s.mesh); gr.visible = false; labRoot.add(gr); s.group = gr; screens.push(s); N.scr = s; E.sharpenText();
   }
-  N.go = page => { if (!E.EXP) return; if (!N.scr) build(); E.howtoClose(); E.zvClose(); N.page = page || N.page; N.open = true; N.scr.group.visible = true; N.scr.dirty = true; E.repick(); E.markScreens(); if (N.page === 'rep') makeQr(); };
-  N.close = () => { N.open = false; if (N.scr) N.scr.group.visible = false; E.repick(); E.markScreens(); };
+  N.go = page => { if (!E.EXP) return; if (!N.scr) build(); E.howtoClose(); E.zvClose(); N.page = page || N.page; N.edit = null; N.open = true; N.scr.group.visible = true; N.scr.dirty = true; E.repick(); E.markScreens(); if (N.page === 'rep') { N.rep.info = info(); if (qrView()) makeQr(); } if (N.page !== 'proc') loadRoster(); };
+  N.close = () => { N.open = false; N.edit = null; askClose(); if (N.scr) N.scr.group.visible = false; E.repick(); E.markScreens(); };
   N.toggle = () => N.open ? N.close() : N.go(N.cur.ents.length ? 'proc' : 'pre');
   function draw(g, s) {
     const W = s.cw, H = s.ch; g.fillStyle = '#fbfaf5'; rr(g, 0, 0, W, H, 34); g.fill(); g.fillStyle = '#0e7a66'; rr(g, 0, 0, W, 104, 34); g.fill(); g.fillRect(0, 60, W, 44); g.fillStyle = '#fff'; g.font = `900 46px ${FONT}`; g.fillText('실험 노트', 40, 70);
-    [['pre', '1. 예상'], ['proc', `2. 과정 ${N.cur.ents.length || ''}`], ['rep', '3. 보고서']].forEach(([id, t], i) => sbtn(s, g, 'nt-' + id, 300 + i * 262, 18, 250, 68, t, { on: N.page === id, size: 32, click: () => N.go(id) }));
+    [['pre', '1. 예상'], ['proc', `2. 과정 ${N.cur.ents.length || ''}`], ['sum', '3. 정리'], ['rep', '4. 제출']].forEach(([id, t], i) => sbtn(s, g, 'nt-' + id, 276 + i * 246, 18, 234, 68, t, { on: N.page === id, size: 32, click: () => N.go(id) }));
     sbtn(s, g, 'nt-x', W - 210, 18, 180, 68, '닫기', { size: 32, click: N.close });
-    (N.page === 'pre' ? drawPre : N.page === 'proc' ? drawProc : drawRep)(g, s, W, H);
+    if (N.edit) return drawKeys(g, s, W);
+    (N.page === 'pre' ? drawPre : N.page === 'proc' ? drawProc : N.page === 'sum' ? drawSum : qrView() ? drawRep : drawSend)(g, s, W, H);
   }
+  /* class and group: the names on the teacher's list when this device is connected, plain numbers otherwise */
+  const choices = k => !SEND.link() || !N.roster.length ? null : k === 'cls' ? N.roster.map(q => q.cls) : (N.roster.find(q => q.cls === N.cls) || { grps: [] }).grps;
+  const known = k => { const L = choices(k); return !!N[k] && (!L || L.includes(N[k])); };
+  function shift(k, by, max) {
+    const L = choices(k); if (L) { if (!L.length) return; const i = L.indexOf(N[k]); N[k] = L[i < 0 ? (by > 0 ? 0 : L.length - 1) : (i + by + L.length) % L.length]; } else { const v = (+N[k] || (by > 0 ? 0 : 1)) + by; N[k] = String(v < 1 ? max : v > max ? 1 : v); }
+    if (N.sub.st !== 'busy') N.sub = { st: '', msg: '' }; saveClass(); touch();
+  }
+  function step(g, s, id, x, y, k, max) {
+    sbtn(s, g, id + '-', x, y + 16, 80, 68, '−', { size: 40, click: () => shift(k, -1, max) }); g.fillStyle = '#fff'; rr(g, x + 90, y + 16, 120, 68, 14); g.fill(); const ok = known(k), t = ok ? N[k] : '–';
+    g.fillStyle = ok ? '#13201c' : '#8b9894'; g.textAlign = 'center'; fitFont(g, t, 800, 34, 110); g.fillText(t, x + 150, y + 62); g.textAlign = 'left'; sbtn(s, g, id + '+', x + 220, y + 16, 80, 68, '+', { size: 40, click: () => shift(k, 1, max) });
+  }
+  async function loadRoster() { if (!SEND.link()) return; const r = await SEND.groups(); if (r.ok) N.roster = r.groups; if (N.scr) N.scr.dirty = true; }
   function drawPre(g, s, W, H) {
     const Q = N.questions(), c = N.cur; g.fillStyle = '#13201c'; g.font = `800 36px ${FONT}`; g.fillText('실험하기 전에 어떻게 될지 먼저 골라 보세요', 44, 166); g.fillStyle = '#56635f'; g.font = `500 27px ${FONT}`; g.fillText('맞았는지는 알려 주지 않아요. 실험을 마치면 보고서에 예상과 결과가 나란히 나와요.', 44, 208);
     Q.forEach((q, i) => {
@@ -193,8 +210,7 @@ export function initNote(E) {
       const n = q.opts.length, bw = Math.min(440, (W - 116 - (n - 1) * 14) / n); q.opts.forEach((o, j) => sbtn(s, g, `np-${i}-${j}`, 58 + j * (bw + 14), y + 80, bw, 68, o, { size: 29, on: !!pk && pk.v === o, bg: '#ffffff', border: '#b9c8c3', click: () => { c.pre[q.k] = { v: o, t: secs() }; touch(); } }));
     });
     const y = 786; g.fillStyle = '#13201c'; g.font = `800 32px ${FONT}`; g.fillText('우리 반', 58, y + 60); g.fillText('모둠', 560, y + 60);
-    const step = (id, x, k, max) => { sbtn(s, g, id + '-', x, y + 16, 80, 68, '−', { size: 40, click: () => { const v = (+N[k] || 1) - 1; N[k] = String(v < 1 ? max : v); saveClass(); touch(); } }); g.fillStyle = '#fff'; rr(g, x + 90, y + 16, 120, 68, 14); g.fill(); g.fillStyle = N[k] ? '#13201c' : '#8b9894'; g.textAlign = 'center'; g.font = `800 34px ${FONT}`; g.fillText(N[k] || '–', x + 150, y + 62); g.textAlign = 'left'; sbtn(s, g, id + '+', x + 220, y + 16, 80, 68, '+', { size: 40, click: () => { const v = (+N[k] || 0) + 1; N[k] = String(v > max ? 1 : v); saveClass(); touch(); } }); };
-    step('nc', 190, 'cls', 20); step('ng', 650, 'grp', 12); sbtn(s, g, 'npgo', W - 440, y + 6, 400, 88, '실험 시작하기', { primary: true, size: 36, click: N.close });
+    step(g, s, 'nc', 190, y, 'cls', 20); step(g, s, 'ng', 650, y, 'grp', 12); sbtn(s, g, 'npgo', W - 440, y + 6, 400, 88, '실험 시작하기', { primary: true, size: 36, click: N.close });
     g.fillStyle = '#56635f'; g.font = `500 25px ${FONT}`; g.fillText('반과 모둠은 이 기기에 기억돼요. 이름은 쓰지 않아요.', 58, y + 130);
   }
   function drawProc(g, s, W, H) {
@@ -213,7 +229,7 @@ export function initNote(E) {
     const x2 = x + pw + 26, w2 = W - 36 - x2; g.fillStyle = '#13201c'; g.font = `900 40px ${FONT}`; g.fillText(`${mmss(e.t)}에 찍음`, x2, 168); g.fillStyle = '#0b5c4c'; g.font = `800 31px ${FONT}`; let y = wrapText(g, e.txt, x2, 218, w2, 40, 3); y = typeof y === 'number' ? y : 300; if (e.lens) { g.fillStyle = '#7a5410'; g.font = `600 25px ${FONT}`; wrapText(g, e.lens, x2, Math.max(y + 12, 330), w2, 34, 2); }
     sbtn(s, g, 'nback', x2, 398, w2, 58, '이 순간으로 돌아가기', { size: 27, click: () => N.back(N.sel) }); sbtn(s, g, 'ndel', x2, 464, w2, 54, '사진 지우기', { size: 25, click: () => { c.ents.splice(N.sel, 1); touch(); } });
     g.fillStyle = '#13201c'; g.font = `800 31px ${FONT}`; g.fillText('무엇을 관찰했나요? (여러 개 고를 수 있어요)', x, 572); const bw = (w - 3 * 14) / 4; tags.forEach((t, i) => sbtn(s, g, 'ng' + i, x + (i % 4) * (bw + 14), 594 + Math.floor(i / 4) * 86, bw, 74, t, { size: 26, on: e.tags.includes(i), bg: '#fff', border: '#b9c8c3', click: () => { const k = e.tags.indexOf(i); k < 0 ? e.tags.push(i) : e.tags.splice(k, 1); touch(); } }));
-    sbtn(s, g, 'nshot', x, 792, 440, 92, '지금 보이는 것 찍기', { primary: true, size: 33, click: () => N.shoot('eye') }); g.fillStyle = '#56635f'; g.font = `500 25px ${FONT}`; wrapText(g, '느낀 점과 까닭은 보고서에서 사진 옆에 직접 쓸 수 있어요.', x + 466, 830, w - 470, 36, 2);
+    sbtn(s, g, 'nshot', x, 792, 440, 92, '지금 보이는 것 찍기', { primary: true, size: 33, click: () => N.shoot('eye') }); sbtn(s, g, 'nmemo', x + 460, 792, w - 460, 92, e.memo ? `“${e.memo.length > 13 ? e.memo.slice(0, 12) + '…' : e.memo}”` : '이 사진에 한마디 쓰기', { size: 30, bg: '#fff', border: '#b9c8c3', click: () => write(`사진 ${N.sel + 1}에서 본 것`, () => e.memo, v => { e.memo = v; }, 120) });
   }
   N.back = i => { const e = N.cur.ents[i]; if (!e) return; E.recordUndo('기록한 순간으로 돌아가기'); E.EXP.restore(e.snap); e.snap = E.EXP.snapshot(); E.repick(); N.close(); E.checkMissions(); log(`${mmss(e.t)}에 찍은 순간으로 돌아왔어요. 이번에는 다르게 해 보세요 (되돌리기로 취소)`, true); };
 
@@ -225,12 +241,16 @@ export function initNote(E) {
     const tk = (lo, hi, f, d) => [0, 1, 2, 3, 4].map(i => { const v = lo + (hi - lo) * i / 4; return str(f ? f(v) : d(v)); }), src = gd.series && gd.series.length ? gd.series : [{ pts: gd.pts, color: gd.color, label: '' }];
     return [str(gd.title), str(gd.xLabel), str(gd.yLabel), tk(gd.xMin, gd.xMax, gd.xFmt, v => Math.round(v)), tk(gd.yMin, gd.yMax, gd.yFmt, v => v.toFixed(1)), src.filter(q => q.pts && q.pts.length).map(q => { const o = []; let px = 0, py = 0; for (const p of thin(q.pts)) { const x = X(p[0]), y = Y(p[1]); o.push(x - px, y - py); px = x; py = y; } return [str(q.color), str(q.label), q.dash ? 1 : 0, o]; }), gd.dots ? 1 : 0, gd.zero != null ? Y(gd.zero) : -1];
   }
+  const written = cut => { // what was typed in the notebook, under the names report.html gives to its own boxes
+    const c = N.cur, o = {}, sh = (t, n) => cut < 3 || t.length <= n ? t : t.slice(0, n - 1) + '…', why = [c.obs, c.learn].filter(Boolean).join('\n'); if (why) o.why = sh(why, cut > 4 ? 40 : 120);
+    c.ents.forEach((e, i) => { if (e.memo && cut < 5) o['m' + i] = sh(e.memo, 24); }); return Object.keys(o).length ? o : null;
+  };
   N.data = (cut = 0) => { // cut 0 = everything … 5 = shortest, for a QR code that a phone can still read from across the desk
     const X = E.EXP, c = N.cur, td = X.tableData(), ms = X.missions(), d = new Date(), nRow = [40, 24, 16, 12, 8, 6][cut], Q = N.questions();
     const concl = E.conclOf(X).map(l => l.map(p => { if (typeof p === 'string') return p; const v = X.cAns[p.k]; return [v || '', v ? (v === p.ans ? 1 : 0) : 2]; }));
     const sh = (t, n) => cut < 3 || t.length <= n ? t : t.slice(0, n - 1) + '…';
     return [1, X.key, X.name, E.lvName(X.key, E.state.level), [d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes()], str(X.conditionText()), E.studentName || '', ms.map((m, i) => [m.done ? 1 : 0, cut > 2 ? '' : m.t, m.done && c.done[i] ? Math.round(c.done[i]) : 0]), td.cols.map(q => q.t), td.rows.slice(0, nRow).map(r => r.map(q => q && typeof q === 'object' && q.sw ? [str(q.t), q.sw] : E.cellText(q))), Math.max(0, td.rows.length - nRow),
-      graphOf(X.graphData(), [48, 32, 24, 16, 10, 8][cut]), concl, [], E.predText ? E.predText() : '', null,
+      graphOf(X.graphData(), [48, 32, 24, 16, 10, 8][cut]), concl, [], E.predText ? E.predText() : '', written(cut),
       c.ents.map(e => [Math.round(e.t), sh(e.txt, 26), [...e.tags], cut > 3 ? '' : sh(e.lens, 40)]), Q.filter(q => c.pre[q.k]).map(q => [cut > 4 ? '' : q.line, c.pre[q.k].v, X.cAns[q.k] || '']), c.id, [N.cls, N.grp], E.kind];
   };
   N.pack = async data => {
@@ -245,7 +265,74 @@ export function initNote(E) {
     const R = N.rep, my = ++R.n; R.qr = null; R.err = ''; R.info = info(); N.scr.dirty = true; save();
     try { const q = await N.make(); if (my !== R.n) return; if (q.n) R.qr = q; else R.err = '기록이 너무 많아 QR 코드로 담지 못했어요. 사진 몇 장을 지워 보세요.'; } catch (e) { R.err = 'QR 코드를 만들지 못했어요. 인터넷 연결을 확인하고 다시 열어 주세요.'; } N.scr.dirty = true;
   }
-  const info = () => { const ms = E.EXP.missions(), cs = E.conclState(E.EXP), Q = N.questions(); return { pre: Q.filter(q => N.cur.pre[q.k]).length, nq: Q.length, ph: N.cur.ents.length, done: ms.filter(m => m.done).length, n: ms.length, rows: E.EXP.tableData().rows.length, concl: cs.filled ? (cs.correct ? '모두 맞음' : '다시 볼 빈칸 있음') : '아직 빈칸 있음', okC: cs.correct }; };
+  const info = () => { const ms = E.EXP.missions(), cs = E.conclState(E.EXP), Q = N.questions(); return { sum: (N.cur.obs ? 1 : 0) + (N.cur.learn ? 1 : 0), pre: Q.filter(q => N.cur.pre[q.k]).length, nq: Q.length, ph: N.cur.ents.length, done: ms.filter(m => m.done).length, n: ms.length, rows: E.EXP.tableData().rows.length, concl: cs.filled ? (cs.correct ? '모두 맞음' : '다시 볼 빈칸 있음') : '아직 빈칸 있음', okC: cs.correct }; };
+
+  /* ================= 정리: 관찰한 내용, 알게 된 점 ================= */
+  const BOX = [['obs', '관찰한 내용', '무엇이 어떻게 변했는지, 본 그대로 써요.'], ['learn', '알게 된 점', '왜 그런 결과가 나왔는지, 예상과 무엇이 달랐는지 써요.']];
+  function lines(g, t, w) { // breaks between words, and inside a word only when the word alone is too long
+    const out = []; for (const par of String(t).split('\n')) { let l = ''; for (const wd of par.split(/(?<= )/)) { if (l && g.measureText(l + wd.trimEnd()).width > w) { out.push(l); l = ''; } for (const ch of wd) { if (l && ch !== ' ' && g.measureText(l + ch).width > w) { out.push(l); l = ''; } l += ch; } } out.push(l); } return out;
+  }
+  function drawSum(g, s, W) {
+    BOX.forEach(([k, t, ph], i) => {
+      const y = 126 + i * 404, v = N.cur[k]; g.fillStyle = '#13201c'; g.font = `800 38px ${FONT}`; g.fillText(t, 44, y + 48); sbtn(s, g, 'nw-' + k, W - 296, y, 260, 68, v ? '고쳐 쓰기' : '쓰기', { size: 32, primary: !v, click: () => write(t, () => N.cur[k], q => { N.cur[k] = q; }, 400) });
+      g.fillStyle = '#fff'; rr(g, 32, y + 82, W - 64, 300, 20); g.fill(); g.strokeStyle = '#b9c8c3'; g.lineWidth = 3; g.stroke(); g.fillStyle = v ? '#13201c' : '#6b7974'; g.font = `500 34px ${FONT}`; const L = lines(g, v || ph, W - 140), n = 5; L.slice(0, n).forEach((q, j) => g.fillText(j === n - 1 && L.length > n ? q.trimEnd().slice(0, -1) + '…' : q, 62, y + 140 + j * 50));
+      s.buttons.push({ id: 'nb-' + k, x: 32, y: y + 82, w: W - 64, h: 300, click: () => write(t, () => N.cur[k], q => { N.cur[k] = q; }, 400) });
+    });
+  }
+
+  /* ---- writing: a Korean keyboard on the board in the headset, an ordinary text box on a screen ---- */
+  let ask = null; const askClose = () => { if (ask) { ask.remove(); ask = null; } };
+  function write(title, get, set, max) {
+    if (xr()) { N.edit = { title, set, ty: new SEND.Typer(get() || '', max), mode: 'ko', up: false }; if (N.scr) N.scr.dirty = true; return; }
+    askClose(); ask = document.createElement('div'); ask.className = 'modal';
+    ask.innerHTML = '<div class="card mcard" role="dialog" aria-modal="true"><h2 style="font-size:24px"></h2><textarea rows="7" style="width:100%;font:inherit;font-size:17px;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--btn);color:var(--ink);resize:vertical"></textarea><button class="primary big" style="margin-top:12px">다 썼어요</button></div>';
+    const T = ask.querySelector('textarea'); ask.querySelector('h2').textContent = title; T.setAttribute('aria-label', title); T.maxLength = max; T.value = get() || ''; T.addEventListener('input', () => { set(T.value.trim()); touch(); });
+    ask.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') askClose(); }); ask.addEventListener('keyup', e => e.stopPropagation()); ask.querySelector('button').addEventListener('click', askClose); document.body.append(ask); T.focus();
+  }
+  N.write = write;
+  const KEYS = { ko: ['ㅂㅈㄷㄱㅅㅛㅕㅑㅐㅔ', 'ㅁㄴㅇㄹㅎㅗㅓㅏㅣ', 'ㅋㅌㅊㅍㅠㅜㅡ'], koUp: ['ㅃㅉㄸㄲㅆㅛㅕㅑㅒㅖ', 'ㅁㄴㅇㄹㅎㅗㅓㅏㅣ', 'ㅋㅌㅊㅍㅠㅜㅡ'], en: ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'], enUp: ['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'], num: ['1234567890', '.,?!+-=()', '%℃→~:/·'], numUp: ['₁₂₃₄₅₆₇₈₉₀', '⁺⁻²³<>×÷°', '%℃→~:/·'] };
+  function drawKeys(g, s, W) {
+    const E1 = N.edit, ty = E1.ty, ch = () => { E1.set(ty.text.trim()); touch(); }, hit = f => () => { f(); ch(); };
+    g.fillStyle = '#fff'; rr(g, 32, 118, W - 64, 214, 20); g.fill(); g.strokeStyle = '#0e7a66'; g.lineWidth = 4; g.stroke(); g.fillStyle = '#0b5c4c'; g.font = `800 28px ${FONT}`; g.fillText(E1.title, 58, 160); g.textAlign = 'right'; g.fillStyle = '#56635f'; g.font = `500 24px ${FONT}`; g.fillText(`${ty.text.length}/${ty.max}`, W - 58, 160); g.textAlign = 'left';
+    g.font = `600 38px ${FONT}`; g.fillStyle = '#13201c'; const L = lines(g, ty.text, W - 130).slice(-3); L.forEach((q, i) => g.fillText(q, 58, 212 + i * 48)); const cx = 58 + g.measureText(L[L.length - 1]).width + 4; g.fillStyle = '#e0752d'; g.fillRect(cx, 180 + (L.length - 1) * 48, 4, 42);
+    let x = 32; const words = [...new Set(E.conclOf(E.EXP).flat().filter(q => typeof q !== 'string').flatMap(q => q.opts))].filter(t => t.length < 11); g.font = `700 28px ${FONT}`; const wide = words.map(t => Math.max(96, g.measureText(t).width + 44));
+    words.forEach((t, i) => { if (x + wide[i] > W - 32) return; sbtn(s, g, 'kw' + i, x, 346, wide[i], 62, t, { size: 28, bg: '#dff1ec', click: hit(() => ty.word(t)) }); x += wide[i] + 12; });
+    const P = (W - 64) / 10, y0 = 424, h = 122, R = KEYS[E1.mode + (E1.up ? 'Up' : '')], key = (id, t, kx, ky, kw, o, f) => sbtn(s, g, id, kx + 4, ky, kw - 8, h - 10, t, { size: 46, bg: '#e6ebe9', ...o, click: f });
+    [...R[0]].forEach((c, i) => key('k' + c, c, 32 + i * P, y0, P, {}, hit(() => { ty.key(c); if (E1.mode !== 'num') E1.up = false; })));
+    [...R[1]].forEach((c, i) => key('k' + c, c, 32 + (i + 0.5) * P, y0 + h, P, {}, hit(() => { ty.key(c); if (E1.mode !== 'num') E1.up = false; })));
+    key('kup', E1.mode === 'num' ? '첨자' : '⇧', 32, y0 + 2 * h, P * 1.5, { size: 38, on: E1.up }, () => { E1.up = !E1.up; });
+    [...R[2]].forEach((c, i) => key('k' + c, c, 32 + (i + 1.5) * P, y0 + 2 * h, P, {}, hit(() => { ty.key(c); if (E1.mode !== 'num') E1.up = false; }))); key('kdel', '지우기', 32 + 8.5 * P, y0 + 2 * h, P * 1.5, { size: 36, bg: '#d5dedb' }, hit(() => ty.back()));
+    const go = m => () => { ty.done(); E1.mode = m; E1.up = false; }; key('knum', E1.mode === 'num' ? '한글' : '123', 32, y0 + 3 * h, P * 1.5, { size: 36, bg: '#d5dedb' }, go(E1.mode === 'num' ? 'ko' : 'num')); key('ken', E1.mode === 'en' ? '한글' : 'ABC', 32 + 1.5 * P, y0 + 3 * h, P * 1.5, { size: 36, bg: '#d5dedb' }, go(E1.mode === 'en' ? 'ko' : 'en'));
+    key('ksp', '띄어쓰기', 32 + 3 * P, y0 + 3 * h, P * 4, { size: 34 }, hit(() => ty.key(' '))); key('kdot', '.', 32 + 7 * P, y0 + 3 * h, P, {}, hit(() => ty.key('.'))); key('kok', '다 썼어요', 32 + 8 * P, y0 + 3 * h, P * 2, { size: 36, primary: true }, () => { ch(); N.edit = null; });
+  }
+
+  /* ================= 제출: straight into the teacher's Google document ================= */
+  N.sub = { st: '', msg: '' }; // '', busy, ok, held (kept here, goes out later), err
+  const qrView = () => N.showQr || (!SEND.link() && !N.direct), team = () => `${N.cls.replace(/반$/, '')}반 ${N.grp.replace(/모둠$/, '')}모둠`;
+  const asUrl = b => new Promise(ok => { if (!b) return ok(''); const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = () => ok(''); f.readAsDataURL(b); });
+  N.record = async () => { // the same facts as the report, in words the document can print; the student name is left out on purpose
+    const D = N.data(0), c = N.cur, cell = q => Array.isArray(q) ? q[0] : q, pre = D[17].map((q, i) => `${i + 1}. ${q[0].replace('\u0001', `[${q[1]}]`)}${q[2] ? (q[2] === q[1] ? ' → 실험 뒤에도 같은 답' : ` → 실험 뒤에는 [${q[2]}]`) : ''}`);
+    const shots = c.ents.map((e, i) => ({ blob: e.blob || (e.blob = new Promise(r => e.cv ? e.cv.toBlob(r, 'image/jpeg', 0.86) : r(null))), cap: [mmss(e.t), e.txt, e.tags.map(t => tags[t]).join(', '), e.lens, e.memo].filter(Boolean).join(' / ') }));
+    const rec = { name: D[2], level: D[3], cond: D[5], pred: [D[14], ...pre].filter(Boolean).join('\n'), obs: c.obs, learn: c.learn, steps: D[7].map(m => [m[0], m[1] + (m[2] ? ` (${mmss(m[2])})` : '')]), cols: D[8], rows: D[9].map(r => r.map(cell)), concl: D[12], graph: SEND.graphPng(D[11]), graphTitle: D[11] ? D[11][0] : '', photos: [] };
+    for (const q of shots) rec.photos.push({ img: await asUrl(await q.blob), cap: q.cap }); return rec;
+  };
+  N.submit = async () => {
+    if (N.sub.st === 'busy' || !SEND.link() || !known('cls') || !known('grp')) return; const c = N.cur, cls = N.cls, grp = N.grp, S = N.sub = { st: 'busy', msg: '' }; if (N.scr) N.scr.dirty = true;
+    let r; try { r = await SEND.submit(cls, grp, await N.record(), SEND.waiting().some(q => q.id === c.held) ? c.held : undefined); } catch (e) { console.error('submit', e); r = { ok: false, msg: '기록을 정리하지 못했어요. 다시 눌러 주세요.' }; }
+    S.st = r.ok ? 'ok' : r.held ? 'held' : 'err'; S.msg = r.msg || ''; c.held = r.held ? r.id : null; if (r.ok) c.sent = Date.now(); if (N.cur !== c) N.sub = { st: '', msg: '' };
+    log(r.ok ? '제출했어요. 선생님의 구글 문서에 저장됐어요' : r.held ? '지금은 보내지 못해 이 기기에 보관했어요. 연결되면 저절로 제출돼요' : `제출하지 못했어요. ${S.msg}`, true); if (r.code === 'group') loadRoster(); if (N.scr) N.scr.dirty = true;
+  };
+  function drawSend(g, s, W) {
+    const I = N.rep.info = info(), S = N.sub, on = !!SEND.link(), ready = on && known('cls') && known('grp'), busy = S.st === 'busy', nm = `${E.EXP.name} · ${E.lvName(E.EXP.key, E.state.level)}`; g.fillStyle = '#13201c'; fitFont(g, nm, 800, 38, 800); g.fillText(nm, 44, 176);
+    [['예상', `${I.pre}/${I.nq}`, I.pre === I.nq], ['과정 사진', `${I.ph}장`, I.ph > 0], ['미션', `${I.done}/${I.n}`, I.done === I.n], ['결과표', `${I.rows}줄`, I.rows > 0], ['결론', I.concl, I.okC], ['관찰·알게 된 점', I.sum === 2 ? '모두 씀' : I.sum ? '하나만 씀' : '아직 안 씀', I.sum === 2]].forEach(([a, b, ok], i) => { const y = 246 + i * 60; checkMark(g, 64, y - 12, 18, ok); g.fillStyle = '#13201c'; const t = `${a}: ${b}`; fitFont(g, t, 600, 34, 720); g.fillText(t, 100, y); });
+    g.fillStyle = '#eef3f1'; rr(g, 32, 620, 820, 210, 22); g.fill(); g.fillStyle = '#13201c'; g.font = `800 32px ${FONT}`; g.fillText('누구의 기록인가요?', 58, 672); g.fillText('반', 58, 764); g.fillText('모둠', 444, 764); step(g, s, 'nc', 100, 702, 'cls', 20); step(g, s, 'ng', 524, 702, 'grp', 12);
+    g.fillStyle = '#56635f'; g.font = `500 26px ${FONT}`; g.fillText('모둠원 모두의 기록으로 남아요.', 58, 880);
+    const x = 892, w = W - x - 36; g.fillStyle = S.st === 'ok' ? '#dff1ec' : S.st === 'held' || S.st === 'err' || !on ? '#fdf0e3' : '#eef3f1'; rr(g, x, 132, w, 440, 26); g.fill(); g.textAlign = 'center';
+    const [h, t] = !on ? ['연결이 필요해요', '선생님이 이 기기의 인터넷 브라우저에서 [기기 연결] 주소를 한 번 열면 바로 제출할 수 있어요. 그전에는 QR로 볼 수 있어요.'] : busy ? ['보내는 중이에요', '문서를 만드는 데 10초쯤 걸려요. 실험을 계속해도 괜찮아요.'] : S.st === 'ok' ? ['제출했어요!', `${team()}의 기록이 선생님의 구글 문서에 저장됐어요.`] : S.st === 'held' ? ['기기에 보관했어요', `${S.msg} 연결되면 저절로 제출돼요.`] : S.st === 'err' ? ['제출하지 못했어요', S.msg] : N.cur.sent ? ['이미 제출했어요', '고친 내용이 있으면 다시 제출하세요. 새 문서로 저장돼요.'] : ready ? ['제출할까요?', '누르면 예상, 과정, 결과, 결론이 구글 문서로 저장돼요.'] : ['반과 모둠을 골라 주세요', N.roster.length ? '왼쪽 아래에서 고르면 제출할 수 있어요.' : '선생님의 모둠 명단을 불러오는 중이거나 명단이 비어 있어요.'];
+    g.fillStyle = S.st === 'ok' ? '#0b5c4c' : '#13201c'; fitFont(g, h, 900, 54, w - 50); g.fillText(h, x + w / 2, 268); g.fillStyle = '#3d4a46'; g.font = `500 31px ${FONT}`; lines(g, t, w - 80).slice(0, 5).forEach((q, i) => g.fillText(q.trimEnd(), x + w / 2, 336 + i * 46)); g.textAlign = 'left';
+    sbtn(s, g, 'nsub', x, 596, w, 150, busy ? '보내는 중…' : !ready ? '제출하기' : `${team()}으로 ${N.cur.sent ? '다시 ' : ''}제출`, { primary: S.st !== 'ok', size: 46, disabled: !ready || busy, click: () => { N.submit(); } });
+    const bw = (w - 14) / 2; sbtn(s, g, 'nqr', x, 768, bw, 88, 'QR로 보기', { size: 30, click: () => { N.showQr = true; N.go('rep'); } }); sbtn(s, g, 'nback2', x + bw + 14, 768, bw, 88, '실험으로 돌아가기', { size: 30, click: N.close });
+  }
   function drawRep(g, s, W, H) {
     const R = N.rep, I = R.info || info(), B = 800, x0 = 40, y0 = 132; g.fillStyle = '#fff'; g.fillRect(x0, y0, B, B);
     if (R.qr) { const n = R.qr.n, px = Math.floor(B / (n + 8)), off = Math.floor((B - px * n) / 2); g.fillStyle = '#000'; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (R.qr.on(r, c)) g.fillRect(x0 + off + c * px, y0 + off + r * px, px, px); }
@@ -254,7 +341,8 @@ export function initNote(E) {
     [['실험 전 예상', `${I.pre}/${I.nq}`, I.pre === I.nq], ['과정 사진', `${I.ph}장`, I.ph > 0], ['미션', `${I.done}/${I.n}`, I.done === I.n], ['결과표', `${I.rows}줄`, I.rows > 0], ['결론', I.concl, I.okC]].forEach(([a, b, ok], i) => { const y = 224 + i * 50; checkMark(g, x + 18, y - 11, 15, ok); g.fillStyle = '#13201c'; const t = `${a}: ${b}`; fitFont(g, t, 600, 30, w - 60); g.fillText(t, x + 48, y); });
     g.fillStyle = '#e9f3ef'; rr(g, x, 476, w, 292, 22); g.fill(); ['휴대폰 카메라로 QR 코드를 찍어요', '까닭과 알게 된 점을 써요', '인쇄하거나 PDF로 저장해 제출해요'].forEach((t, i) => { const y = 536 + i * 62; g.fillStyle = '#0e7a66'; g.beginPath(); g.arc(x + 42, y - 9, 24, 0, 7); g.fill(); g.fillStyle = '#fff'; g.font = `900 28px ${FONT}`; g.textAlign = 'center'; g.fillText(String(i + 1), x + 42, y + 1); g.textAlign = 'left'; g.fillStyle = '#13201c'; fitFont(g, t, 700, 29, w - 100); g.fillText(t, x + 82, y + 1); });
     g.fillStyle = '#7a5410'; g.font = `600 24px ${FONT}`; wrapText(g, xr() ? '사진은 이 헤드셋에만 저장돼요. VR을 끝내고 첫 화면의 [내 보고서]를 열면 사진까지 들어 있어요.' : '[보고서 열기]를 누르면 사진까지 들어 있는 보고서가 열려요.', x + 24, 716, w - 48, 32, 2);
-    sbtn(s, g, 'nrep', x, 796, xr() ? w : w, 100, xr() ? '닫고 실험 이어서 하기' : '보고서 열기', { primary: true, size: 36, click: () => xr() ? N.close() : N.openReport() });
+    const bs = (w - 14) / 2; sbtn(s, g, 'nsend', x + bs + 14, 796, bs, 100, '바로 제출', { size: 33, primary: !!SEND.link(), click: () => { N.showQr = false; N.direct = true; N.go('rep'); } });
+    sbtn(s, g, 'nrep', x, 796, bs, 100, xr() ? '실험 이어서 하기' : '보고서 열기', { primary: !SEND.link(), size: 33, click: () => xr() ? N.close() : N.openReport() });
   }
   N.openReport = async () => { const w = window.open('', '_blank'); try { await save(); const url = `${base()}#${await N.pack(N.data(0))}`; if (w) { w.opener = null; w.location.replace(url); log('새 창에 보고서를 열었어요', true); } else log('새 창이 막혀 있어요. 주소창 옆에서 팝업을 허용한 뒤 다시 눌러 주세요', true); } catch (e) { if (w) w.close(); console.error('report', e); log('보고서를 만들지 못했어요. 다시 눌러 주세요', true); } };
 

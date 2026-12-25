@@ -1,0 +1,16 @@
+import {makeServer} from './mock.mjs';import assert from 'assert';
+const S=makeServer(),post=o=>JSON.parse(S.call(typeof o==='string'?o:JSON.stringify(o)));
+assert.equal(post({act:'groups'}).code,'key');
+S.ctx.onOpen();S.ctx.setup();S.ctx.testLink();S.ctx.showLink();console.log(S.log.map(s=>s.slice(0,120)));
+const key=S.props.get('key');const g=post({act:'groups',key});console.log(JSON.stringify(g));assert(!/가짜/.test(JSON.stringify(g)));
+const link=S.sheets.get('기기 연결').d[2][0].u;console.log(JSON.parse(Buffer.from(link.split('#')[1],'base64url')));
+const png='data:image/png;base64,iVBORw0KGgo=';
+const rec={name:'구리와 질산 은의 반응',level:'기본',cond:'x',pred:'',obs:'=1+1',learn:'은이 붙었다',steps:[[1,'문지르기'],[0,'넣기']],cols:['시간','색'],rows:[['0','무색'],['5']],concl:[['구리는 ',['산화',1],' 되고 ',['',2]]],graph:png,graphTitle:'g',photos:[{img:png,cap:'처음'},{img:'http://evil'}]};
+const q={act:'submit',key,id:'abcdefghijkl1234',cls:'시험',grp:'1',rec};
+assert.deepEqual(post(q),{ok:true});assert.deepEqual(post(q),{ok:true,again:true});
+const d=S.docs[0];console.log(d.title,'|',d.path);d.kids.forEach(k=>console.log(k.k,k.cells?JSON.stringify(k.cells):k.img?'[img]':k.t));
+console.log(S.sheets.get('학생별 기록').d.map(r=>r.map(String).join(' | ')).join('\n'));
+assert.equal(post({...q,id:'zzzzzzzzzzzzzzzz',grp:'9'}).code,'group');assert.equal(post('{').code,'bad');assert.equal(post({...q,key:'no'}).code,'key');
+assert.deepEqual(post({...q,id:'emptyemptyempty1',rec:null}),{ok:true});
+S.sheets.get('제출 목록').max=3;S.sheets.get('학생별 기록').max=5;assert.deepEqual(post({...q,id:'growgrowgrowgrow'}),{ok:true});
+console.log('ok');

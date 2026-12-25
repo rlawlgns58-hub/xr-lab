@@ -63,7 +63,7 @@ li.ok::before{content:'✓';color:var(--acc)}
 <section id="list" hidden></section>
 <div id="msg">보고서를 여는 중이에요…</div>
 <script type="module">
-import { noteGet, noteAll, notePut, noteDel, TAGS } from './note.js?v=dff6c973';
+import { noteGet, noteAll, notePut, noteDel, TAGS } from './note.js?v=19e6a217';
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const color = c => /^(#[0-9a-f]{3,8}|rgba?\([\d.,\s%]+\))$/i.test(String(c)) ? c : '#0e7a66'; // the address can be written by anyone: only plain colours get through
@@ -145,7 +145,7 @@ async function start() {
   const d = location.hash.slice(1), id = new URLSearchParams(location.search).get('n');
   if (!d && id) { try { const n = await noteGet(id); if (!n) throw 0; D = n.data; PICS = n.pics || []; key = `xrlab.report.${id}`; if (n.saved) D[15] = n.saved; render(); } catch (e) { list(); } return; }
   if (!d) return list();
-  try { if (!/^\d+$/.test(d)) throw 0; D = await unpack(d); if (!Array.isArray(D) || D[0] !== 1) throw 0; let h = 5381; for (const c of d) h = (h * 33 + c.charCodeAt(0)) >>> 0; key = `xrlab.report.${D[18] || h}`; if (D[18]) try { const n = await noteGet(D[18]); if (n) { PICS = n.pics || []; if (n.saved && !D[15]) D[15] = n.saved; } } catch (e) { /* storage off */ } render(); }
+  try { if (!/^\d+$/.test(d)) throw 0; D = await unpack(d); if (!Array.isArray(D) || D[0] !== 1) throw 0; let h = 5381; for (const c of d) h = (h * 33 + c.charCodeAt(0)) >>> 0; key = `xrlab.report.${D[18] || h}`; if (D[18]) try { const n = await noteGet(D[18]); if (n) { PICS = n.pics || []; if (n.saved) D[15] = { ...n.saved, ...(D[15] || {}) }; } } catch (e) { /* storage off */ } render(); }
   catch (e) { $('#sheet').hidden = $('#tools').hidden = true; $('#msg').hidden = false; $('#msg').textContent = typeof DecompressionStream === 'undefined' ? '이 브라우저는 오래되어 보고서를 열 수 없어요. 크롬이나 사파리를 최신으로 업데이트해 주세요.' : '보고서 주소가 잘렸거나 잘못되었어요. QR 코드를 다시 찍어 주세요.'; }
 }
 addEventListener('hashchange', () => location.reload()); start();

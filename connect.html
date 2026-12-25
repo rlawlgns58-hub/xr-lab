@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>기록함 연결</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;background:#e3e8e6;color:#13201c;font:18px/1.6 'Noto Sans KR',system-ui,'Apple SD Gothic Neo',sans-serif}
+main{width:min(560px,100%);background:#fff;border-radius:20px;padding:30px 28px;box-shadow:0 4px 18px rgba(10,30,25,.14)}
+h1{margin:0 0 8px;font-size:28px;line-height:1.25}
+p{margin:0 0 14px;color:#3b4a46}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+button,a.btn{font:inherit;font-weight:700;min-height:56px;padding:12px 22px;border-radius:14px;border:1px solid #cbd5d1;background:#eef2f0;color:#13201c;cursor:pointer;text-decoration:none}
+.main{background:#0e7a66!important;border-color:#0e7a66!important;color:#fff!important}
+button:focus-visible,a:focus-visible{outline:3px solid #4cc3a8;outline-offset:2px}
+button:disabled{opacity:.5}
+</style>
+</head>
+<body>
+<main><h1 id="h">기록함 연결</h1><p id="t" role="status">확인하는 중이에요…</p><div class="row" id="r"></div></main>
+<script src="send.js"></script>
+<script>
+'use strict';
+const S = window.LABSEND, $ = i => document.getElementById(i);
+const code = location.hash.slice(1); if (code) history.replaceState(null, '', location.pathname); // the key does not stay in the address bar
+function show(h, t, btns) { $('h').textContent = h; $('t').textContent = t; $('r').replaceChildren(...btns.map(([l, f, main]) => { const b = document.createElement(typeof f === 'string' ? 'a' : 'button'); b.textContent = l; b.className = 'btn' + (main ? ' main' : ''); if (typeof f === 'string') b.href = f; else b.onclick = f; return b; })); }
+const LAB = ['실험실로 가기', './', true], OFF = ['연결 끊기', () => { S.disconnect(); home(); }];
+async function check() {
+  show('연결을 확인하고 있어요', '잠시만 기다려 주세요.', []);
+  const r = await S.groups();
+  if (r.ok) show('연결됐어요', r.groups.length ? `이제 이 기기에서 [제출]을 누르면 선생님의 구글 문서로 저장돼요. 등록된 반: ${r.groups.map(g => g.cls).join(', ')}` : '연결은 됐지만 모둠 명단이 비어 있어요. 스프레드시트의 [모둠 명단]을 채워 주세요.', [LAB, OFF]);
+  else if (r.code === 'key') show('예전 연결 주소예요', '스프레드시트의 [기기 연결] 탭에서 새 주소를 눌러 주세요.', [OFF]);
+  else show('기록함에 닿지 못했어요', '인터넷 연결을 확인해 주세요. 계속 안 되면 스프레드시트 메뉴에서 [2. 연결 시험]을 눌러 원인을 확인해 주세요.', [['다시 확인', check, true], OFF]);
+}
+function home() {
+  if (S.link()) return check();
+  show('아직 연결되지 않았어요', '선생님의 스프레드시트에 있는 [기기 연결] 탭을 이 기기에서 열고, 연결 주소를 눌러 주세요.', [['실험실로 가기', './']]);
+}
+const l = code && S.parseLink(code);
+if (code && !l) show('연결 주소가 잘못됐어요', '주소가 잘렸을 수 있어요. 스프레드시트의 [기기 연결] 탭에서 다시 눌러 주세요.', []);
+else if (l) show('이 기기를 기록함에 연결할까요?', '연결하면 이 기기에서 제출한 실험 기록이 이 주소를 만든 선생님의 구글 드라이브에 저장돼요. 선생님께 받은 주소일 때만 연결하세요.', [['연결하기', () => { if (S.connect(l)) check(); else show('저장할 수 없어요', '브라우저의 시크릿 모드에서는 연결을 저장할 수 없어요. 일반 창에서 다시 열어 주세요.', []); }, true], ['취소', home]]);
+else home();
+</script>
+</body>
+</html>
