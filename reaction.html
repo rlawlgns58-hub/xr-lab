@@ -1060,7 +1060,7 @@ function restPose(o, opt = {}) {
   let base = opt.q || o.restQ || o.homeQ;
   const e0 = objExtent(o, base, new THREE.Box3()), sz = e0.getSize(V3());
   const lie = opt.lie != null ? opt.lie : o.lie != null ? o.lie : (sz.y > 2.4 * Math.max(sz.x, sz.z) && !o.stand);
-  if (lie) base = LIE_Q.clone().multiply(base);
+  if (lie && sz.y > 0.8 * Math.max(sz.x, sz.z)) base = LIE_Q.clone().multiply(base); // what lies already at home stays lying
   // keep the horizontal turn the user gave it: compare a horizontal axis of the object now and at rest
   let ax = V3(1, 0, 0); const t = ax.clone().applyQuaternion(o.root.quaternion); if (t.x * t.x + t.z * t.z < 0.1) ax = V3(0, 0, 1);
   const yaw = opt.keepYaw === false ? 0 : yawOf(o.root.quaternion, ax) - yawOf(base, ax);
@@ -1734,7 +1734,7 @@ function ckExp(d) {
   X.once = (o, label) => { if (o.undoOn) return; o.undoOn = true; recordUndo(label); };
   X.fresh = () => { const S = { v: {}, dr: {}, hd: {}, b: {}, f: {}, recs: [], ...(d.fresh ? d.fresh(lv()) : {}) }; for (const p of X.parts) if (p.fresh) p.fresh(S, lv()); return S; };
   X.look = () => { for (const p of X.parts) if (p.look) p.look(); if (d.look) d.look(X, lv()); shadowDirty = true; };
-  X.build = () => { ckFx(X); d.build(X, X.G, X.L); X.S = X.fresh(); X.cardTex = canvasTex(640, 600, () => {}, { ss: 2 }); X.card(); };
+  X.build = () => { ckFx(X); ckPiles(X); d.build(X, X.G, X.L); X.S = X.fresh(); X.cardTex = canvasTex(640, 600, () => {}, { ss: 2 }); X.card(); };
   X.reset = () => {
     for (const o of X.grabs) { ckDrop(o); o.anim = null; o.free = false; o.undoOn = false; if (o.homes) o.homeP = o.homes[lv()].clone(); if (o.deskMode !== 'drag') sendHome(o); o.root.visible = o.lv == null || o.lv === lv(); }
     X.S = X.fresh(); X.FX.clear(); X.look();
@@ -1903,7 +1903,7 @@ function ckVessel(X, name, c) {
 const _ckGap = {}; function ckNowGap(X, k, ms) { const n = performance.now(); if (n - (_ckGap[k] || -1e9) < ms) return false; _ckGap[k] = n; return true; }
 function ckTake(s, dv) { const f = s.ml > 0 ? Math.min(1, dv / s.ml) : 0, q = { ml: s.ml * f, n: {}, T: s.T }; for (const k in s.n) { q.n[k] = s.n[k] * f; s.n[k] -= q.n[k]; } s.ml -= q.ml; if (s.ml < 0.02) { s.ml = 0; for (const k in s.n) s.n[k] = 0; } return q; }
 function ckGive(s, q) { const t = s.ml + q.ml; if (t > 0) s.T = (s.T * s.ml + q.T * q.ml) / t; s.ml = t; for (const k in q.n) s.n[k] = (s.n[k] || 0) + q.n[k]; }
-function ckTargets(X, self) { const a = []; for (const k in X.vs) { const v = X.vs[k]; if (v !== self && !v.c.noPour && isShown(v.root) && !(v.o && v.o.held)) a.push(v); } for (const t of X.targets) if (t !== self && t.on()) a.push(t); return a; }
+function ckTargets(X, self) { const a = []; for (const k in X.vs) { const v = X.vs[k]; if (v !== self && !v.c.noPour && isShown(v.root) && !(v.o && v.o.held && ckTiltUp(v.root) < 0.6)) a.push(v); } for (const t of X.targets) if (t !== self && t.on()) a.push(t); return a; }
 /* the open mouth straight under a point */
 function ckUnder(X, p, self, pad = 0.004) { let b = null, by = -9; for (const t of ckTargets(X, self)) { const m = t.mouth(_k1); if (Math.hypot(p.x - m.x, p.z - m.z) < t.rm + pad && m.y < p.y + 0.004 && m.y > by) { by = m.y; b = t; } } return b; }
 /* inside a vessel (for probes and tips): below the rim, within the wall */
@@ -1925,10 +1925,19 @@ function ckDropper(X, name, c) {
   const home = V3(c.x, 0.0905, c.z), D = { name, c, root, squish: 0, t: 0, lv: c.lv, bottle };
   const o = D.o = ckTool(X, 'cdrop', root, [bulb, pip], home, null, { D, lv: c.lv, tip: V3(0, -0.0825, 0), seg: [V3(0, -0.07, 0), V3(0, 0.034, 0)], anchor: V3(0, 0.015, 0), lie: true, sqName: '짜기', pickMsg: `${c.lab} 스포이트를 들었어요. 그릇 위에서 짜면 방울이 떨어져요`, settle: () => { const p = root.position; if (Math.hypot(p.x - c.x, p.z - c.z) < 0.045) { o.free = false; animTo(o, home.clone(), new THREE.Quaternion(), 0.3); return; } return false; } });
   Object.defineProperty(D, 's', { get: () => X.S.dr[name] });
-  o.onSqueeze = on => { D.t = on ? 0.2 : 0; D.hold = 0; if (!on) o.undoOn = false; };
+  /* squeezed under the surface of a vessel and let go: the bulb draws liquid up (longer squeeze, more of it). s.mix = what was drawn, null = the bottle's own reagent */
+  const under = () => { const t = tipLab(o), v = ckInside(X, t); return v && v.s.ml > 0.05 && t.y < v.surf() + 0.0004 ? v : null; };
+  o.onSqueeze = on => {
+    const s = D.s; if (on) { D.dipV = under(); } else if (D.dipV && under() === D.dipV && !D.dipV.shut) {
+      const v = D.dipV, dv = Math.min(v.s.ml, cap * clamp((D.hold || 0) / 0.35, 0.15, 1) - s.ml); if (dv > 0.01) {
+        recordUndo('스포이트로 빨아들이기'); const f = dv / v.s.ml, m = s.mix || { ml: s.ml, T: c.T ?? 25, n: Object.fromEntries(Object.entries(c.n || {}).map(([k, q]) => [k, q * s.ml])) }; if (X.d.onTake) X.d.onTake(X, v.name, f); s.c = (v.col || [0.85, 0.94, 1]).slice(0, 3).map(q => +q.toFixed(3)); ckGive(m, ckTake(v.s, dv)); m.ml = s.ml + dv; s.ml = m.ml; s.mix = m; s.from = v.name; tick(0.7); log(`${v.c.name || v.c.lab || '그릇'}에서 ${dv.toFixed(1)} mL를 빨아들였어요. 다른 그릇이나 폐액통에 옮겨요`, true); } }
+    D.t = on ? 0.2 : 0; D.hold = 0; if (!on) { o.undoOn = false; D.dipV = null; }
+  };
   o.canSqueeze = () => !!o.tg; const q0 = new THREE.Quaternion();
   o.deskPose = h => {
     let y = 0.07, tg = null; if (Math.hypot(h.x - c.x, h.z - c.z) < 0.018) y = 0.012; else { let bd = 9; for (const t of ckTargets(X)) { const m = t.mouth(_k2), e = Math.hypot(h.x - m.x, h.z - m.z); if (e < Math.max(t.rm, 0.009) + 0.004 && e < bd) { bd = e; tg = t; y = m.y + 0.01; } } }
+    /* mouse: an empty dropper goes down into the liquid, ready to draw */
+    if (tg && tg.root && D.s.ml < 0.02 && tg.s.ml > 0.05 && (!o.squeeze || D.dipV)) y = Math.max(ckLab(tg.root, _k3.set(0, 0.002, 0), V3()).y, tg.surf() - 0.008);
     o.tg = tg; root.quaternion.copy(q0); root.position.set(h.x, y + 0.0825, h.z); if (tg && tg.rm < 0.02) { const m = tg.mouth(_k2); root.position.x = m.x; root.position.z = m.z; }
   };
   X.parts.push({
@@ -1936,61 +1945,132 @@ function ckDropper(X, name, c) {
     step(dt) {
       const s = D.s; if (!s) return; D.squish += ((o.squeeze ? 1 : 0) - D.squish) * Math.min(1, dt * 14); bulb.scale.set(1 + 0.12 * D.squish, 1 - 0.18 * D.squish, 1 + 0.12 * D.squish);
       const f = clamp(s.ml / cap, 0, 1); liq.visible = f > 0.01; liq.scale.y = Math.max(1e-3, 0.058 * f); liq.position.y = -0.073 + 0.029 * f;
-      const t = tipLab(o); if (Math.hypot(t.x - c.x, t.z - c.z) < 0.016 && t.y < 0.075) { if (s.ml < cap) { if (ckHeld(o) && s.ml < cap * 0.98) { tick(0.7); log(`${c.lab} 스포이트를 다시 채웠어요`); } s.ml = cap; } return; }
-      if (!ckHeld(o) || !o.squeeze) return; D.t += dt; D.hold += dt; const fast = c.fast && D.hold > 0.7, per = fast ? 0.05 : 0.17, amt = drop * (D.hold > 2 ? 2 : 1);
+      const t = tipLab(o); if (Math.hypot(t.x - c.x, t.z - c.z) < 0.016 && t.y < 0.075) { if (s.ml < cap || s.mix) { s.mix = null; if (ckHeld(o) && s.ml < cap * 0.98) { tick(0.7); log(`${c.lab} 스포이트를 다시 채웠어요`); } s.ml = cap; } return; }
+      if (s.mix) lm.color.setRGB(...s.c); else lm.color.setRGB(...(c.col || [0.88, 0.95, 1]).slice(0, 3)); if (!ckHeld(o) || !o.squeeze) return; if (D.dipV && s.ml < 0.02) { D.hold += dt; return; } D.t += dt; D.hold += dt; const fast = c.fast && D.hold > 0.7, per = fast ? 0.05 : 0.17, amt = drop * (D.hold > 2 ? 2 : 1);
       while (D.t >= per) {
         D.t -= per; if (s.ml < 1e-6) { if (ckNowGap(X, 'emp', 2500)) log('스포이트가 비었어요. 병에 담그면 다시 채워져요', true); D.t = 0; break; }
-        const T = ckUnder(X, t); const dv = Math.min(s.ml, amt), C = c.col || [0.85, 0.94, 1], T0 = T; if (T && !T.recv && T.s.ml + dv > T.max) { X.warn('그릇이 가득 찼어요'); D.t = 0; break; }
-        if (T) X.once(o, `${c.lab} 떨어뜨리기`); s.ml -= dv; const S = X.S;
-        X.FX.drop(t, T ? T.surf() : 0.002, C, 0.0011 + 0.0016 * Math.cbrt(dv / 0.05) * 0.7, () => { if (X.S !== S) return; plink(0.9 + Math.random() * 0.2); if (!T0) { X.warn('그릇 밖에 떨어졌어요'); return; } const q = { ml: dv, n: {}, T: c.T ?? 25 }; for (const k in c.n || {}) q.n[k] = c.n[k] * dv; if (T0.recv) T0.recv(q, D); else { ckGive(T0.s, q); if (X.d.onMix) X.d.onMix(X, T0.name, name, dv); } });
+        const T = ckUnder(X, t); const dv = Math.min(s.ml, amt), mx = s.mix, C = mx ? s.c : c.col || [0.85, 0.94, 1], T0 = T; if (T && !T.recv && T.s.ml + dv > T.max) { X.warn('그릇이 가득 찼어요'); D.t = 0; break; }
+        if (T) X.once(o, `${c.lab} 떨어뜨리기`); const qm = mx ? ckTake(mx, dv) : null, fr = mx ? s.from : name; s.ml -= dv; if (s.ml < (mx ? 0.02 : 1e-6)) { s.ml = 0; s.mix = null; } const S = X.S;
+        X.FX.drop(t, T ? T.surf() : 0.002, C, 0.0011 + 0.0016 * Math.cbrt(dv / 0.05) * 0.7, () => { if (X.S !== S) return; plink(0.9 + Math.random() * 0.2); if (!T0) { X.warn('그릇 밖에 떨어졌어요'); return; } const q = qm || { ml: dv, n: {}, T: c.T ?? 25 }; if (!qm) for (const k in c.n || {}) q.n[k] = c.n[k] * dv; if (T0.recv) T0.recv(q, D); else { ckGive(T0.s, q); if (X.d.onMix && T0.name !== fr) X.d.onMix(X, T0.name, fr, dv); } });
       }
     }
   }); X.dr[name] = D; return D;
 }
-/* ---- powder: jars, spoon, weighing paper ---- */
-function ckJar(X, name, c) { // c: x, z, k (substance), col, lab, sub, lv
-  const P = c.lv == null ? X.G : X.L[c.lv], g = new THREE.Group(); g.position.set(c.x, 0, c.z); P.add(g); const r = c.r || 0.025, h = c.h || 0.036;
-  const gl = ckMesh(g, new THREE.LatheGeometry([[0, 0], [r - 0.002, 0], [r, 0.002], [r, h], [r + 0.0012, h + 0.001]].map(p => new THREE.Vector2(...p)), 40), M.glassLo); glassObjects.push(gl);
-  const pw = ckMesh(g, ckCyl(r - 0.0014, r - 0.0014, h * 0.6, 36), ckPow(c.col, 5, 1), 0, h * 0.3 + 0.001, 0), top = ckMesh(g, ckHeapGeo(0, 7 + name.length), ckPow(c.col, 2, 2), 0, h * 0.6 - 0.0004, 0); top.scale.set(r - 0.0014, 0.006, r - 0.0014); top.receiveShadow = true;
-  { const t = ckWrap(c.lab, c.sub, () => r, h * 0.45, h, c.lw || 0.052, h * 0.72); t.rotation.y = ckFace(c.x, c.z); g.add(t); } blob(g, 0, 0, r * 3, r * 3, 0.4); const J = { name, c, r, h, at: V3(c.x, h * 0.7, c.z), g, lv: c.lv }; (X.jars || (X.jars = {}))[name] = J; return J;
+/* ---- powder: jars, spoon, weighing paper ----
+   Powder is real stuff here: every jar, spoon, paper and pile holds grams, and grams only move from one to another.
+   · A spoon takes as much as it is pushed into the powder: a light touch brings a little, a deep and quick dig brings a heap.
+   · A tilted spoon or paper keeps only what can lie on it at that slope. The rest slides off, and it stops when the hand turns back.
+   · Tapping (squeeze) shakes off a few grains. Powder that misses lands on the bench and stays there.
+   bulk density, g/cm3 (how loosely the grains lie) */
+const CK_RHO = { NaCl: 1.2, C12H22O11: 0.9, C6H12O6: 0.75, CaCO3: 0.9, CuSO4: 1.2, I2: 2.2, KI: 1.6, NaOH: 1.2, SA: 0.7, HM: 0.65 }, ckRho = k => CK_RHO[k] || 1, CK_SLOPE = 0.68;
+const ckHeapR = (g, k) => Math.cbrt(3 * g / ckRho(k) / (Math.PI * CK_SLOPE)) / 100; // radius (m) of a free heap
+const ckTiltUp = root => _k1.set(0, 1, 0).applyQuaternion(root.quaternion).y;
+/* the way a tilted thing leans, level with the bench (lab) */
+const ckLean = (root, out) => { out.set(0, 1, 0).applyQuaternion(root.quaternion); out.y = 0; const l = out.length(); return l > 1e-4 ? out.divideScalar(l) : out.set(0, 0, -1); };
+function ckPile(X, p, y, k, g) { // powder that missed: it stays where it fell
+  const L = X.S.sp || (X.S.sp = []); let q = L.find(e => e.k === k && Math.hypot(e.x - p.x, e.z - p.z) < 0.03); if (!q) { if (L.length >= 12) q = L[L.length - 1]; else L.push(q = { x: p.x, z: p.z, y, k, g: 0 }); } q.g += g;
 }
-/* holder of a powder. c: form 'spoon' | 'paper', cap (g), x, z, lab; the powder pours out when it is tilted over a vessel (or while squeezed) */
-function ckHolder(X, name, c) {
-  const root = new THREE.Group(), pap = c.form === 'paper', ms = []; let q0, tip, seg, carry;
-  if (pap) { const sh = new THREE.PlaneGeometry(0.075, 0.075, 8, 8); sh.rotateX(-Math.PI / 2); const p = sh.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setY(i, 0.0012 + 3.2 * (x * x) + 1.2 * z * z); } sh.computeVertexNormals(); ms.push(ckMesh(root, sh, ckStd(0xcfdcea, 0.9, { side: THREE.DoubleSide }))); tip = V3(0, 0.004, -0.037); seg = [V3(-0.03, 0.004, 0.02), V3(0.03, 0.004, 0.02)]; q0 = ckQ(); carry = ckQ(); }
-  else { ms.push(ckMesh(root, ckBox(0.0055, 0.0016, 0.105), M.steel, 0, 0, 0.03)); const b = ckMesh(root, new THREE.SphereGeometry(0.0095, 22, 10, 0, 7, Math.PI / 2, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xdfe3e6, metalness: 1, roughness: 0.2, side: THREE.DoubleSide }), 0, 0.0008, -0.03); b.scale.set(0.85, 0.5, 1.35); ms.push(b); tip = V3(0, 0, -0.034); seg = [V3(0, 0, -0.02), V3(0, 0, 0.08)]; q0 = ckQ(0, c.yaw || 0, 0); carry = ckQ(0.12, 0, 0); }
-  const heapM = ckPow(0xffffff, 2, 2), heap = ckMesh(root, ckHeapGeo(1, 9), heapM, 0, pap ? 0.0014 : -0.0006, pap ? 0 : -0.03); heap.visible = false; heap.userData.noRest = !pap;
-  const Q = { name, c, root, heap, lv: c.lv, rel: 0, pour: 0, X }; Object.defineProperty(Q, 's', { get: () => X.S.hd[name] });
-  const o = Q.o = ckTool(X, pap ? 'cpaper' : 'cspoon', root, ms, V3(c.x, pap ? 0.001 : 0.0052, c.z), q0, { Q, lv: c.lv, homes: c.homes, tip, seg, anchor: pap ? V3(0, 0.004, 0.02) : V3(0, 0, 0.045), sqName: pap ? '기울이기' : '털어 넣기', carryQ: carry, pickMsg: pap ? '시약포지를 들었어요. 그릇 위에서 기울이면 가루가 들어가요' : '약숟가락을 들었어요. 시약에 대면 떠지고, 그릇이나 시약포지 위에서 기울이면 떨어져요', settle: () => { if (pap && ckOnBalance(X, o)) return; if (!pap && Q.s.g > 0) { Q.s.g = 0; log('숟가락에 남은 시약을 닦아 두었어요'); } return false; } });
-  o.onSqueeze = on => { if (!on) { o.undoOn = false; Q.rel = 0; } }; o.canSqueeze = () => !!o.tg && Q.s.g > 0;
-  o.deskPose = (h, dt) => {
-    let y = 0.045, tg = null, bd = 9; if (!pap) for (const j of Object.values(X.jars || {})) if ((j.lv == null || j.lv === X.lv()) && Math.hypot(h.x - j.at.x, h.z - j.at.z) < j.r) y = j.h * 0.62;
-    for (const t of ckPowTargets(X, Q)) { const m = t.mouth(_k2), e = Math.hypot(h.x - m.x, h.z - m.z); if (e < Math.max(t.rm, 0.012) + 0.008 && e < bd) { bd = e; tg = t; y = m.y + 0.018; } }
-    o.tg = tg; Q.tl = clamp((Q.tl || 0) + (o.squeeze && tg ? dt * 3 : -dt * 5), 0, 0.9); root.quaternion.copy(carry).premultiply(_kq.setFromAxisAngle(_k1.set(1, 0, 0), -Q.tl));
-    _k1.copy(h).setY(y); if (tg) { const m = tg.mouth(_k2); _k1.x = m.x; _k1.z = m.z + 0.002; } root.position.copy(_k1).sub(_k2.copy(tip).applyQuaternion(root.quaternion));
+/* grains on their way from a to a target (or to the bench); the sound of falling grains */
+function ckGrains(X, Q, p, y, k, dt, w = 0.006) { Q.gr = (Q.gr || 0) + dt; if (Q.gr < 0.022) return; Q.gr = 0; _kc.set(ckPowCol(X, k)); const C = [_kc.r, _kc.g, _kc.b]; for (let i = 0; i < 2; i++) X.FX.drop(_k1.set(p.x + (Math.random() - 0.5) * w, p.y, p.z + (Math.random() - 0.5) * w), y, C, 0.0007 + 0.0005 * Math.random()); if (ckNowGap(X, 'grs', 110)) tone(2200 + Math.random() * 700, 1500, 0.03, 0.012, 'triangle'); }
+/* move dg of k from a holder to whatever is under p. false = it cannot go there */
+function ckPowGive(X, Q, p, k, dg, dt) {
+  let T = null, by = -9; for (const q of ckPowTargets(X, Q)) { const m = q.mouth(_k2); if (Math.hypot(p.x - m.x, p.z - m.z) < q.rm + 0.004 && m.y < p.y + 0.014 && m.y > by) { T = q; by = m.y; } }
+  if (T && (T.isPaper || T.isJar) && T.s.g > 0.004 && T.s.k !== k) { X.warn(T.isJar ? '시약병에 다른 시약을 넣으면 못 쓰게 돼요' : '시약포지에 다른 시약이 있어요. 새 시약포지를 써요'); return false; }
+  if (T && T.isJar && T.s.g + dg > T.full) { X.warn('시약병이 가득 찼어요'); return false; }
+  if (T && T.isPaper && T.s.g + dg > T.fullOf(k)) { if (ckNowGap(X, 'pfull', 3000)) log('시약포지에 더 쌓을 수 없어 옆으로 흘러내려요', true); _k3.copy(p); _k3.x += T.half * (p.x < T.mouth(_k2).x ? -1.1 : 1.1); ckPile(X, _k3, 0.0005, k, dg); ckGrains(X, Q, p, by, k, dt); return true; }
+  if (!T) { let y = 0.0005; for (const B of Object.values(X.bal || {})) if ((B.lv == null || B.lv === X.lv()) && Math.abs(p.x - B.at.x) < B.hw && Math.abs(p.z - B.at.z) < B.hd) y = B.top; if (ckNowGap(X, 'psp', 4000)) log(y > 0.01 ? '가루가 저울 접시에 떨어졌어요. 숟가락을 대면 쓸어 담을 수 있어요' : '가루를 실험대에 흘렸어요. 숟가락을 대면 쓸어 담을 수 있어요', true); ckPile(X, p, y, k, dg); ckGrains(X, Q, p, y, k, dt); return true; }
+  if (T.isPaper || T.isJar) { T.s.k = k; T.s.g += dg; } else if (T.recvPow) T.recvPow(k, dg, Q); else { T.s.n[k] = (T.s.n[k] || 0) + dg / (CK_M[k] || 100) * 1000; if (X.d.onPowder) X.d.onPowder(X, T.name, k, dg); }
+  ckGrains(X, Q, p, T.surf(), k, dt, Math.min(0.006, T.rm)); return true;
+}
+/* c: x, z, k (substance), col, lab, sub, lv, r, h, g (grams inside). The jar can be picked up, moved and poured */
+function ckJar(X, name, c) {
+  const r = c.r || 0.025, h = c.h || 0.036, rho = ckRho(c.k), A = Math.PI * (r * 100) ** 2, root = new THREE.Group(), full = rho * A * h * 100 * 0.86, g0 = c.g || rho * A * h * 100 * 0.62;
+  const gl = ckMesh(root, new THREE.LatheGeometry([[0, 0], [r - 0.002, 0], [r, 0.002], [r, h], [r + 0.0012, h + 0.001]].map(p => new THREE.Vector2(...p)), 40), M.glassLo); glassObjects.push(gl);
+  const sg = ckCyl(r - 0.0014, r - 0.0014, 1, 36, true), pw = ckMesh(root, sg, ckPow(c.col, 5, 1)), tg = ckHeapGeo(0, 7 + name.length), top = ckMesh(root, tg, ckPow(c.col, 2, 2)), S0 = sg.attributes.position.array.slice(), T0 = tg.attributes.position.array.slice(); pw.material.side = THREE.DoubleSide; top.receiveShadow = true; pw.userData.noRest = top.userData.noRest = true;
+  const tag = ckWrap(c.lab, c.sub, () => r, h * 0.45, h, c.lw || 0.052, h * 0.72); root.add(tag); const J = { name, c, r, h, g: root, lv: c.lv, isJar: true, rm: r, full, X }; Object.defineProperty(J, 's', { get: () => X.S.jr[name] });
+  J.lvl = () => 0.001 + (J.s ? J.s.g : g0) / rho / A / 100; Object.defineProperty(J, 'at', { get: () => ckLab(root, V3(0, h * 0.7, 0)) });
+  const home = V3(c.x, 0.0006, c.z), o = J.o = ckTool(X, 'cjar', root, [gl, pw], home, null, { J, lv: c.lv, tip: V3(0, 0, 0), seg: [V3(0, h * 0.15, 0), V3(0, h * 0.9, 0)], anchor: V3(0, h * 0.5, 0), stand: true, sqName: '기울이기', mass: () => (c.tare || 45) + J.s.g, pickMsg: `${c.lab} 병을 들었어요. 옮기거나, 시약포지 위에서 기울여 부을 수 있어요`, settle: () => { if (ckOnBalance(X, o)) return; return false; } });
+  J.on = () => isShown(root); J.mouth = (out = V3()) => ckLab(root, _k3.set(0, h, 0), out); J.surf = () => ckLab(root, _k3.set(0, J.lvl(), 0), V3()).y; o.canSqueeze = () => !!o.tg && J.s.g > 0; o.onSqueeze = on => { if (!on) o.undoOn = false; };
+  o.deskPose = (q, dt) => {
+    let tg = null, bd = 9; for (const t of ckPowTargets(X, J)) { const m = t.mouth(_k2), e = Math.hypot(q.x - m.x, q.z - m.z); if (e < Math.max(t.rm, 0.014) + 0.014 && e < bd) { bd = e; tg = t; } } if (tg !== o.tg) { o.tg = tg; if (tg) J.side = q.x >= tg.mouth(_k2).x ? 1 : -1; }
+    J.tl = o.squeeze && tg ? Math.min(2.3, (J.tl || 0) + dt * (J.flow > 0 ? 0.22 : 1.6)) : Math.max(0, (J.tl || 0) - dt * 4);
+    if (tg) { const m = tg.mouth(V3()), s = J.side || 1, y = Math.max(m.y, tg.surf()) + 0.014; root.quaternion.setFromAxisAngle(_k1.set(0, 0, 1), s * J.tl); root.position.set(m.x + s * Math.min(tg.rm * 0.2, 0.008), y, m.z).sub(_k1.set(-s * r, h, 0).applyQuaternion(root.quaternion)); } else { root.quaternion.identity(); root.position.set(q.x, 0.03, q.z); }
   };
-  if (pap) { Q.on = () => isShown(root) && !ckHeld(o); Q.rm = 0.026; Q.mouth = (out = V3()) => ckLab(root, _k3.set(0, 0.006, 0), out); Q.surf = () => Q.mouth(_k3).y; Q.isPaper = true; }
+  let sh = '';
+  X.parts.push({ lv: c.lv, fresh(S) { (S.jr || (S.jr = {}))[name] = { k: c.k, g: g0 }; J.tl = 0; J.flow = 0; }, look() { sh = ''; tag.rotation.y = ckFace(root.position.x, root.position.z); }, step(dt) {
+    const s = J.s; if (!s) return; const lv = J.lvl(), up = clamp(ckTiltUp(root), -1, 1), th = Math.acos(up), hd = ckHeld(o); if (!hd) { const a = ckFace(root.position.x, root.position.z) - 2 * Math.atan2(root.quaternion.y, root.quaternion.w); tag.rotation.y += (a - tag.rotation.y) * Math.min(1, dt * 6); }
+    /* the powder lies still up to about 33 degrees, then its face slides towards the lip */
+    const lean = Math.min(th, 1.45) - 0.58, k = lean > 0 ? Math.min(Math.tan(lean), (h - 0.0012 - lv) / r + 0.9, Math.max(0.05, lv / r * 1.6)) : 0; _k2.set(0, 1, 0).applyQuaternion(_kq.copy(root.quaternion).invert()); const l = Math.hypot(_k2.x, _k2.z) || 1, dx = J.dx = -_k2.x / l * k, dz = J.dz = -_k2.z / l * k, key = `${lv.toFixed(4)}|${dx.toFixed(2)}|${dz.toFixed(2)}`;
+    if (key !== sh) { sh = key; const a = sg.attributes.position, b = tg.attributes.position, R1 = r - 0.0014; for (let i = 0; i < a.count; i++) { const x = S0[i * 3], z = S0[i * 3 + 2]; a.setY(i, S0[i * 3 + 1] < 0 ? 0.001 : clamp(lv + dx * x + dz * z, 0.0011, h - 0.0004)); } for (let i = 0; i < b.count; i++) { const x = T0[i * 3] * R1, z = T0[i * 3 + 2] * R1; b.setXYZ(i, x, clamp(lv + dx * x + dz * z, 0.0011, h - 0.0004) + T0[i * 3 + 1] * 0.005 * Math.min(1, lv / 0.008), z); } a.needsUpdate = b.needsUpdate = true; sg.computeVertexNormals(); tg.computeVertexNormals(); pw.visible = top.visible = s.g > 0.01; }
+    J.flow = 0; if (!hd) return; const th0 = Math.atan((h - lv) / r) * 0.92 + 0.5; if (th < th0 || s.g <= 0) return;
+    J.flow = clamp((th - th0) / 0.55, 0.02, 1); const p = ckLab(root, V3(-_k2.x / l, 0, -_k2.z / l).multiplyScalar(r).setY(h));
+    const dg = Math.min(s.g, (0.5 + 28 * J.flow ** 1.5) * rho * dt); X.once(o, `${c.lab} 붓기`); if (ckPowGive(X, J, p, c.k, dg, dt)) { s.g -= dg; if (s.g < 0.01) s.g = 0; }
+  } }); (X.jars || (X.jars = {}))[name] = J; return J;
+}
+/* holder of a powder. c: form 'spoon' | 'paper', cap (g, a heaped spoon) or v (cm3), size (m, paper), x, z, lab */
+function ckHolder(X, name, c) {
+  const root = new THREE.Group(), pap = c.form === 'paper', half = (c.size || 0.075) / 2, ms = []; let q0, tip, seg, carry;
+  /* the spoon is as big as its load: a heaped spoon of 1.9 cm3 has scale 1 */
+  const jk = Object.values(X.jars || {}).find(j => j.lv == null || c.lv == null || j.lv === c.lv), vol = c.v || (c.cap || 4) / ckRho(jk && jk.c.k), sc = clamp(Math.cbrt(vol / 1.9), 0.62, 1.55), ba = 0.0081 * sc, bb = 0.0128 * sc, bd0 = 0.00475 * sc, bz = -0.0225 - 0.0075 * sc, Vb = 2.0944 * ba * bb * bd0 * 1e6, capOf = k => vol * ckRho(k);
+  if (pap) { const q = c.size ? 1.6 : 3.2, sh = new THREE.PlaneGeometry(half * 2, half * 2, 10, 10); sh.rotateX(-Math.PI / 2); const p = sh.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setY(i, 0.0012 + q * (x * x) + q * 0.4 * z * z); } sh.computeVertexNormals(); ms.push(ckMesh(root, sh, ckStd(0xcfdcea, 0.9, { side: THREE.DoubleSide }))); tip = V3(0, 0.004, -half); seg = [V3(-half * 0.8, 0.004, half * 0.5), V3(half * 0.8, 0.004, half * 0.5)]; q0 = ckQ(); carry = ckQ(); }
+  else { ms.push(ckMesh(root, ckBox(0.0055 * Math.sqrt(sc), 0.0016, 0.105), M.steel, 0, 0, 0.03)); const b = ckMesh(root, new THREE.SphereGeometry(0.0095 * sc, 26, 12, 0, 7, Math.PI / 2, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xdfe3e6, metalness: 1, roughness: 0.2, side: THREE.DoubleSide }), 0, 0.0008, bz); b.scale.set(0.85, 0.5, 1.35); ms.push(b); tip = V3(0, 0, bz); seg = [V3(0, 0, bz), V3(0, 0, 0.08)]; q0 = ckQ(0, c.yaw || 0, 0); carry = ckQ(0.12, 0, 0); }
+  const heapM = ckPow(0xffffff, 2, 2), heap = ckMesh(root, ckHeapGeo(1, 9), heapM, 0, pap ? 0.0014 : -0.0006, pap ? 0 : bz); heap.visible = false; heap.userData.noRest = true;
+  const Q = { name, c, root, heap, lv: c.lv, pour: 0, X, half, cap: vol }; Object.defineProperty(Q, 's', { get: () => X.S.hd[name] });
+  const base = pap ? 0.001 + (c.up || 0) : 0.0002 + bd0;
+  const o = Q.o = ckTool(X, pap ? 'cpaper' : 'cspoon', root, ms, V3(c.x, base, c.z), q0, { Q, lv: c.lv, homes: c.homes, tip, seg, anchor: pap ? V3(0, 0.004, 0.02) : V3(0, 0, 0.045), sqName: pap ? '기울이기' : '기울이기(짧게 누르면 톡톡 털기)', carryQ: carry, pickMsg: pap ? '시약포지를 들었어요. 그릇 위에서 기울이면 가루가 들어가요' : '약숟가락을 들었어요. 깊이 넣을수록 많이 떠져요. 그릇이나 시약포지 위에서 기울이면 떨어져요', settle: () => { if (pap && ckOnBalance(X, o)) return; if (!pap && Q.s.g > 0 && Math.hypot(root.position.x - c.x, root.position.z - c.z) < 0.06) { Q.s.g = 0; log('숟가락을 제자리에 두고 남은 시약을 닦았어요'); } return false; } });
+  o.onSqueeze = on => { Q.sqT = 0; Q.tapT = 0; if (on) Q.tap = 1; else o.undoOn = false; }; o.canSqueeze = () => !!o.tg && Q.s.g > 0;
+  /* mouse: an empty spoon goes down into the powder and digs deeper while it stays there; a loaded one waits above what it is held over */
+  o.deskPose = (h, dt) => {
+    let y = 0.045, tg = null, bd = 9; const s = Q.s; for (const t of ckPowTargets(X, Q)) { const m = t.mouth(_k2), e = Math.hypot(h.x - m.x, h.z - m.z); if (e < Math.max(t.rm, 0.012) + 0.006 && e < bd) { bd = e; tg = t; y = Math.max(m.y, t.surf()) + 0.02; } }
+    let src = null; if (!pap) for (const t of ckPowSrc(X, Q)) { const m = t.mid(_k2), e = Math.hypot(h.x - m.x, h.z - m.z); if (e < t.rm && t.s.g > 0.004 && (!src || t.isJar)) src = t; }
+    if (src !== Q.dsrc) { Q.dsrc = src; Q.dip = !!src && s.g < 0.004; Q.dig = 0; }
+    if (Q.dip) { Q.dig = Math.min(1, Q.dig + dt * (o.squeeze ? 2.5 : 0.8)); const m = src.mid(_k2); _k1.set(h.x, 0, h.z); if (src.isJar) { const d = Math.hypot(h.x - m.x, h.z - m.z), lim = Math.max(0, src.rm - ba - 0.003); if (d > lim) { _k1.x = m.x + (h.x - m.x) * lim / d; _k1.z = m.z + (h.z - m.z) * lim / d; } } root.quaternion.copy(carry); _k1.y = Math.max(src.floor() + bd0 + 0.0005, src.at2(_k1.x, _k1.z) + bd0 - Q.dig * bd0 * 2.6); o.tg = null; Q.tl = 0; root.position.copy(_k1).sub(_k2.copy(tip).applyQuaternion(root.quaternion)); return; }
+    o.tg = tg; const go = o.squeeze && tg; Q.sqT = go ? (Q.sqT || 0) + dt : 0; Q.tl = go ? (Q.sqT > 0.3 ? Math.min(1.35, (Q.tl || 0) + dt * (Q.pour > 0 ? 0.1 + 0.3 * Math.min(1, Q.sqT - 0.3) : 1.2)) : Q.tl || 0) : Math.max(0, (Q.tl || 0) - dt * 5); root.quaternion.copy(carry).premultiply(_kq.setFromAxisAngle(_k1.set(1, 0, 0), -Q.tl));
+    _k1.copy(h).setY(y); if (tg) { const m = tg.mouth(_k2); _k1.x = m.x; _k1.z = m.z + 0.002; } else if (pap) { root.position.copy(_k1); return; } root.position.copy(_k1).sub(_k2.copy(tip).applyQuaternion(root.quaternion));
+  };
+  if (pap) { Q.on = () => isShown(root) && !o.desk; Q.rm = half * 0.9; Q.mouth = (out = V3()) => ckLab(root, _k3.set(0, 0.006, 0), out); Q.fullOf = k => ckRho(k) * Math.PI * CK_SLOPE / 3 * (half * 94) ** 3; Q.surf = () => ckLab(root, _k3.set(0, 0.0014 + (Q.s.g > 0 ? CK_SLOPE * ckHeapR(Q.s.g, Q.s.k) : 0), 0), V3()).y; Q.isPaper = true;
+    Q.mid = Q.mouth; Q.floor = () => ckLab(root, _k3.set(0, 0.0012, 0), V3()).y; Q.at2 = (x, z) => { const m = Q.mouth(_k3), R = ckHeapR(Q.s.g, Q.s.k); return Q.floor() + Math.max(0, CK_SLOPE * (R - Math.hypot(x - m.x, z - m.z))); }; }
   X.parts.push({
-    lv: c.lv, fresh(S) { S.hd[name] = { k: null, g: 0 }; Q.rel = 0; Q.tl = 0; },
+    lv: c.lv, fresh(S) { S.hd[name] = { k: null, g: 0 }; Q.tl = 0; Q.pour = 0; Q.src = null; Q.vp = null; },
     step(dt) {
-      const s = Q.s; if (!s) return; heap.visible = s.g > 0.004; if (heap.visible) { const k = Math.cbrt(Math.min(1.4, s.g / (pap ? 10 : c.cap || 4))); heap.scale.set((pap ? 0.021 : 0.0072) * k, (pap ? 0.0115 : 0.0052) * k, (pap ? 0.021 : 0.011) * k); heapM.color.set(ckPowCol(X, s.k)); }
-      if (!ckHeld(o)) return; const t = tipLab(o);
-      if (!pap) for (const j of Object.values(X.jars || {})) if ((j.lv == null || j.lv === X.lv()) && Math.hypot(t.x - j.at.x, t.z - j.at.z) < j.r && t.y < j.h * 0.85 && !o.squeeze) { if (s.g > 0.004 && s.k !== j.c.k) { X.warn('숟가락에 다른 시약이 남아 있어요. 먼저 덜어 내요'); return; } if (s.g < (c.cap || 4) * 0.9) { recordUndo(`${j.c.lab} 뜨기`); s.k = j.c.k; s.g = c.cap || 4; tick(0.8); log(`약숟가락으로 ${j.c.lab}을(를) 떴어요`, true); } return; }
-      /* an empty spoon takes a little back from a paper */
-      if (!pap && s.g < 0.004) { for (const q of Object.values(X.hd)) if (q.c.form === 'paper' && q !== Q && isShown(q.root) && q.s.g > 0) { const m = q.mouth(_k2); if (Math.hypot(t.x - m.x, t.z - m.z) < 0.016 && t.y < m.y + 0.009 && ckNowGap(X, 'back', 700)) { recordUndo('시약 덜어 내기'); const g = Math.min(q.s.g, c.back || 0.5); s.k = q.s.k; s.g = g; q.s.g -= g; tick(0.6); log(`${g.toFixed(2)} g을 덜어 냈어요`); } } return; }
+      const s = Q.s; if (!s) return; heap.visible = s.g > 0.004;
+      if (heap.visible) { heapM.color.set(ckPowCol(X, s.k)); if (pap) { const R = ckHeapR(s.g, s.k); heap.scale.set(R, R * CK_SLOPE, R); } else { const V = s.g / ckRho(s.k), f = Math.min(1, Math.cbrt(V / Vb)), a = ba * f * 0.97, b = bb * f * 0.97; heap.scale.set(a, Math.max(0.0005, 0.0012 * sc * f + Math.max(0, V - Vb) * 1e-6 / (Math.PI * a * b / 3)), b); heap.position.y = 0.0006 - bd0 * (1 - f) * 0.9; } }
+      Q.pour = 0; if (!ckHeld(o)) { Q.src = null; Q.vp = null; return; } const t = tipLab(o);
+      if (!pap) { // digging
+        if (Q.vp && dt > 0) { const v = Math.min(1.5, Q.vp.distanceTo(t) / dt); Q.v = (Q.v || 0) + (v - (Q.v || 0)) * Math.min(1, dt * 14); } (Q.vp || (Q.vp = V3())).copy(t);
+        let src = null, dp = 0; for (const q of ckPowSrc(X, Q)) { const m = q.mid(_k2, t); if (q.s.g <= 0.004 || Math.hypot(t.x - m.x, t.z - m.z) > q.rm || t.y > m.y + 0.06) continue; const d = q.at2(t.x, t.z) - (t.y - bd0); if (d > 0.0004 && t.y > q.floor() - 0.02 && d > dp) { src = q; dp = d; } }
+        if (src !== Q.src) { if (Q.src && !src && s.g > Q.g0 + 0.01) { const f = s.g / capOf(s.k); tick(0.8); log(`${j2n(X, s.k)}을(를) ${f > 0.75 ? '듬뿍' : f > 0.35 ? '반쯤' : '조금'} 떴어요`, true); } if (src) { Q.g0 = s.g; Q.deep = 0; Q.ur = false; } Q.src = src; }
+        if (src) {
+          if (s.g > 0.004 && s.k !== src.s.k) { X.warn('숟가락에 다른 시약이 남아 있어요. 먼저 털어 내거나 제자리에 두어 닦아요'); return; }
+          const f = clamp(dp / (bd0 * 2.1), 0, 1), up = ckTiltUp(root); Q.deep = Math.max(Q.deep, f ** 1.3 * (0.82 + 0.18 * Math.min(1, (Q.v || 0) / 0.2))); const want = Math.min(capOf(src.s.k) * (src.isPile ? 1 : Q.deep), ckHoldG(capOf(src.s.k), up)), dg = Math.min(Math.max(0, want - s.g), src.s.g, capOf(src.s.k) * 7 * dt);
+          if (dg > 0) { if (!Q.ur) { Q.ur = true; recordUndo(`${j2n(X, src.s.k)} 뜨기`); } s.k = src.s.k; s.g += dg; src.s.g -= dg; if (src.s.g < 0.004) { s.g += src.s.g; src.s.g = 0; } if (ckNowGap(X, 'dig', 90)) tone(900 + Math.random() * 500, 700, 0.04, 0.014, 'triangle'); }
+          else if (up < 0.4 && s.g > 0 && dp < bd0 * 2) { const g = Math.min(s.g, capOf(s.k) * 4 * dt); s.g -= g; src.s.g += g; Q.g0 = Math.min(Q.g0, s.g); }
+          return;
+        }
+      }
       if (s.g <= 0) return;
-      const up = _k1.set(0, 1, 0).applyQuaternion(root.quaternion).y, tl = o.held ? clamp((0.82 - up) / 0.4, 0, 1) : o.squeeze && Q.tl > 0.4 ? 1 : 0; if (tl <= 0) { Q.rel = 0; if (o.held) o.undoOn = false; return; }
-      let T = null; for (const q of ckPowTargets(X, Q)) { const m = q.mouth(_k2); if (Math.hypot(t.x - m.x, t.z - m.z) < q.rm + 0.006 && m.y < t.y + 0.012) T = q; }
-      if (!T) { if (ckNowGap(X, 'psp', 2200)) X.warn('바닥에 흘리지 않게 그릇이나 시약포지 위에서 기울여요'); return; }
-      Q.rel += dt; const rate = pap ? 6 : Math.min(3.2, 0.25 + 1.5 * Q.rel * Q.rel) * tl, dg = Math.min(s.g, rate * dt);
-      if (T.isPaper && T.s.g > 0.004 && T.s.k !== s.k) { X.warn('시약포지에 다른 시약이 있어요. 새 시약포지를 써요'); return; }
-      X.once(o, `${j2n(X, s.k)} 넣기`); s.g -= dg; if (s.g < 0.004) s.g = 0; if (T.isPaper) { T.s.k = s.k; T.s.g += dg; } else if (T.recvPow) T.recvPow(s.k, dg, Q); else { T.s.n[s.k] = (T.s.n[s.k] || 0) + dg / (CK_M[s.k] || 100) * 1000; if (X.d.onPowder) X.d.onPowder(X, T.name, s.k, dg); }
-      Q.gr = (Q.gr || 0) + dt; if (Q.gr > 0.035) { Q.gr = 0; _k1.copy(t); _k1.x += (Math.random() - 0.5) * 0.006; _k1.z += (Math.random() - 0.5) * 0.006; _kc.set(ckPowCol(X, s.k)); X.FX.drop(_k1, T.surf(), [_kc.r, _kc.g, _kc.b], 0.0011); if (ckNowGap(X, 'grs', 130)) tone(2200, 1500, 0.03, 0.012, 'triangle'); }
+      const up = ckTiltUp(root), keep = pap ? s.g * clamp((up - 0.3) / 0.52, 0, 1) : ckHoldG(capOf(s.k), up); let dg = 0; if (s.g > keep) dg = pap ? Math.min(s.g, (s.g - keep) * 3.5 * dt + 0.4 * dt) : Math.min(s.g - keep, ((s.g - keep) * 7 + capOf(s.k) * 0.04) * dt);
+      if (Q.tap > 0 && !pap) { dg += Math.min(0.02 * vol * ckRho(s.k) / 1.9, 0.03); Q.tap = 0; } if (o.squeeze && o.held && !pap) { Q.tapT = (Q.tapT || 0) + dt; if (Q.tapT > 0.2) { Q.tapT = 0; Q.tap = 1; } }
+      dg = Math.min(dg, s.g); if (dg <= 0) { if (o.held && !o.squeeze) o.undoOn = false; return; } Q.pour = dg / Math.max(dt, 1e-3);
+      const L = ckLean(root, V3()), p = pap ? V3().copy(root.position).addScaledVector(L, half * 0.95).setY(root.position.y - half * Math.sqrt(Math.max(0, 1 - up * up))) : V3().copy(t).addScaledVector(L, ba); if (pap && o.desk) p.copy(t);
+      X.once(o, `${j2n(X, s.k)} 넣기`); if (ckPowGive(X, Q, p, s.k, dg, dt)) { s.g -= dg; if (s.g < 0.004) s.g = 0; }
     }
   }); X.hd[name] = Q; return Q;
 }
+/* how many grams stay on a spoon at this slope */
+const ckHoldG = (cap, up) => up >= 0.93 ? cap : up <= 0.42 ? 0 : cap * ((up - 0.42) / 0.51) ** 1.4;
+/* where a spoon can dig: jars, papers, spilled piles. at2(x, z) = height of the powder there, floor() = what lies under it */
+function ckPowSrc(X, self) {
+  const a = []; for (const j of Object.values(X.jars || {})) if (isShown(j.root || j.g) && ckTiltUp(j.g) > 0.6) { if (!j.at2) { j.mid = (o, t) => { if (!t) return j.mouth(o); _k3.copy(t).sub(j.g.position).applyQuaternion(_kq.copy(j.g.quaternion).invert()); const y = clamp(_k3.y, 0, j.h); ckLab(j.g, _k3.set(0, y, 0), o); return o; }; j.floor = () => j.g.position.y + 0.001; j.at2 = (x, z) => { const c = ckLab(j.g, _k3.set(0, j.lvl(), 0), V3()), n = V3(-(j.dx || 0), 1, -(j.dz || 0)).applyQuaternion(j.g.quaternion); return c.y - (n.x * (x - c.x) + n.z * (z - c.z)) / Math.max(0.2, n.y); }; } a.push(j); }
+  for (const q of Object.values(X.hd)) if (q !== self && q.isPaper && isShown(q.root) && !q.o.desk && ckTiltUp(q.root) > 0.6) a.push(q);
+  for (const e of X.S.sp || []) if (e.g > 0.004) { const R = Math.max(0.012, ckHeapR(e.g, e.k) * 1.7); a.push({ isPile: true, s: e, rm: R, mid: o => o.set(e.x, e.y, e.z), floor: () => e.y, at2: () => e.y + 0.006 }); } return a;
+}
 const j2n = (X, k) => { const j = Object.values(X.jars || {}).find(q => q.c.k === k); return j ? j.c.lab : k; }, ckPowCol = (X, k) => { const j = Object.values(X.jars || {}).find(q => q.c.k === k); return j ? j.c.col : 0xffffff; };
-function ckPowTargets(X, self) { const a = ckTargets(X).filter(t => t.recvPow || t.s); for (const q of Object.values(X.hd)) if (q !== self && q.c.form === 'paper' && isShown(q.root) && !ckHeld(q.o)) a.push(q); return a; }
+function ckPowTargets(X, self) { const a = ckTargets(X).filter(t => t.recvPow || t.s); for (const q of Object.values(X.hd)) if (q !== self && q.c.form === 'paper' && isShown(q.root) && !q.o.desk && ckTiltUp(q.root) > 0.6) a.push(q); for (const j of Object.values(X.jars || {})) if (j !== self && isShown(j.g)) a.push(j); return a; }
+/* spilled powder on the bench */
+function ckPiles(X) {
+  const L = []; X.parts.push({ step() { const S = X.S.sp || (X.S.sp = []); for (let i = 0; i < Math.max(S.length, L.length); i++) { const e = S[i], m = L[i] || (L[i] = ckMesh(X.G, ckHeapGeo(1, 20 + i), ckPow(0xffffff, 2, 2))); m.userData.noRest = true; m.visible = !!e && e.g > 0.004; if (!m.visible) continue; const R = ckHeapR(e.g, e.k) * 1.7; m.position.set(e.x, e.y, e.z); m.scale.set(R, R * 0.14, R); m.material.color.set(ckPowCol(X, e.k)); } } });
+}
 /* ---- electronic balance ---- */
 function ckBalance(X, name, c) {
   const P = c.lv == null ? X.G : X.L[c.lv], g = new THREE.Group(); g.position.set(c.x, 0, c.z); P.add(g); const w = c.w || 0.13, d = 0.15;
@@ -1999,7 +2079,7 @@ function ckBalance(X, name, c) {
   blob(P, c.x, c.z + 0.01, w * 1.35, d * 1.3, 0.4);
   const B = { name, c, g, top: 0.0275, at: V3(c.x, 0.0275, c.z - 0.012), hw: w * 0.42, hd: 0.044, val: 0, lv: c.lv }; Object.defineProperty(B, 's', { get: () => X.S.b[name] });
   B.items = () => X.grabs.filter(o => (o.v || o.Q || o.mass) && isShown(o.root) && !ckHeld(o) && !o.anim && Math.abs(o.root.position.x - B.at.x) < B.hw && Math.abs(o.root.position.z - B.at.z) < B.hd && o.root.position.y > 0.02);
-  B.mass = () => B.items().reduce((a, o) => a + (o.mass ? o.mass() : o.v ? (X.d.mass ? X.d.mass(X, o.v) : (o.v.c.tare || 0) + o.v.s.ml + (o.v.s.g || 0)) : (o.Q.c.tare ?? 0.6) + o.Q.s.g), 0);
+  B.mass = () => B.items().reduce((a, o) => a + (o.mass ? o.mass() : o.v ? (X.d.mass ? X.d.mass(X, o.v) : (o.v.c.tare || 0) + o.v.s.ml + (o.v.s.g || 0)) : (o.Q.c.tare ?? 0.6) + o.Q.s.g), 0) + (X.S.sp || []).reduce((a, e) => a + (e.y > 0.01 && Math.abs(e.x - B.at.x) < B.hw && Math.abs(e.z - B.at.z) < B.hd ? e.g : 0), 0);
   ckButton(X, P, { x: c.x + w / 2 - 0.018, y: 0.0225, z: c.z + 0.066, w: 0.024, d: 0.02, label: '0점', col: 0x2b6fc9, lv: c.lv, click: () => { recordUndo('저울 영점 맞추기'); B.s.tare = B.mass(); log('저울의 영점을 맞췄어요', true); X.changed(); } });
   X.parts.push({ lv: c.lv, fresh(S) { S.b[name] = { tare: 0 }; }, step(dt, now) {
     if (!B.s) return; B.raw = B.mass() - B.s.tare; B.val += (B.raw - B.val) * Math.min(1, dt * 7); if (Math.abs(B.raw - B.val) < 0.003) B.val = B.raw; B.steady = B.val === B.raw; const dg = c.dg ?? 2, t = (Math.abs(B.val) < 0.5 * 10 ** -dg ? 0 : B.val).toFixed(dg);
@@ -2124,7 +2204,7 @@ function ckClip(X, name, c) { // c: x, z, col, from: V3 (where its wire starts),
   const root = new THREE.Group(), mt = ckStd(c.col, 0.5), b = ckMesh(root, ckBox(0.011, 0.024, 0.009, 0.0025), mt, 0, 0.022, 0), j = ckMesh(root, ckBox(0.0055, 0.014, 0.007, 0.0012), M.steel, 0, 0.007, 0), hit = ckMesh(root, ckBox(0.03, 0.045, 0.03), new THREE.MeshBasicMaterial({ visible: false }), 0, 0.018, 0); hit.userData.noRest = true;
   const C = { name, c, root }; const S = () => X.S.clip || (X.S.clip = {}); Object.defineProperty(C, 'on', { get: () => S()[name] || null });
   const near = p => { let r = null, d = 0.032; for (const e of c.ends()) { if (Object.keys(S()).some(k => k !== name && S()[k] === e.id)) continue; const q = e.p.distanceTo(p); if (q < d) { d = q; r = e; } } return r; };
-  const o = C.o = ckTool(X, 'cclip', root, [b, j, hit], V3(c.x, 0.0045, c.z), ckQ(0, 0, Math.PI / 2), { lv: c.lv, tip: V3(0, 0, 0), seg: [V3(0, 0.004, 0), V3(0, 0.032, 0)], anchor: V3(0, 0.02, 0), lie: true, pickMsg: `${c.label} 집게를 들었어요. 단자에 대고 놓으면 물려요`, settle: () => { const e = near(root.position); if (!e) return false; recordUndo('집게 연결'); S()[name] = e.id; o.free = true; tick(1.3); log(`${c.label} 집게를 ${e.t || '단자'}에 연결했어요`, true); X.changed(); } });
+  const o = C.o = ckTool(X, 'cclip', root, [b, j, hit], V3(c.x, 0.0045, c.z), ckQ(0, 0, Math.PI / 2), { lv: c.lv, tip: V3(0, 0, 0), seg: [V3(0, 0.004, 0), V3(0, 0.032, 0)], anchor: V3(0, 0.02, 0), lie: false, pickMsg: `${c.label} 집게를 들었어요. 단자에 대고 놓으면 물려요`, settle: () => { const e = near(root.position); if (!e) return false; recordUndo('집게 연결'); S()[name] = e.id; o.free = true; tick(1.3); log(`${c.label} 집게를 ${e.t || '단자'}에 연결했어요`, true); X.changed(); } });
   o.deskPose = h => { let e = null, d = 0.035; for (const q of c.ends()) { const r = Math.hypot(q.p.x - h.x, q.p.z - h.z); if (r < d) { d = r; e = q; } } root.quaternion.identity(); if (e) root.position.copy(e.p); else root.position.set(h.x, 0.05, h.z); };
   X.parts.push({ lv: c.lv, fresh(q) { q.clip = q.clip || {}; q.clip[name] = null; }, look() { C.was = null; }, step() { if (ckHeld(o)) { if (S()[name]) { S()[name] = null; X.changed(); } return; } const id = S()[name]; if (!id) return; const e = c.ends().find(q => q.id === id); if (!e || e.ok === false) { S()[name] = null; restFree(o, { lie: true }); return; } o.anim = null; root.position.copy(e.p); root.quaternion.copy(e.q || _kq.identity()); } });
   C.wire = ckWire(X, c.lv == null ? X.G : X.L[c.lv], c.col, () => c.from, () => ckLab(root, _k3.set(0, 0.034, 0), V3())); return C;
@@ -2150,17 +2230,39 @@ function ckBattery(X, P, c) { // c: x, z, label
   return { g, plus: V3(c.x - 0.018, 0.053, c.z), minus: V3(c.x + 0.018, 0.053, c.z) };
 }
 /* rod that is charged by rubbing it on a cloth. S.rod[name] = 0…1 */
+const _k3b = new THREE.Vector3();
 function ckRod(X, name, c) { // c: x, z, col, label, sign, lv, yAt(h) → height of the tip on the PC, op
   const root = new THREE.Group(), L = 0.17, m = ckMesh(root, ckCyl(0.0045, 0.0045, L, 18), c.op ? new THREE.MeshPhysicalMaterial({ color: c.col, transparent: true, opacity: c.op, roughness: 0.05, clearcoat: 1 }) : ckStd(c.col, 0.35), 0, 0, L / 2); m.rotation.x = Math.PI / 2; const tag = csLabel(c.label, null, 0.045); tag.rotation.x = -Math.PI / 2; tag.position.set(0, 0.0052, 0.125); root.add(tag);
   const sg = csLabel(c.sign < 0 ? '−  −  −' : '+  +  +', null, 0.034, c.sign < 0 ? '#2b6fc9' : '#d0342c', '#ffffff'); sg.position.set(0, 0.014, 0.03); root.add(sg); const R = { name, c, root, L, last: V3() }; Object.defineProperty(R, 'q', { get: () => (X.S.rod || {})[name] || 0 });
-  const o = R.o = ckTool(X, 'crod', root, [m], V3(c.x, 0.005, c.z), ckQ(0, c.yaw || 0, 0), { lv: c.lv, tip: V3(0, 0, 0), seg: [V3(0, 0, 0.04), V3(0, 0, L)], anchor: V3(0, 0, 0.13), lie: true, pickMsg: `${c.label}를 들었어요. 천에 대고 문지르면 전하를 띠어요` });
+  const o = R.o = ckTool(X, 'crod', root, [m], V3(c.x, 0.005, c.z), ckQ(0, c.yaw || 0, 0), { lv: c.lv, tip: V3(0, 0, 0), seg: [V3(0, 0, 0.04), V3(0, 0, L)], anchor: V3(0, 0, 0.13), lie: false, pickMsg: `${c.label}를 들었어요. 다른 손에 천을 들고 감싸서 문지르거나, 바닥에 둔 천에 문질러요` });
   o.deskPose = h => { const cl = X.cloth; let y = 0.07; if (cl && Math.abs(h.x - cl.x) < 0.05 && Math.abs(h.z - cl.z) < 0.045) y = 0.013; else if (c.yAt) y = c.yAt(h); root.quaternion.identity(); root.position.set(h.x, y, h.z); };
-  X.parts.push({ lv: c.lv, fresh(S) { S.rod = S.rod || {}; S.rod[name] = 0; }, step(dt) { sg.visible = R.q > 0.45; const p = root.position, cl = X.cloth; if (ckHeld(o) && cl) { const near = Math.abs(p.x - cl.x) < 0.055 && Math.abs(p.z - cl.z) < 0.06 && p.y < 0.05, d = p.distanceTo(R.last); if (near && d < 0.12 && R.q < 1) { const was = R.q; X.S.rod[name] = Math.min(1, was + d / 0.45); if (was < 0.5 && R.q >= 0.5) { tick(1.4); log(`${c.label}가 ${c.sign < 0 ? '(−)' : '(+)'}전하를 띠었어요`, true); X.changed(); } if (d > 0.002 && ckNowGap(X, 'rub', 120)) tone(900 + Math.random() * 500, 500, 0.06, 0.012, 'triangle'); } } R.last.copy(p); } });
+  X.parts.push({ lv: c.lv, fresh(S) { S.rod = S.rod || {}; S.rod[name] = 0; }, step(dt) {
+    sg.visible = R.q > 0.45; const cl = X.cloth; if (!cl) return; const co = cl.o, both = ckHeld(co), p = both ? cl.root.position : _k1.set(cl.x, 0.012, cl.z);
+    /* where the cloth is, seen from the rod: rubbing is a change of this place while they touch */
+    let touch = false; const q = _k3b.copy(p).sub(root.position).applyQuaternion(_kq2.copy(root.quaternion).invert()); if (both) touch = q.z > -0.005 && q.z < L + 0.005 && Math.hypot(q.x, q.y) < 0.032; else if (ckHeld(o)) { const t = root.position; touch = (Math.abs(t.x - cl.x) < 0.055 && Math.abs(t.z - cl.z) < 0.06 && t.y < 0.05) || (q.z > 0 && q.z < L && Math.hypot(q.x, q.y) < 0.03); }
+    const d = q.distanceTo(R.last); if (touch && R.tc && d < 0.12) { if (d > 0.0015 && ckNowGap(X, 'rub', 120)) { tone(900 + Math.random() * 500, 500, 0.06, 0.012, 'triangle'); if (typeof haptic === 'function') for (const h of [o.held, co.held]) if (h && h.source) haptic(h, 0.18, 20); } if (R.q < 1) { const was = R.q; X.S.rod[name] = Math.min(1, was + d / 0.6); if (was < 0.5 && R.q >= 0.5) { tick(1.4); log(`${c.label}이(가) ${c.sign < 0 ? '(−)' : '(+)'}전하를 띠었어요. 천은 반대 전하를 띠어요`, true); X.changed(); } } } R.tc = touch; R.last.copy(q);
+  } }); (X.rods || (X.rods = [])).push(R);
   return R;
 }
+function ckWeave(fur) { return canvasTex(512, 512, g => { g.fillStyle = '#e9e9e9'; g.fillRect(0, 0, 512, 512); if (fur) for (let i = 0; i < 9000; i++) { const x = Math.random() * 512, y = Math.random() * 512, v = 120 + Math.random() * 135 | 0; g.strokeStyle = `rgba(${v},${v},${v},.6)`; g.lineWidth = 1 + Math.random(); g.beginPath(); g.moveTo(x, y); g.lineTo(x + 4 + Math.random() * 7, y + 12 + Math.random() * 10); g.stroke(); } else for (let i = 0; i < 512; i += 4) { g.fillStyle = `rgba(90,90,100,${0.1 + 0.12 * Math.random()})`; g.fillRect(i, 0, 1.6, 512); g.fillStyle = `rgba(255,255,255,${0.12 + 0.12 * Math.random()})`; g.fillRect(0, i, 512, 1.6); } }); }
+/* a soft cloth. It lies on the bench or is picked up with the other hand; it folds round the rod it touches, and rubbing in any direction, with either thing moving, charges the rod */
 function ckCloth(X, P, c) { // c: x, z, col, label
-  const g = new THREE.PlaneGeometry(0.1, 0.09, 12, 12); g.rotateX(-Math.PI / 2); const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, 0.003 + 0.0016 * Math.sin(p.getX(i) * 130) * Math.cos(p.getZ(i) * 90)); g.computeVertexNormals(); const m = ckMesh(P, g, ckStd(c.col || 0xb58ad0, 0.95, { side: THREE.DoubleSide }), c.x, 0, c.z); m.receiveShadow = true; csFlat(P, c.label || '명주 천', '막대를 대고 문질러요', c.x, c.z + 0.058, 0.075); X.cloth = { x: c.x, z: c.z };
+  const W = 0.1, D = 0.09, g = new THREE.PlaneGeometry(W, D, 30, 24); g.rotateX(-Math.PI / 2); const root = new THREE.Group(), m = ckMesh(root, g, ckStd(c.col || 0x9a78b4, 0.95, { side: THREE.DoubleSide, map: ckWeave(c.fur) })), pa = g.attributes.position, S0 = pa.array.slice(); m.receiveShadow = true;
+  csFlat(P, c.label || '명주 천', '들어서 막대를 감싸 문질러요', c.x, c.z + 0.058, 0.075); const C = X.cloth = { root, w: 0, pq: new THREE.Quaternion() }; for (const a of ['x', 'z']) Object.defineProperty(C, a, { get: () => root.position[a] });
+  const o = C.o = ckTool(X, 'ccloth', root, [m], V3(c.x, 0.0006, c.z), null, { lv: c.lv ?? 0, tip: V3(), seg: [V3(-0.035, 0.004, 0), V3(0.035, 0.004, 0)], anchor: V3(0, 0.003, 0), lie: false, noFlat: true, pickMsg: `${c.label || '명주 천'}을 들었어요. 다른 손에 든 막대를 감싸고 앞뒤로 문질러요` });
+  /* w = 0: spread on the bench, 1: hanging over the fingers or folded round the rod */
+  const shape = w => { for (let i = 0; i < pa.count; i++) { const x = S0[i * 3], z = S0[i * 3 + 2], r = 0.0068, s = Math.abs(x), a = Math.min(s / r, 1.9), t = Math.max(0, s - 1.9 * r), sg = Math.sign(x), rp = 0.0016 * Math.sin(z * 95 + s * 60) * w, fx = sg * (r * Math.sin(a) + t * Math.cos(1.9) * 0.35) + rp, fy = r * Math.cos(a) - t * 0.93 + 0.002 * Math.sin(z * 120) * t / 0.03; pa.setXYZ(i, x + (fx - x) * w, (0.003 + 0.0016 * Math.sin(x * 130) * Math.cos(z * 90)) * (1 - w) + fy * w, z * (1 - 0.18 * w)); } pa.needsUpdate = true; g.computeVertexNormals(); g.computeBoundingBox(); g.computeBoundingSphere(); }; shape(0); const st0 = o.settle; o.settle = () => { C.w = 0; shape(0); m.position.set(0, 0, 0); m.quaternion.identity(); root.updateMatrixWorld(true); st0(); };
+  o.deskPose = h => { let y = 0.045; for (const R of X.rods || []) { if (!isShown(R.root)) continue; const q = ckOnRod(R, _k1.set(h.x, R.root.position.y, h.z), _k2); if (q < 0.03) y = R.root.position.y + 0.002; } root.quaternion.identity(); root.position.set(h.x, y, h.z); };
+  X.parts.push({ step(dt) {
+    let near = null, bd = 0.032; const hd = ckHeld(o); if (hd) for (const R of X.rods || []) { if (!isShown(R.root)) continue; const d = ckOnRod(R, root.position, _k2); if (d < bd) { bd = d; near = R; } }
+    const w = C.w + ((hd ? 1 : 0) - C.w) * Math.min(1, dt * 9), w1 = Math.abs(w - (hd ? 1 : 0)) < 0.004 ? (hd ? 1 : 0) : w; if (w1 !== C.w) { C.w = w1; shape(w1); }
+    /* the cloth turns to lie along the rod it holds */
+    if (near) { _kq.copy(root.quaternion).invert().multiply(near.root.quaternion); ckOnRod(near, root.position, _k2); _k2.sub(root.position).applyQuaternion(_kq2.copy(root.quaternion).invert()); } else { _kq.identity(); _k2.set(0, 0, 0); } m.quaternion.slerp(_kq, Math.min(1, dt * 12)); m.position.lerp(_k2, Math.min(1, dt * 14)); C.near = near;
+  } }); return C;
 }
+const _kq2 = new THREE.Quaternion();
+/* distance from a point to the rod; out = the nearest point on its axis (lab) */
+function ckOnRod(R, p, out) { const a = R.root.position, b = _k3.set(0, 0, R.L).applyQuaternion(R.root.quaternion), t = clamp(out.copy(p).sub(a).dot(b) / b.lengthSq(), 0.02, 0.98); out.copy(a).addScaledVector(b, t); return out.distanceTo(p); }
 /* shaking a held thing: cb(amount in seconds). On the PC: hold Space */
 function ckShake(X, o, cb, name = '흔들기') {
   o.sqName = name; const L = V3(), dp = o.deskPose; o.canSqueeze = () => true; o.deskPose = (h, dt) => { const s = o.squeeze; o.squeeze = false; dp(h, dt); o.squeeze = s; if (s) { const t = performance.now() / 1000; o.root.position.y += 0.03 + 0.014 * Math.sin(t * 34); o.root.position.x += 0.006 * Math.sin(t * 27); } };
@@ -2747,13 +2849,13 @@ function ckLens(X) { // the vessels the lens can look into, with their contents 
       if (S.on === 'dr' && !ckHeld(X.po) && S.dry < 1) { S.dry = Math.min(1, S.dry + dt / 4); if (S.dry >= 1) { recordUndo('생성물 기록'); chime(); log(`바늘 모양의 흰 결정 ${S.fil.toFixed(2)} g을 얻었어요`, true); X.rec({ g: S.fil, y: S.fil / TH * 100 }); } }
       const f = Math.cbrt(Math.min(1, S.fil / 2.2)); X.hp.visible = S.fil > 0.04; if (X.hp.visible) X.hp.scale.set(0.0125 * f, 0.0052 * f, 0.0125 * f); for (const [m, r] of X.nd) m.visible = S.fil > 0.3 && r < 0.0125 * f;
     },
-    steps: (X, l) => { const S = X.S, s = S.v.be; if (l) { const n = S.recs.length, t = PR.filter(p => S.fe[p[0]] >= 2).length; return [['보안경·실험용 장갑 착용하기', S.f.gear], ['세 생성물의 질량 재기', n === 3, `${n}/3`], ['수득률이 가장 큰 조건 찾기', S.recs.some(r => r.k === 'A') && n === 3], ['염화 철(Ⅲ) 수용액을 두 방울씩 떨어뜨리기', t === 3, `${t}/3`]]; } const a = S.f.rt; return [['보안경·실험용 장갑 착용하기', S.f.gear], ['비커에 살리실산 2 g과 아세트산 무수물 4 mL 넣기', a || (s.n.SA > 12 && s.n.AA > 38)], ['진한 황산 0.5 mL를 넣고 잠시 두기', a, S.x && !a ? '반응 중' : ''], ['90 ℃ 물에서 5분 동안 가열하기', S.f.ht, `${s.T.toFixed(0)} ℃`], ['얼음물에서 식히고 증류수를 넣어 결정 만들기', S.f.cr, S.cr ? `${Math.round(S.cr * 100)} %` : ''], ['결정을 거르고 찬 증류수로 씻기', S.rin >= 8 && S.fil > 1, S.fil ? `${S.fil.toFixed(1)} g` : ''], ['거름종이에 옮겨 말리고 관찰하기', S.dry >= 1]]; },
+    steps: (X, l) => { const S = X.S, s = S.v.be; if (l) { const n = S.recs.length, t = PR.filter(p => S.fe[p[0]] >= 2).length; return [['보안경·실험용 장갑 착용하기', S.f.gear], ['세 생성물의 질량 재기', n === 3, `${n}/3`], ['수득률이 가장 큰 조건 찾기', S.recs.some(r => r.k === 'A') && n === 3], ['염화 철(Ⅲ) 수용액을 두 방울씩 떨어뜨리기', t === 3, `${t}/3`]]; } const a = S.f.rt; return [['보안경·실험용 장갑 착용하기', S.f.gear], ['비커에 살리실산 2 g과 아세트산 무수물 4 mL 넣기', a || (s.n.SA > 12 && s.n.AA > 38), a ? '' : `${((s.n.SA || 0) * 0.138).toFixed(1)} g`], ['진한 황산 0.5 mL를 넣고 잠시 두기', a, S.x && !a ? '반응 중' : ''], ['90 ℃ 물에서 5분 동안 가열하기', S.f.ht, `${s.T.toFixed(0)} ℃`], ['얼음물에서 식히고 증류수를 넣어 결정 만들기', S.f.cr, S.cr ? `${Math.round(S.cr * 100)} %` : ''], ['결정을 거르고 찬 증류수로 씻기', S.rin >= 8 && S.fil > 1, S.fil ? `${S.fil.toFixed(1)} g` : ''], ['거름종이에 옮겨 말리고 관찰하기', S.dry >= 1]]; },
     mis: [[['반응시켜 결정 만들기', 1, 2, 3, 4], ['결정을 거르고 씻고 말리기', 5, 6]], [['세 조건의 수득률 비교하기', 1, 2], ['남은 살리실산 확인하기', 3]]],
     cond: (X, l) => l ? '살리실산 2 g · 이론적으로 얻는 양 2.61 g' : '살리실산 2 g · 아세트산 무수물 4 mL · 진한 황산 0.5 mL', read: (X, l) => l ? `저울 ${X.bal.ba.val.toFixed(2)} g` : `비커 ${X.vs.be.s.T.toFixed(0)} ℃`,
     table: (X, l) => l ? { cols: [['생성물', 80], ['조건', 190], ['질량(g)', 90], ['수득률(%)', 110], ['FeCl₃', 110]], rows: PR.filter(p => X.S.recs.some(r => r.k === p[0])).map(p => [p[0], p[1], p[2].toFixed(2), (p[2] / TH * 100).toFixed(0), X.S.fe[p[0]] >= 2 ? p[3] ? p[3] > 0.8 ? '진한 보라' : '옅은 보라' : '변화 없음' : '–']), empty: '저울에 올리면 기록돼요' } : { cols: [['얻은 질량(g)', 140], ['이론값(g)', 120], ['수득률(%)', 120], ['모습', 150]], rows: X.S.recs.map(r => [r.g.toFixed(2), TH.toFixed(2), r.y.toFixed(0), '흰 바늘 모양']), empty: '결정을 말리면 기록돼요' },
     graph: (X, l) => l ? { title: '수득률(%)', draw(g, x, y, w, h) { const by = y + h - 24, Y = v => by - v / 100 * (h - 46); for (const v of [0, 50, 100]) { g.strokeStyle = '#cfd8d5'; g.beginPath(); g.moveTo(x + 30, Y(v)); g.lineTo(x + w, Y(v)); g.stroke(); g.fillStyle = '#6b7874'; g.font = `600 13px ${FONT}`; g.fillText(v, x, Y(v) + 5); } PR.forEach((p, i) => { const r = X.S.recs.find(q => q.k === p[0]), cx = x + 30 + (w - 30) * (i + 0.5) / 3; g.textAlign = 'center'; g.fillStyle = '#3d4a46'; g.font = `700 15px ${FONT}`; g.fillText(p[0], cx, by + 17); if (r) { g.fillStyle = '#2b8a6f'; g.fillRect(cx - 17, Y(r.y), 34, by - Y(r.y)); g.fillStyle = '#3d4a46'; g.fillText(r.y.toFixed(0), cx, Y(r.y) - 5); } g.textAlign = 'left'; }); } } : { title: '반응 비커의 온도', xLabel: '시간', yLabel: '온도(℃)', xMin: 0, xMax: Math.max(40, Math.ceil((X.S.tr.length ? X.S.tr[X.S.tr.length - 1][0] : 0) / 20) * 20), yMin: 0, yMax: 100, pts: X.S.tr, color: '#d0342c', empty: '반응을 시작하면 그려져요' },
     concl: (X, l) => l ? ['수득률이 가장 큰 것은 {촉매를 넣고 5분 가열한 조건|촉매 없이 가열한 조건|촉매를 넣고 1분 가열한 조건}이다.', '이론적으로 2.61 g을 얻을 수 있을 때 2.09 g을 얻었다면 수득률은 약 {80 %|61 %|125 %}이다.', '염화 철(Ⅲ) 수용액이 보라색으로 변하면 {살리실산|아세트산|증류수}이 남아 있는 것이다.', '촉매는 반응을 {빠르게|느리게} 한다.'] : ['진한 황산은 이 반응에서 {촉매|반응물|용매} 역할을 한다.', '살리실산의 {하이드록시기|카복실기|아미노기}가 아세트산 무수물과 반응해 에스터 결합이 생긴다.', '얼음물에 식히는 까닭은 온도가 낮아지면 용해도가 {작아져|커져} 결정이 생기기 때문이다.', '얻은 결정을 찬 증류수로 씻는 까닭은 {남은 산을 없애기|결정을 녹이기|색을 내기} 위해서이다.'],
-    help: ['약숟가락 하나가 2 g이에요. 반응 비커에 살리실산, 아세트산 무수물(스포이트 하나), 진한 황산(스포이트 하나)을 넣고 잠시 기다려요. 비커를 집어 뜨거운 물에 담갔다가 얼음물로 옮기고, 찬 증류수를 10 mL쯤 부어요. 흰 결정이 생기면 거름 장치 위에서 기울여 거르고, 증류수를 부어 씻어요. 거름종이를 집어 오른쪽 마른 거름종이로 옮기면 끝이에요.', '접시를 하나씩 저울에 올려 질량을 재요. 그다음 염화 철(Ⅲ) 수용액을 두 방울씩 떨어뜨려 색을 비교해요.'],
+    help: ['약숟가락을 깊이 넣어 듬뿍 뜨면 2 g쯤이에요. 살짝 뜨면 적게 떠져요. 반응 비커에 살리실산, 아세트산 무수물(스포이트 하나), 진한 황산(스포이트 하나)을 넣고 잠시 기다려요. 비커를 집어 뜨거운 물에 담갔다가 얼음물로 옮기고, 찬 증류수를 10 mL쯤 부어요. 흰 결정이 생기면 거름 장치 위에서 기울여 거르고, 증류수를 부어 씻어요. 거름종이를 집어 오른쪽 마른 거름종이로 옮기면 끝이에요.', '접시를 하나씩 저울에 올려 질량을 재요. 그다음 염화 철(Ⅲ) 수용액을 두 방울씩 떨어뜨려 색을 비교해요.'],
     how: {}
   });
   /* how much cold water went into the reaction beaker */

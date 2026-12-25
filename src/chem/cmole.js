@@ -10,9 +10,9 @@
     mass: (X, v) => v.c.tare + (v.s.n.H2O || 0) * 0.018 + (v.s.n.C2H5OH || 0) * 0.0461,
     build(X, G, L) {
       ckBalance(X, 'b', { x: 0.02, z: -0.07 }); ckGear(X, 0.33, -0.02);
-      ckJar(X, 'nacl', { x: -0.27, z: -0.13, k: 'NaCl', col: 0xfbfcfc, lab: '염화 나트륨', sub: 'NaCl', lv: 0, h: 0.05, r: 0.028 }); ckJar(X, 'suc', { x: -0.27, z: 0.0, k: 'C12H22O11', col: 0xf5f1e6, lab: '설탕', sub: 'C₁₂H₂₂O₁₁', lv: 0, h: 0.05, r: 0.028 });
-      ckHolder(X, 'spoon', { x: -0.16, z: 0.08, cap: 12, back: 0.6, yaw: 0.25, lv: 0 });
-      ckHolder(X, 'p0', { form: 'paper', x: 0.0, z: 0.12, lv: 0 }); ckHolder(X, 'p1', { form: 'paper', x: 0.1, z: 0.12, lv: 0 });
+      ckJar(X, 'nacl', { x: -0.27, z: 0.02, k: 'NaCl', col: 0xfbfcfc, lab: '염화 나트륨', sub: 'NaCl', lv: 0, h: 0.055, r: 0.031, g: 110 }); ckJar(X, 'suc', { x: -0.27, z: -0.1, k: 'C12H22O11', col: 0xf5f1e6, lab: '설탕', sub: 'C₁₂H₂₂O₁₁', lv: 0, h: 0.085, r: 0.04, g: 270 });
+      ckHolder(X, 'spoon', { x: -0.16, z: 0.08, v: 5, yaw: 0.25, lv: 0 });
+      ckHolder(X, 'p0', { form: 'paper', size: 0.13, x: 0.0, z: 0.11, lv: 0, up: 0.0016 }); ckHolder(X, 'p1', { form: 'paper', size: 0.13, x: 0.0, z: 0.11, lv: 0 });
       ckVessel(X, 'w', { shape: 'beaker', r: 0.024, h: 0.052, x: -0.06, z: 0.09, lab: '물', lv: 1, tare: 32, name: '물 비커' }); ckVessel(X, 'e', { shape: 'beaker', r: 0.024, h: 0.052, x: 0.04, z: 0.1, lab: '에탄올', lv: 1, tare: 32, name: '에탄올 비커' });
       ckDropper(X, 'dw', { x: -0.27, z: -0.12, lab: '증류수', sub: 'H₂O', n: { H2O: 1000 / 18 }, cap: 5, drop: 0.05, fast: true, lv: 1, col: [0.8, 0.92, 1, 0.35] }); ckDropper(X, 'de', { x: -0.27, z: 0.0, lab: '에탄올', sub: 'C₂H₅OH', n: { C2H5OH: 789 / 46.1 }, cap: 5, drop: 0.05, fast: true, lv: 1, glass: 0x8a5a2a });
       ckVessel(X, 'ws', { shape: 'beaker', r: 0.027, h: 0.06, x: -0.17, z: -0.05, lab: '증류수', sub: '부어 써요', lv: 1, tare: 38, name: '증류수', init: { ml: 60, n: { H2O: 60000 / 18 } } });
@@ -29,7 +29,7 @@
     table: (X, l) => ({ cols: [['물질', 190], ['몰질량(g/mol)', 160], ['양(mol)', 110], ['계산한 질량', 150], ['잰 질량', 130], ['입자 수', 170]], rows: X.S.recs.map(r => [SUB[r.i].nm, SUB[r.i].M.toFixed(1), r.n.toFixed(1), `${(r.n * SUB[r.i].M).toFixed(2)} g`, `${r.m.toFixed(2)} g`, `${(r.n * 6.02).toFixed(2)}×10²³개`]), empty: '정확히 덜어 내고 [기록하기]를 누르면 기록돼요' }),
     graph: X => { const n = X.S.n || 0.1, R = X.S.recs.filter(r => Math.abs(r.n - n) < 1e-6); return { title: `${n}몰의 질량 비교`, xLabel: '물질', yLabel: '질량(g)', draw(g, x, y, w, h) { const mx = n * 342.3 * 1.12, by = y + h - 26; SUB.forEach((s, j) => { if (j < X.lv() * 2 || j >= X.lv() * 2 + 2) return; const i = j, r = R.filter(q => q.i === i).pop(), cx = x + w * (i % 2 + 0.5) / 2, bh = (r ? r.m : 0) / mx * (h - 50); g.fillStyle = r ? ['#3a8fd6', '#e0a23a', '#1f9f8f', '#7a5cc8'][i] : '#d5dbd8'; g.fillRect(cx - 20, by - Math.max(2, bh), 40, Math.max(2, bh)); g.fillStyle = '#3d4a46'; g.font = `700 15px ${FONT}`; g.textAlign = 'center'; g.fillText(s.nm, cx, by + 18); g.fillText(r ? `${r.m.toFixed(2)} g` : '–', cx, by - Math.max(2, bh) - 7); g.textAlign = 'left'; }); } }; },
     concl: (X, l) => l ? ['같은 양(mol)이어도 물질마다 질량이 다른 까닭은 {몰질량|부피|온도}이 다르기 때문이다.', '물 0.1몰과 에탄올 0.1몰에 들어 있는 분자 수는 {서로 같다|에탄올이 많다|물이 많다}.', '물 36 g은 {2몰|1몰|0.5몰}이다.'] : ['물질의 질량은 물질의 양(mol)에 {몰질량|아보가드로수|부피}을 곱해 구한다.', '염화 나트륨 0.1몰과 설탕 0.1몰의 질량을 비교하면 {설탕|염화 나트륨}이 더 크다.', '시약포지를 올린 뒤 0점을 맞추면 {시약의 질량|시약과 시약포지의 질량}만 표시된다.'],
-    help: ['아래 보라색 버튼으로 0.1~0.4몰 가운데 하나를 골라요. 시약포지를 저울에 올리고 [0점]을 누른 뒤, 약숟가락으로 시약을 떠서 시약포지 위에서 기울여요. 많이 넣었으면 빈 숟가락을 시약포지에 대어 조금 덜어 내요. 숟가락은 내려놓으면 깨끗이 닦여요. 계산한 질량과 맞으면 [기록하기]를 눌러요.', '빈 비커를 저울에 올리고 [0점]을 눌러요. 물은 비커로 대강 부은 뒤 스포이트로 한 방울씩 맞춰요. 에탄올은 스포이트로 넣어요. 스포이트를 계속 누르면 빨리 나와요. 많이 넣었으면 폐액통에 조금 따라 버려요.'],
+    help: ['아래 보라색 버튼으로 0.1~0.4몰 가운데 하나를 골라요. 시약포지를 저울에 올리고 [0점]을 누른 뒤, 약숟가락으로 시약을 떠서 시약포지 위에서 기울여요. 깊이 넣으면 많이, 살짝 대면 조금 떠져요. 양이 많으면 시약병을 들어 부어도 돼요. 많이 넣었으면 빈 숟가락으로 다시 떠서 병에 돌려놓아요. 숟가락은 제자리에 두면 닦여요. 계산한 질량과 맞으면 [기록하기]를 눌러요.', '빈 비커를 저울에 올리고 [0점]을 눌러요. 물은 비커로 대강 부은 뒤 스포이트로 한 방울씩 맞춰요. 에탄올은 스포이트로 넣어요. 스포이트를 계속 누르면 빨리 나와요. 많이 넣었으면 빈 스포이트 끝을 액체에 담가 눌렀다 놓아 빨아들이고 폐액통에 버려요.'],
     how: { hand: [{ i: 'poke', t: '카드·0점·기록 버튼', d: '검지 끝으로 톡 눌러요' }] }
   });
   function pick(X, n) { recordUndo('물질의 양 고르기'); X.S.n = n; log(`카드에서 ${n}몰을 골랐어요. 필요한 질량을 화면에서 확인해요`, true); X.changed(); }

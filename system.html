@@ -1072,7 +1072,7 @@ function restPose(o, opt = {}) {
   let base = opt.q || o.restQ || o.homeQ;
   const e0 = objExtent(o, base, new THREE.Box3()), sz = e0.getSize(V3());
   const lie = opt.lie != null ? opt.lie : o.lie != null ? o.lie : (sz.y > 2.4 * Math.max(sz.x, sz.z) && !o.stand);
-  if (lie) base = LIE_Q.clone().multiply(base);
+  if (lie && sz.y > 0.8 * Math.max(sz.x, sz.z)) base = LIE_Q.clone().multiply(base); // what lies already at home stays lying
   // keep the horizontal turn the user gave it: compare a horizontal axis of the object now and at rest
   let ax = V3(1, 0, 0); const t = ax.clone().applyQuaternion(o.root.quaternion); if (t.x * t.x + t.z * t.z < 0.1) ax = V3(0, 0, 1);
   const yaw = opt.keepYaw === false ? 0 : yawOf(o.root.quaternion, ax) - yawOf(base, ax);
