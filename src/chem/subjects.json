@@ -12,5 +12,5 @@
   {"id":"m1","no":"Ⅰ","name":"물질의 세 가지 상태","exps":["mgas","mmw","mmix","mvap","mxtal"]},
   {"id":"m2","no":"Ⅱ","name":"용액의 성질","exps":["msurf","mbp","mosm"]},
   {"id":"m3","no":"Ⅲ","name":"화학 변화의 자발성","exps":["mhess","mspon"]},
-  {"id":"m4","no":"Ⅳ","name":"반응 속도","exps":["mrate","mord","mfac"]}]}
+  {"id":"m4","no":"Ⅳ","name":"반응 속도","exps":["mrate","mord","mfac","mcat"]}]}
 ]
