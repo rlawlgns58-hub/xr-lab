@@ -1658,7 +1658,7 @@ const ckBox = (w, h, d, r = 0.002) => new RoundedBoxGeometry(w, h, d, 2, Math.mi
 const ckCyl = (r0, r1, h, n = 36, open = false) => new THREE.CylinderGeometry(r0, r1, h, n, 1, open);
 const ckMix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
 /* molar mass, g/mol */
-const CK_M = { NaCl: 58.4, C12H22O11: 342.3, C6H12O6: 180, H2O: 18, C2H5OH: 46.1, CaCO3: 100, CO2: 44, HCl: 36.5, NaOH: 40, Na2SO4: 142, CH3COOH: 60 };
+const CK_M = { NaCl: 58.4, C12H22O11: 342.3, C6H12O6: 180, H2O: 18, C2H5OH: 46.1, CaCO3: 100, CO2: 44, HCl: 36.5, NaOH: 40, Na2SO4: 142, CH3COOH: 60, HM: 116, SA: 138 };
 
 function ckExp(d) {
   const g = new THREE.Group(); g.visible = false; labRoot.add(g);
@@ -1675,7 +1675,7 @@ function ckExp(d) {
   X.look = () => { for (const p of X.parts) if (p.look) p.look(); if (d.look) d.look(X, lv()); shadowDirty = true; };
   X.build = () => { ckFx(X); d.build(X, X.G, X.L); X.S = X.fresh(); X.cardTex = canvasTex(640, 600, () => {}, { ss: 2 }); X.card(); };
   X.reset = () => {
-    for (const o of X.grabs) { ckDrop(o); o.anim = null; o.free = false; o.undoOn = false; if (o.homes) o.homeP = o.homes[lv()].clone(); sendHome(o); o.root.visible = o.lv == null || o.lv === lv(); }
+    for (const o of X.grabs) { ckDrop(o); o.anim = null; o.free = false; o.undoOn = false; if (o.homes) o.homeP = o.homes[lv()].clone(); if (o.deskMode !== 'drag') sendHome(o); o.root.visible = o.lv == null || o.lv === lv(); }
     X.S = X.fresh(); X.FX.clear(); X.look();
   };
   X.setLevel = () => { X.L[0].visible = lv() === 0; X.L[1].visible = lv() === 1; X.cAns = {}; X.reset(); X.card(); };
@@ -1805,7 +1805,7 @@ function ckVessel(X, name, c) {
     o.deskPose = (h, dt) => {
       let tg = null, bd = 9; for (const t of ckTargets(X, v)) { const q = t.mouth(_k2), e = Math.hypot(h.x - q.x, h.z - q.z), lim = Math.max(t.rm, 0.014) + 0.016; if (e < lim && e < bd) { bd = e; tg = t; } }
       if (tg !== o.tg) { o.tg = tg; if (tg) v.side = h.x >= tg.mouth(_k2).x ? 1 : -1; }
-      const want = o.squeeze && tg && v.s.ml > 0 && !c.keepIn; if (o.squeeze && c.keepIn) X.warn(c.keepIn); if (want) { if (!(v.flow > 0.45)) v.tl = Math.min(2.2, v.tl + dt * (v.flow > 0.02 ? 0.5 : 2)); } else v.tl = Math.max(0, v.tl - dt * 4);
+      const want = o.squeeze && tg && v.s.ml > 0 && !c.keepIn && !v.shut; if (o.squeeze && c.keepIn) X.warn(c.keepIn); if (want) { if (!(v.flow > 0.45)) v.tl = Math.min(2.2, v.tl + dt * (v.flow > 0.02 ? 0.5 : 2)); } else v.tl = Math.max(0, v.tl - dt * 4);
       if (tg) { const m = tg.mouth(V3()); root.quaternion.setFromAxisAngle(_k1.set(0, 0, 1), v.side * v.tl); root.position.set(m.x + v.side * tg.rm * 0.25, m.y + 0.012, m.z).sub(_k1.set(-v.side * rm, H, 0).applyQuaternion(root.quaternion)); }
       else { root.quaternion.identity(); root.position.set(h.x, 0.03, h.z); }
     };
@@ -1819,7 +1819,7 @@ function ckVessel(X, name, c) {
       const sl = Math.hypot(sx, sz), col = X.d.color ? X.d.color(X, name, s) : null, C = col || [0.85, 0.94, 1, 0.28]; v.col = C;
       if (Math.abs(h - (v.sh || 0)) > 1e-5 || Math.abs(sx - v.sx) + Math.abs(sz - v.sz) > 0.004) { v.sh = h; v.sx = sx; v.sz = sz; if (h) shape(h, sx, sz); }
       liq.visible = h > 0.0003; mat.color.setRGB(C[0], C[1], C[2]); mat.opacity = C[3] ?? 0.3;
-      v.flow = 0; const o = v.o; if (c.keepIn && o && ckHeld(o) && h && h + rm * sl > H) { X.warn(c.keepIn); return; } if (!o || !ckHeld(o) || !h || sl < 0.1 || c.keepIn) { if (v.strOn) { v.strOn = false; X.FX.stream(name); } return; }
+      v.flow = 0; const o = v.o; if (v.shut) return; if (c.keepIn && o && ckHeld(o) && h && h + rm * sl > H) { X.warn(c.keepIn); return; } if (!o || !ckHeld(o) || !h || sl < 0.1 || c.keepIn) { if (v.strOn) { v.strOn = false; X.FX.stream(name); } return; }
       const ex = u.y < 0.12 ? 1 : h + rm * sl - H; if (ex <= 0.0002) { if (v.strOn) { v.strOn = false; X.FX.stream(name); } return; }
       v.flow = clamp(ex / 0.012, 0.03, 1); const lip = ckLab(root, _k2.set(-u.x, 0, -u.z).normalize().multiplyScalar(rm).setY(H), V3());
       let dv = Math.min(s.ml, v.flow ** 1.4 * (c.rate || Math.max(6, full * 0.45)) * dt); const t = ckUnder(X, lip, v);
@@ -2009,7 +2009,7 @@ function ckBoxOf(X, P, c) { // c: x, y, z, w, h, d, max, types, v
     im.count = n; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
   } }); return B;
 }
-const _ckW = new THREE.Color(0xffffff);
+const _ckY = V3(0, 1, 0), _ckW = new THREE.Color(0xffffff);
 /* ---- burette on a stand ---- the tap is turned by hand: 0 = shut, 1 = fully open. The burette itself is a fixed vessel (S.v[name]); S.tap[name] keeps the tap */
 function ckBurette(X, name, c) { // c: x, z, lv, init, max (mL), y (height of the tip), n, col
   const P = c.lv == null ? X.G : X.L[c.lv], y0 = c.y || 0.1, g = new THREE.Group(); g.position.set(c.x, 0, c.z); P.add(g); const back = -0.075;
