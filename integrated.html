@@ -5249,6 +5249,7 @@ function cuBendStep(pc, dt) {
 }
 
 /* --- sanding --- */
+const _cuS = new THREE.Vector3(), _csq = new THREE.Quaternion();
 function cuSandUpdate(dt) {
   const sp = cu.sandO, pc = cu.wire, moving = sp.held || sp.desk || cu.rubHold;
   if (cu.rubHold && !sp.held && !sp.desk && (pc.loc === 'bench' || pc.loc === 'board') && !pc.bend && !pc.o.anim) { // automatic rubbing from the bar button
@@ -5259,17 +5260,19 @@ function cuSandUpdate(dt) {
     sp.anim = null; sp.root.position.copy(lp); sp.root.quaternion.copy(pc.o.root.quaternion);
     cu.rubbing = true;
   } else if (cu.rubbing && !cu.rubHold) { cu.rubbing = false; if (!sp.held && !sp.desk) settle(sp); }
-  const c = sp.root.position;
-  if (!moving || !cu.lastSp || pc.bend || !(pc.loc === 'bench' || pc.loc === 'board') || pc.o.held || pc.o.desk || pc.o.anim) { cu.lastSp = moving ? c.clone() : null; return; }
-  const mv = c.distanceTo(cu.lastSp); cu.lastSp.copy(c); if (mv < 1e-5 || mv > 0.06) return;
+  const both = pc.o.held && sp.held, c = sp.root.position, inHand = !!pc.o.held;
+  if ((!moving && !(pc.o.held && sp.root)) || pc.bend || !(pc.loc === 'bench' || pc.loc === 'board' || (pc.loc === 'held' && inHand)) || pc.o.desk || pc.o.anim) { cu.lastSp = null; return; }
+  /* what counts is how the sandpaper moves along the wire, so either hand may do the moving */
+  const lc = _cuS.copy(c); if (inHand) { lc.sub(pc.o.root.position).applyQuaternion(_csq.copy(pc.o.root.quaternion).invert()); } if (!cu.lastSp || cu.lastIn !== inHand) { cu.lastIn = inHand; cu.lastSp = lc.clone(); return; }
+  const mv = lc.distanceTo(cu.lastSp); cu.lastSp.copy(lc); if (mv < 1e-5 || mv > 0.06) return;
   // nearest wire point (lab coordinates)
   const inv = _cm.copy(pc.o.root.matrixWorld).premultiply(labInv); let bd = 1, bi = -1;
   for (let i = 0; i < CU_NP; i += 2) { _cv.copy(pc.pts[i]).applyMatrix4(inv); const d = _cv.distanceTo(c); if (d < bd) { bd = d; bi = i; } }
-  if (bd > 0.013) return;
+  if (bd > (both ? 0.02 : 0.013)) return;
   const s0 = bi / (CU_NP - 1) * CU_L; let gain = 0;
   for (let b = 0; b < CU_SB; b++) { const sb = (b + 0.5) / CU_SB * CU_L, k = 1 - Math.abs(sb - s0) / 0.022; if (k <= 0 || pc.sand[b] >= 1) continue; const add = Math.min(1 - pc.sand[b], mv / 0.16 * k); pc.sand[b] += add; gain += add; }
   if (gain > 0) {
-    if (performance.now() - (cu.lastScratch || 0) > 85) { cu.lastScratch = performance.now(); tone(170 + rand() * 140, 110, 0.05, 0.022, 'sawtooth'); if (sp.held) haptic(sp.held, 0.15, 12); }
+    if (performance.now() - (cu.lastScratch || 0) > 85) { cu.lastScratch = performance.now(); tone(170 + rand() * 140, 110, 0.05, 0.022, 'sawtooth'); for (const h of [sp.held, pc.o.held]) if (h && h.source) haptic(h, 0.15, 12); }
     if (performance.now() - (cu.lastTex || 0) > 70) { cu.lastTex = performance.now(); cuWireTex(pc); }
     const avg = pc.sand.reduce((a, b) => a + b, 0) / CU_SB;
     if (!cu.sandMsg && avg > 0.06) { cu.sandMsg = 1; log('구리줄 겉의 산화막이 벗겨지며 반짝이는 구리색이 드러나요'); }
@@ -6788,7 +6791,7 @@ function caDust(k) { if (!ca.mask && !ca.dustMsg && k === 'CaO') { ca.dustMsg = 
 function caVesselDrop(v) {
   const o = v.o, p = o.root.position; v.squeeze = false; v.pourT = 0;
   // a small beaker set into the heat container
-  if (v.inner) { const O = ca.outer; if (O && isShown(O.o.root) && !O.o.held && caUpright(O)) { const m = caMouth(O, V3()); if (Math.hypot(p.x - m.x, p.z - m.z) < O.R * 0.8 && p.y < m.y + 0.08) { recordUndo('작은 비커를 발열 용기에 넣기'); caNest(v, O); return; } } }
+  if (v.inner) { const O = ca.outer; if (O && isShown(O.o.root) && caUpright(O)) { const m = caMouth(O, V3()); if (Math.hypot(p.x - m.x, p.z - m.z) < O.R * 0.8 && p.y < m.y + 0.08) { recordUndo('작은 비커를 발열 용기에 넣기'); caNest(v, O); return; } } }
   // on the balance pan
   const B = ca.bal; if (Math.hypot(p.x - B.x, p.z - B.z) < 0.05 && p.y < 0.12) { o.free = false; animTo(o, V3(B.x, B.top + (v.cyl ? 0.006 : 0), B.z), new THREE.Quaternion().setFromAxisAngle(UP, -0.4), 0.25, () => { v.onBal = true; caChanged(); }); return; }
   // back to its own place (the cylinder refills there)
@@ -6841,7 +6844,7 @@ function caRodDrop() { const o = ca.rod.o, tip = tipLab(o), v = caVesselAt(V3(ti
 /* ---- spatula ---- */
 function caSpatDesk(o) {
   const h = rayToPlane(0); if (!h) return; let y = 0.03;
-  for (const J of ca.jars) if (isShown(J.o.root) && !J.o.held && Math.hypot(h.x - J.o.root.position.x, h.z - J.o.root.position.z) < J.R) y = J.o.root.position.y + 0.02;
+  for (const J of ca.jars) if (isShown(J.o.root) && Math.hypot(h.x - J.o.root.position.x, h.z - J.o.root.position.z) < J.R) y = J.o.root.position.y + 0.02;
   const t = caVesselAt(V3(h.x, 0.05, h.z), null); if (t) { const m = caMouth(t, V3()); h.x = m.x; h.z = m.z; y = m.y + 0.004; }
   h.y = y; o.root.quaternion.setFromEuler(new THREE.Euler(-0.32, 0, 0)); o.root.position.copy(h).sub(o.tip.clone().applyQuaternion(o.root.quaternion));
 }
@@ -6859,7 +6862,7 @@ function caEggDrop(e) {
 }
 function caLidDrop() {
   const L = ca.lidO, p = L.o.root.position, O = ca.outer;
-  if (O && isShown(O.o.root) && !O.o.held) { const m = caMouth(O, V3()); if (Math.hypot(p.x - m.x, p.z - m.z) < 0.05 && p.y < m.y + 0.1) { recordUndo('뚜껑 덮기'); O.lid = L; ca.lidUsed = true; caAttach(L.o, O, V3(0, O.H + 0.002, 0), new THREE.Quaternion()); log('발열 용기에 뚜껑을 덮었어요. 열이 덜 빠져나가요'); return; } }
+  if (O && isShown(O.o.root) && caUpright(O)) { const m = caMouth(O, V3()); if (Math.hypot(p.x - m.x, p.z - m.z) < 0.05 && p.y < m.y + 0.1) { recordUndo('뚜껑 덮기'); O.lid = L; ca.lidUsed = true; caAttach(L.o, O, V3(0, O.H + 0.002, 0), new THREE.Quaternion()); log('발열 용기에 뚜껑을 덮었어요. 열이 덜 빠져나가요'); return; } }
   restFree(L.o, { lie: false });
 }
 function caFoilDrop() {
@@ -7525,8 +7528,10 @@ function moSwabDrop(S) {
 }
 function moCut() {
   const W = mo.whole, c = W.root.position.clone(), a = V3(1, 0, 0).applyQuaternion(W.root.quaternion); a.y = 0; if (a.lengthSq() < 1e-4) a.set(1, 0, 0); a.normalize();
-  recordUndo('면봉 자르기'); moDrop(W); W.root.visible = false; mo.cut = true;
+  recordUndo('면봉 자르기'); const st = W.held; moDrop(W); W.root.visible = false; mo.cut = true;
   mo.halves.forEach((S, i) => { const s = i ? -1 : 1, o = S.o; o.root.visible = true; o.anim = null; o.root.position.copy(c).addScaledVector(a, s * 0.032); o.root.position.y = Math.max(o.root.position.y, 0.003); o.root.quaternion.setFromUnitVectors(V3(1, 0, 0), a.clone().multiplyScalar(s)); restFree(o, { lie: false }); });
+  if (st) { // the half on the side of the fingers stays in the hand, the other one falls
+    const f = handFrame(st); if (f) { const p = labLocal(V3().setFromMatrixPosition(f)), S = mo.halves.reduce((a, b) => a.o.root.position.distanceTo(p) < b.o.root.position.distanceTo(p) ? a : b); S.o.free = false; grab(st, S.o, f, false, st.grabBtn); } }
   mo.scis.snap = 1; tone(2400, 1600, 0.05, 0.07, 'square'); tone(1800, 1200, 0.04, 0.05, 'square', 0.06); log('면봉을 가위로 반으로 잘랐어요. 솜 쪽이 앞으로 가게 빨대에 넣어요', true); moChanged();
 }
 function moPushCls(vp) { return vp < 0.18 ? '천천히' : vp >= 0.3 ? '빠르게' : '보통'; }
@@ -8602,7 +8607,7 @@ function ioObjDist(O, p) { const o = O.o; const a = ioLab(o.root, o.seg[0], _iov
 function ioTester1Y(x, z) { const p = V3(x, 0.01, z); for (const O of io.objs) if (isShown(O.o.root) && ioObjDist(O, p.setY(O.o.root.position.y)) < O.rad + 0.004) return O.o.root.position.y + 0.0012; return 0.03; }
 function ioTest1(T, dt) {
   const o = T.o; let b = 0, hit = null;
-  if (o.held || o.desk) { const t = ioTip(o); for (const O of io.objs) { if (!isShown(O.o.root) || O.o.held || O.o.desk) continue; if (ioObjDist(O, t) < O.rad + 0.0045) { hit = O; break; } } }
+  if (o.held || o.desk) { const t = ioTip(o); for (const O of io.objs) { if (!isShown(O.o.root) || O.o.desk) continue; if (ioObjDist(O, t) < O.rad + 0.0045) { hit = O; break; } } }
   if (hit) b = hit.k === 'si' ? ioSiB(hit.T) : hit.b * (1 - Math.max(0, hit.T - 20) * 0.0008);
   ioLed(T, b, dt);
   if (hit && hit === T.target) { T.dwell += dt; if (T.dwell > 0.45 && !T.logged) { T.logged = true; ioObs1(hit, b); } } else { T.target = hit; T.dwell = 0; T.logged = false; }
@@ -9115,8 +9120,13 @@ function buildDx0(L0) {
     o.canSqueeze = () => dx.S.tubes[i].nozzle; o.dropper = T; T.squeeze = false;
     o.deskFn = () => dxDeskTool(o, dxFlipQ, (hx, hz) => dxTubeTipY(hx, hz));
     o.settle = () => { T.sq = false; const p = o.root.position; if (Math.hypot(p.x - x, p.z - T.z) < 0.03 && p.y < 0.25) { o.free = false; animTo(o, o.homeP.clone(), o.homeQ.clone(), 0.3); } else restFree(o, { lie: false, q: new THREE.Quaternion() }); };
+    { const cr = new THREE.Group(), cm = new THREE.Mesh(nz.geometry, new THREE.MeshPhysicalMaterial({ color: 0xcfe4f2, roughness: 0.3, transparent: true, opacity: 0.95, side: THREE.DoubleSide })), hit = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.026, 12), new THREE.MeshBasicMaterial({ visible: false })); hit.position.y = 0.012; hit.userData.noRest = true; cm.castShadow = true; cr.add(cm, hit);
+      const co = dxTool(L0, 'dxcap', cr, [cm, hit], V3(0.02 + i * 0.026, 0.0005, DX0.tubeZ), new THREE.Quaternion(), { seg: [V3(0, 0.002, 0), V3(0, 0.02, 0)], anchor: V3(0, 0.008, 0), lie: false, stand: true, pickMsg: '노즐 뚜껑을 들었어요. 튜브 입구에 끼워요' });
+      co.deskFn = () => { const h = rayToPlane(0.06); if (!h) return; cr.quaternion.identity(); let y = 0.03; for (const q of dx.tubes) if (Math.hypot(h.x - q.o.root.position.x, h.z - q.o.root.position.z) < 0.016) { h.x = q.o.root.position.x; h.z = q.o.root.position.z; y = q.o.root.position.y + 0.05; } cr.position.set(clamp(h.x, -0.6, 0.6), y, clamp(h.z, -0.42, 0.26)); };
+      co.settle = () => { if (dxCapFit(co, 0.022)) return; restFree(co, { lie: false, q: new THREE.Quaternion() }); }; T.cap = { o: co }; }
     return T;
   });
+  cuFlatLabel(L0, '노즐 뚜껑', '', 0.046, DX0.tubeZ + 0.026, 0.045);
   cuFlatLabel(L0, '추출 용액 튜브', '면봉을 넣고 10번 돌려요', DX0.tubeX + DX0.tubeDx, DX0.tubeZ + 0.05, 0.07);
   // test cassettes
   dx.kits = [0, 1, 2].map(i => {
@@ -9158,7 +9168,7 @@ function dxSwab0(dt) {
       if (!W.p) { recordUndo(`${v.p.name} 시료 채취`); W.p = v.p.k; }
       const before = W.load; W.load = Math.min(1, W.load + twirl / 2.2); if (before < 1 && W.load >= 1) { tick(1); log(`${v.p.name}의 시료를 면봉에 충분히 묻혔어요 (10번 돌림)`, true); dxChanged(); }
       continue; }
-    for (const T of dx.tubes) { if (dxActive(T.o)) continue; const m = dxLab(T.o.root, T.mouth); if (Math.hypot(t.x - m.x, t.z - m.z) < 0.0065 && t.y < m.y - 0.012) {
+    for (const T of dx.tubes) { if (T.o.desk) continue; const m = dxLab(T.o.root, T.mouth); if (Math.hypot(t.x - m.x, t.z - m.z) < 0.0065 && t.y < m.y - 0.012) {
       const U = dx.S.tubes[T.i]; if (U.nozzle) { dxWarn('노즐을 끼운 튜브에는 면봉을 넣을 수 없어요'); break; }
       if (!W.p) { dxWarn('면봉에 아직 시료가 없어요. 먼저 환자 시료를 채취해요'); break; }
       if (U.p && U.p !== W.p && !U.mixMsg) { U.mixMsg = true; U.mix = true; dxWarn('한 튜브에 두 사람의 시료가 섞였어요'); }
@@ -9168,6 +9178,14 @@ function dxSwab0(dt) {
       if (U.ext >= 1 && !U.extMsg) { U.extMsg = true; tick(1); log(`추출 용액 ${T.i + 1}에서 면봉을 10번 돌렸어요. 면봉을 빼서 버려요`, true); dxChanged(); }
       break; } }
   }
+}
+function dxCapFit(co, d) { // any cap fits any tube
+  for (const T of dx.tubes) { if (dx.S.tubes[T.i].nozzle || co.root.position.distanceTo(dxLab(T.o.root, V3(0, 0.049, 0))) > d || V3(0, 1, 0).applyQuaternion(T.o.root.quaternion).y < 0.3) continue; const Q = dx.tubes.find(q => q.cap.o === co), c = T.cap; T.cap = Q.cap; Q.cap = c; if (dxCapOn(T)) { dxDrop(co); return true; } }
+  return false;
+}
+function dxCapOn(T) {
+  const U = dx.S.tubes[T.i]; if (U.nozzle) return false; if (dx.swabs.some(sw => { if (!isShown(sw.o.root)) return false; const t = tipLab(sw.o), m = dxLab(T.o.root, T.mouth); return Math.hypot(t.x - m.x, t.z - m.z) < 0.007 && t.y < m.y; })) { dxWarn('면봉을 먼저 빼고 노즐 뚜껑을 끼워요'); return false; }
+  recordUndo('노즐 끼우기'); U.nozzle = true; T.cap.o.root.visible = false; tick(0.8); log(`추출 용액 ${T.i + 1}에 노즐 뚜껑을 끼웠어요. 거꾸로 들고 키트의 S 창에 짜요${U.ext < 0.3 ? '. 그런데 아직 시료가 녹아 있지 않아요' : ''}`, true); dxChanged(); return true;
 }
 function dxTubeDrop(T) {
   const U = dx.S.tubes[T.i], o = T.o, t = tipLab(o), body = o.root.position;
@@ -9210,9 +9228,10 @@ function dxUpdate0(dt) {
   if (dx.gears.some(g => dxActive(g.o)) && !dx.S.gear) dxWear();
   dxSwab0(dt);
   for (const T of dx.tubes) { const U = dx.S.tubes[T.i];
-    if (dxActive(T.o) && !U.nozzle) { if (dx.swabs.some(sw => { if (!isShown(sw.o.root)) return false; const t = tipLab(sw.o), m = dxLab(T.o.root, T.mouth); return Math.hypot(t.x - m.x, t.z - m.z) < 0.007 && t.y < m.y; })) { dxDrop(T.o); dxWarn('면봉을 먼저 빼고 튜브를 들어요'); continue; }
-      if (U.ext < 0.3) { if (!T.hint) { T.hint = true; log(`추출 용액 ${T.i + 1}에는 아직 시료가 없어요. 받침대에 꽂힌 튜브에 면봉을 넣고 10번 돌려요`, true); } }
-      else { recordUndo('노즐 끼우기'); U.nozzle = true; tick(0.8); log(`추출 용액 ${T.i + 1}에 노즐 뚜껑을 끼웠어요. 거꾸로 들고 키트의 S 창에 짜요`, true); dxChanged(); } }
+    const cap = T.cap.o; cap.root.visible = !U.nozzle;
+    if (dxActive(T.o) && !U.nozzle) { if (dx.swabs.some(sw => { if (!isShown(sw.o.root) || dxActive(sw.o)) return false; const t = tipLab(sw.o), m = dxLab(T.o.root, T.mouth); return Math.hypot(t.x - m.x, t.z - m.z) < 0.007 && t.y < m.y; })) { dxDrop(T.o); dxWarn('면봉을 먼저 빼고 튜브를 들어요'); continue; }
+      if (T.o.desk && U.ext >= 0.3) dxCapOn(T); else if (!T.hint) { T.hint = true; log(U.ext < 0.3 ? '한 손에 튜브를 든 채로 다른 손의 면봉을 넣고 10번 돌려도 돼요' : '다른 손으로 노즐 뚜껑을 집어 튜브 입구에 끼워요', true); } }
+    if (!U.nozzle && dxActive(cap)) dxCapFit(cap, 0.014);
     T.nz.visible = U.nozzle; T.lq.scale.y = Math.max(0.05, U.vol / 10); T.lq.position.y = 0.002 + 0.011 * Math.max(0.05, U.vol / 10);
     T.lq.material.color.setRGB(0.86, 0.93 - Math.min(0.08, U.ag * 0.05), 1 - Math.min(0.15, U.ag * 0.1)); }
   for (const sw of dx.swabs) { const W = dx.S.swabs[sw.i]; sw.headMat.color.setRGB(1, 1 - W.load * 0.06, 1 - W.load * 0.2); }
@@ -9628,7 +9647,7 @@ dx.bar = () => {
 dx.barAction = id => { if (id === 'put') deskDrop(); else if (id === 'lid') dxLid(!dx.S.s2.lidOpen); else if (id === 'go') dxPcrStart(); else if (id === 'ns') dxNewStrip(false); else if (id === 'ns2') dxNewStrip(true); else if (id === 'new') dxNew(); };
 dx.hold = (id, on) => { if (id === 'drop' && deskObj) setSqueeze(deskObj, on); };
 dx.needShadow = () => false;
-dx.help = ['<b>초급</b>: 마스크·장갑을 집어 착용해요. 면봉을 환자 시료 튜브에 넣고 돌려 채취한 뒤, 추출 용액 튜브에 넣고 10번 돌려요. 면봉은 폐기물 통에 버리고, 튜브를 들면 노즐이 끼워져요. 거꾸로 들어 키트의 S 창에 3~4방울 짜고, 판정 기록판에서 시간을 빠르게 해 15분 뒤 판정해요.',
+dx.help = ['<b>초급</b>: 마스크·장갑을 집어 착용해요. 면봉을 환자 시료 튜브에 넣고 돌려 채취한 뒤, 추출 용액 튜브에 넣고 10번 돌려요. 면봉은 폐기물 통에 버리고, 한 손에 튜브를 들고 다른 손으로 노즐 뚜껑을 끼워요. 거꾸로 들어 키트의 S 창에 3~4방울 짜고, 판정 기록판에서 시간을 빠르게 해 15분 뒤 판정해요.',
   '<b>중급</b>: 세 항체 스포이트로 결합 패드·검사선(T)·대조선(C)에 항체를 한 방울씩 놓아요. 그다음 시료 스포이트로 왼쪽 시료 패드에 떨어뜨리면 시료가 스며 이동해요. 입자 모형 화면에서 [같은 항체 배치로 새 스트립]을 눌러 다른 시료도 흘려 봐요.',
   '<b>고급</b>: 장갑을 끼고 PCR 튜브 4개에 PCR 혼합액·프라이머를 한 방울씩, 시료 A·B·C·증류수를 하나씩 넣어요. 뚜껑을 열고 튜브를 기계 홈에 넣은 뒤 뚜껑을 닫고 시작해요. 결합 온도나 프라이머를 바꿔 다시 돌려 봐도 좋아요.',
   '스포이트·추출 용액 튜브: 손은 꼬집기, 컨트롤러는 다른 버튼, 마우스는 스페이스(또는 아래 [한 방울 짜기])를 누를 때마다 한 방울씩 나와요. 되돌리기: Ctrl+Z'];

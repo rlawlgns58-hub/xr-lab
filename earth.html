@@ -1982,7 +1982,7 @@ function buildTools() {
 }
 
 /* ---------- desktop carry helpers ---------- */
-function overBeaker(p, pad = 0) { const b = deep.bk.root.position; return !deep.bk.held && !deep.bk.desk && Math.hypot(p.x - b.x, p.z - b.z) < BK.ri + pad; }
+function overBeaker(p, pad = 0) { const b = deep.bk.root.position; return !deep.bk.desk && (!deep.bk.held || upTilt(deep.bk) < 0.5) && Math.hypot(p.x - b.x, p.z - b.z) < BK.ri + pad; }
 function overDish(p) { const d = deep.dish.position; return Math.hypot(p.x - d.x, p.z - d.z) < 0.04; }
 function overIce(p) { const d = deep.iceBowl.position; return Math.hypot(p.x - d.x, p.z - d.z) < 0.04; }
 function inTankXZ(p, pad = 0.004) { return p.x > DS.X0 + pad && p.x < DS.X0 + DS.L - pad && Math.abs(p.z - DS.Z) < DS.D / 2 - pad; }
@@ -2030,7 +2030,7 @@ function pourPoint(o) {
   return lpos(o, o.tipL).clone();
 }
 function pourTargetAt(p, src) {
-  if (src.kind !== 'beaker' && overBeaker(p, -0.004)) return { k: 'beaker', rimY: BK.h, surf: BK.h * 0.1 + deep.b.vol / BK.area / 100 };
+  if (src.kind !== 'beaker' && overBeaker(p, -0.004)) return { k: 'beaker', rimY: deep.bk.root.position.y + BK.h, surf: deep.bk.root.position.y + BK.h * 0.1 + deep.b.vol / BK.area / 100 };
   if (inCompXZ(p)) return { k: 'comp', rimY: DS.TOP, surf: DS.CY0 + deep.comp.vol * 1e-6 / DS.CA };
   if (inTankXZ(p) && p.x > DS.CX1 + 0.004) return { k: 'tank', rimY: DS.TOP, surf: DS.TB + deep.tank.level / 100 };
   return null;
@@ -2056,9 +2056,10 @@ function maxRate(o) { return o.kind === 'jug' ? 230 : 70; } // mL/s
 function updatePouring(o, dt) {
   const tilt = upTilt(o), p = pourPoint(o);
   let rate = 0, tgt = null;
-  const pouringPose = tilt > 0.8 || (o.desk && o.dTilt > 0.55);
+  /* a full beaker runs over at a small slope, a nearly empty one has to be tipped far */
+  const th0 = o.kind === 'beaker' ? clamp(Math.atan2(BK.h - deep.b.vol / BK.area / 100, BK.ri) - 0.05, 0.3, 1.3) : 0.8, pouringPose = tilt > th0 || (o.desk && o.dTilt > 0.55);
   if (pouringPose) {
-    const k = o.desk ? clamp((o.dTilt - 0.55) / 0.4, 0, 1) : clamp((tilt - 0.8) / 0.75, 0, 1);
+    const k = o.desk ? clamp((o.dTilt - 0.55) / 0.4, 0, 1) : clamp((tilt - th0) / 0.75, 0, 1);
     rate = maxRate(o) * k;
     if (o.kind === 'beaker') rate = Math.min(rate, deep.b.vol / dt);
     tgt = pourTargetAt(p, o);
@@ -2138,7 +2139,7 @@ function addSalt() {
 function dyeDrop() {
   const o = deep.dropper; o.squish = 1;
   const t = lpos(o, o.tipL);
-  if (!overBeaker(t, -0.006) || t.y > BK.h + 0.08) { warnOnce('dd', '스포이트를 비커 입구 위로 가져가서 짜요'); return; }
+  if (!overBeaker(t, -0.006) || t.y > deep.bk.root.position.y + BK.h + 0.08) { warnOnce('dd', '스포이트를 비커 입구 위로 가져가서 짜요'); return; }
   if (deep.b.vol < 50) { warnOnce('dw', '비커에 물을 먼저 담아요'); return; }
   recordUndo('색소 넣기'); deep.b.dye += 1; deep.recipe.drops += 1; deep.b.mix *= deep.b.dye > 1 ? (deep.b.dye - 1) / deep.b.dye : 0;
   spawnFall(t, 0x2b54c9); plink(1.2); log(`파란색 색소 ${deep.b.dye}방울`, true); checkMissions(); markScreens();
@@ -2226,7 +2227,7 @@ deep.update = function (dt, now) {
   const tg = this.tongs, tt = lpos(tg, tg.tipL).clone();
   if (tg.held || tg.desk) {
     if (!tg.hasIce && overIce(tt) && tt.y < 0.03) { tg.hasIce = true; tg.cube.visible = true; tick(1.0); }
-    if (tg.hasIce && overBeaker(tt, -0.008) && tt.y < BK.h + 0.03) { tg.dwell = (tg.dwell || 0) + dt; if (tg.dwell > 0.25) { tg.dwell = 0; if (addIce()) { tg.hasIce = false; tg.cube.visible = false; } } } else tg.dwell = 0;
+    if (tg.hasIce && overBeaker(tt, -0.008) && tt.y < deep.bk.root.position.y + BK.h + 0.03) { tg.dwell = (tg.dwell || 0) + dt; if (tg.dwell > 0.25) { tg.dwell = 0; if (addIce()) { tg.hasIce = false; tg.cube.visible = false; } } } else tg.dwell = 0;
   }
   // dropper bulb
   const dr = this.dropper; dr.squish = Math.max(0, (dr.squish || 0) - dt * 6); dr.bulb.scale.set(1 + 0.15 * dr.squish, 1.6 * (1 - 0.2 * dr.squish), 1 + 0.15 * dr.squish);
@@ -2234,10 +2235,10 @@ deep.update = function (dt, now) {
   const rd = this.rod;
   if (rd.held || rd.desk) {
     const e1 = lpos(rd, rd.tipL).clone(), e2 = lpos(rd, rd.tipL2).clone(), e = e1.y < e2.y ? e1 : e2;
-    const surfY = 0.003 + b.vol / BK.area / 100;
+    const bkP = this.bk.root.position, surfY = bkP.y + 0.003 + b.vol / BK.area / 100;
     if (overBeaker(e, -0.002) && e.y < surfY && b.vol > 20) {
       if (this.autoStir) { const a = now / 160; const bp = this.bk.root.position; e.set(bp.x + Math.cos(a) * 0.016, 0.012, bp.z + Math.sin(a) * 0.016); if (rd.desk) { rd.root.quaternion.setFromEuler(_de.set(0.12, 0, -0.1)); const t = rd.tipL.clone().applyQuaternion(rd.root.quaternion); rd.root.position.set(e.x - t.x, e.y - t.y, e.z - t.z); } }
-      if (rd.lastE) { const d = e.distanceTo(rd.lastE); if (d < 0.03) stir(d); }
+      if (this.bk.held) e.sub(bkP); if (rd.lastE) { const d = e.distanceTo(rd.lastE); if (d < 0.03) stir(d); }
       rd.lastE = (rd.lastE || V3()).copy(e);
     } else rd.lastE = null;
   }
