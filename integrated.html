@@ -247,7 +247,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { XRHandMeshModel } from 'three/addons/webxr/XRHandMeshModel.js';
 import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
-import { initNote } from './note.js?v=0aa367d2';
+import { initNote } from './note.js?v=43cf8dce';
 {
 const $ = s => document.querySelector(s);
 const FONT = `'Noto Sans KR', system-ui, 'Apple SD Gothic Neo', sans-serif`;
@@ -2224,7 +2224,7 @@ em.actions = () => {
   if (lv >= 1) a.push({ id: 'e-turns', label: `코일 ${em.turns}회`, click: cycleTurns });
   if (lv >= 2) a.push({ id: 'e-double', label: `자석 ${em.double ? 2 : 1}개`, on: em.double, click: toggleDouble });
   a.push({ id: 'e-hint', label: '전류 방향 보기', on: em.hint, click: () => { em.hint = !em.hint; renderBar(); } });
-  if (lv >= 1) a.push({ id: 'e-field', label: '자기력선', on: em.field, click: () => { em.field = !em.field; renderBar(); } });
+  a.push({ id: 'e-field', label: '자기력선', on: em.field, click: () => { em.field = !em.field; renderBar(); } });
   if (lv === 0) a.push({ id: 'e-flip', label: '자석 뒤집기', click: flipMagnet }, { id: 'center', label: renderer.xr.isPresenting ? '자리 맞추기' : '시점 초기화', click: recenter });
   return a;
 };
@@ -2233,7 +2233,7 @@ em.bar = () => {
   if (lv >= 1) b.push({ id: 'turns', label: `코일 ${em.turns}회` });
   if (lv >= 2) b.push({ id: 'double', label: `자석 ${em.double ? 2 : 1}개`, pressed: em.double });
   b.push({ id: 'hint', label: '전류 방향 보기', pressed: em.hint });
-  if (lv >= 1) b.push({ id: 'field', label: '자기력선', pressed: em.field });
+  b.push({ id: 'field', label: '자기력선', pressed: em.field });
   return b;
 };
 em.barAction = id => { if (id === 'flip') flipMagnet(); else if (id === 'turns') cycleTurns(); else if (id === 'double') toggleDouble(); else if (id === 'hint') em.hint = !em.hint; else if (id === 'field') em.field = !em.field; markScreens(); };
@@ -3957,8 +3957,15 @@ function fallCloseShot(s) {
   log(`촬영 ${s.id} 완료 · ${parts.join(' · ')}${both ? ' → 동시에 떨어졌어요!' : ''}`, true);
   chime(); fallStartReplay(s); checkMissions(); markScreens();
 }
-function fallStartReplay(s) { if (!s) return; fall.replay = { s, t: 0, sp: 0.2, flash: 0 }; fall.ghostN = 0; fall.ghosts.count = 0; fall.lines.geometry.setDrawRange(0, 0); fall.lineN = 0; fall.linePts = []; }
-function fallEndReplay() { for (const k in fall.rballs) fall.rballs[k].visible = false; fall.replay = null; }
+function fallStartReplay(s) { if (!s) return; if (!fall.arrowSaid) { fall.arrowSaid = true; log('느린 화면이에요. 파란 화살표는 수평 속도, 빨간 화살표는 연직 속도예요', true); } fall.replay = { s, t: 0, sp: 0.2, flash: 0 }; fall.ghostN = 0; fall.ghosts.count = 0; fall.lines.geometry.setDrawRange(0, 0); fall.lineN = 0; fall.linePts = []; }
+/* slow motion shows what the eye cannot see: the horizontal part of the velocity stays the same (blue) while the vertical part grows (red). 5 cm for each m/s */
+function fallArrows(r, m, p, down) {
+  const A = fall.arrows || (fall.arrows = {}), a = A[r.fk] || (A[r.fk] = ['#2f6fe0', '#d2452f'].map(c => { const g = new THREE.Group(), mt = new THREE.MeshBasicMaterial({ color: c, toneMapped: false }), s = new THREE.Mesh(new THREE.CylinderGeometry(0.0022, 0.0022, 1, 12), mt), h = new THREE.Mesh(new THREE.ConeGeometry(0.0065, 0.016, 18), mt); g.add(s, h); g.userData = { s, h }; m.parent.add(g); return g; }));
+  const q = fallAt(r, p[0] - 0.02) || p, dt = p[0] - q[0], v = dt > 1e-4 ? [(p[1] - q[1]) / dt, (p[2] - q[2]) / dt] : [r.v0.x, r.v0.y];
+  a.forEach((g, i) => { const L = Math.abs(v[i]) * 0.05, e = Math.sign(v[i]) || 1; g.visible = !down && L > 0.006; if (!g.visible) return; g.position.copy(m.position); g.rotation.z = i ? e > 0 ? 0 : Math.PI : -e * Math.PI / 2; g.userData.s.scale.y = L; g.userData.s.position.y = L / 2; g.userData.h.position.y = L + 0.008; });
+}
+const fallArrowsOff = () => { for (const k in fall.arrows || {}) for (const g of fall.arrows[k]) g.visible = false; };
+function fallEndReplay() { fallArrowsOff(); for (const k in fall.rballs) fall.rballs[k].visible = false; fall.replay = null; }
 function fallLastShot() { return fall.view || fall.shots[fall.shots.length - 1] || null; }
 function fallAt(r, t) { // interpolated sample of a record at time t (clamped to landing)
   const P = r.pts; if (!P.length) return null; if (t <= P[0][0]) return P[0];
@@ -4035,7 +4042,7 @@ fall.update = function (dt, now) {
     const end = Math.max(...R.s.bodies.map(r => r.landT != null ? r.landT : r.pts[r.pts.length - 1][0]));
     for (const r of R.s.bodies) {
       const m = this.rballs[r.fk], p = fallAt(r, Math.min(R.t, r.landT != null ? r.landT : 99));
-      if (p) { m.visible = true; m.position.set(p[1], p[2], p[3]); }
+      if (p) { m.visible = true; m.position.set(p[1], p[2], p[3]); fallArrows(r, m, p, r.landT != null && R.t > r.landT); }
     }
     const k = Math.floor(R.t / FALL.dS + 1e-6);
     while (R.flash <= k && R.flash * FALL.dS <= end + 1e-6) { fallFlash(R.s, R.flash); R.flash++; }
@@ -11816,6 +11823,39 @@ osx.restore = s => { for (const o of osx.grabs) { osDropHeld(o); o.anim = null; 
 
 const EXPS = { scale: ms, sel: nsx, osm: osx, fall, mom: mo, enz: ez, spec, bond: cb, sil: si, dna: dn, ion: io, ox, cao: ca, cu, ab, acid, em, gen, esc: xg, dx };
 const LVMAP = { fall: FALL_LV, mom: MO_LV, spec: SPEC_LV, ion: IO_LV, dx: DX_LV, enz: EZ_LV, bond: CB_LV, sil: SI_LV, dna: DN_LV, scale: MS_LV, sel: NS_LV, osm: OS_LV, ox: OX_LV, cao: CA_LV, cu: CU_LV, ab: AB_LV, acid: ACID_LV, em: EM_LV, gen: GEN_LV, esc: ESC_LV };
+
+/* ================= 입자 돋보기: 그릇마다 지금 들어 있는 입자의 양(mmol) =================
+   The lens of the notebook (note.js) asks the experiment what is in the vessel it looks at. Every amount comes from the same numbers
+   that drive the colours, gases and currents, so mixing and reacting show up at once. grid: a dry crystal, its ions stay in their places */
+const lensWell = (w, name, q) => ({ k: 'w' + w.j, name, p: V3(w.x, P.rimY, w.z), r: 0.013, ml: Math.max(0.05, w.vol), T: w.T ?? 21, ...q });
+Object.defineProperty(acid, 'lens', { get: () => () => wells.filter(w => w.vol > 0).map(w => {
+  const h = w.nH * 1e3, o = w.nOH * 1e3, cl = w.n.HCl * DROP_ML * RMAP.HCl.acid, na = w.n.NaOH * DROP_ML * RMAP.NaOH.base, L = [['H', h], ['OH', o], ['Cl', cl], ['Na', na]].filter(q => q[1] > 1e-6);
+  return lensWell(w, `${w.j + 1}번 홈`, { list: L, ...(state.level === 2 ? { n: 24 } : {}), note: !L.length ? '지시약만 들어 있어요' : cl && na ? h < 1e-4 && o < 1e-4 ? 'H⁺과 OH⁻이 모두 만나 물이 되었어요' : h > o ? 'OH⁻은 모두 물이 되고 H⁺이 남았어요' : 'H⁺은 모두 물이 되고 OH⁻이 남았어요' : cl ? '염산은 H⁺과 Cl⁻으로 나뉘어 있어요' : 'NaOH는 Na⁺과 OH⁻으로 나뉘어 있어요' });
+}) });
+const AB_LENS = { HCl: ['H', 'Cl'], HCl01: ['H', 'Cl'], NaOH: ['OH', 'Na'], KOH: ['OH', 'K'] };
+Object.defineProperty(ab, 'lens', { get: () => () => abWells.filter(w => w.vol > 0).map(w => {
+  const k = abDominant(w), r = abReg(k), c = abChem(w), V = w.vol, s = w.sp, f = (id, m) => [id, m], sol = w.solid && w.solid.kind, salt = s.cat * 1e3 / 2, L = []; let note = '';
+  if (AB_LENS[k]) { const [x, y] = AB_LENS[k], tot = V * r.c; if (x === 'H') { L.push(f('H', s.sa * 1e3), f(sol === 'Mg' ? 'Mg' : 'Ca', salt), f('Cl', tot)); note = salt > 0.002 ? (sol === 'Mg' ? 'Mg + 2H⁺ → Mg²⁺ + H₂' : 'CaCO₃ + 2H⁺ → Ca²⁺ + H₂O + CO₂') : '산은 물에 녹아 H⁺을 내놓아요'; } else { L.push(f('OH', s.sb * 1e3), f(y, tot)); note = '염기는 물에 녹아 OH⁻을 내놓아요'; } }
+  else if (r && r.type === 'wa') { const H = c.H * V, u = Math.max(0, s.wa * 1e3 - H), id = k === 'lem' ? 'Cit' : 'HA', an = k === 'lem' ? 'CitA' : 'A'; L.push(f(id, u), f('H', H), f(an, H + 2 * salt), f(sol === 'Mg' ? 'Mg' : 'Ca', salt)); note = salt > 0.002 ? '산이 반응하면 분자가 H⁺을 더 내놓아요' : '일부만 H⁺을 내놓고 나머지는 분자로 있어요'; }
+  else if (k === 'soap') { L.push(f('Soap', V * 0.05), f('Na', V * 0.05), f('OH', c.OH * V)); note = '비누가 물과 반응해 OH⁻이 조금 생겨요'; }
+  else if (k === 'sug') { L.push(f('Suc', V * 0.3)); note = '설탕은 이온이 되지 않고 분자로 녹아요'; } else note = '이온이 거의 없어요';
+  return lensWell(w, state.level === 1 && r ? r.conc : r ? r.name : '홈', { list: L.filter(q => q[1] > 1e-5), n: k === 'DW' ? 0 : 6 + Math.round(18 * Math.min(1, (r && r.c) || 0.3)), note });
+}) });
+Object.defineProperty(io, 'lens', { get: () => state.level !== 0 || !io.wells ? null : () => {
+  const ID = { sugar: ['Suc'], glu: ['Glc'], nacl: ['Na', 'Cl'], cacl2: ['Ca', 'Cl', 'Cl'] };
+  return io.wells.filter(w => ioWellKind(w)).map(w => {
+    const M = {}, wet = w.vol > 0.05; for (const k of IO_KINDS) { const g = wet ? w.diss[k] || 0 : w.solid[k] || 0; if (g > 1e-4) for (const id of ID[k]) M[id] = (M[id] || 0) + g / IO_SUB[k].M * 1e3; } const L = Object.entries(M), ion = (M.Na || 0) + (M.Ca || 0) > 0, ks = IO_KINDS.filter(k => (w.solid[k] || 0) + (w.diss[k] || 0) > 1e-4), nm = ks.length > 1 ? '섞인 홈' : ks.length ? IO_SUB[ks[0]].name : '증류수';
+    return { k: 'w' + w.j, name: `${nm}${ks.length ? wet ? ' 수용액' : ' 고체' : ''}`, p: V3(w.x, 0.016, w.z), r: 0.017, ml: Math.max(0.05, w.vol), list: L, n: wet ? 20 : 25, dry: !wet, grid: !wet && ks.length === 1, note: !wet ? ion ? '이온이 제자리에 묶여 있어 전류가 흐르지 않아요' : '전하를 띠지 않는 분자가 모여 있어요' : !L.length ? ks.length ? '아직 녹지 않았어요' : '이온이 거의 없어 전류가 흐르지 않아요' : ion ? '이온이 자유롭게 움직여 전류가 흘러요' : '분자로 녹아 전하를 나르지 못해요' };
+  });
+} });
+Object.defineProperty(cu, 'lens', { get: () => () => cu.dishes.filter(d => d.vol > 0.05 && isShown(d.g)).map((d, i) => {
+  const I = d.ions, q = [['Ag', I.Ag * 1e3], ['Cu', I.Cu * 1e3], ['Zn', I.Zn * 1e3]], ch = q[0][1] + 2 * (q[1][1] + q[2][1]), ag = (d.solIn.AgNO3 || 0) > 0;
+  return { k: 'd' + i, name: d.label ? d.label.t : '페트리 접시', p: V3(d.x, 0.01, d.z), r: d.R, ml: d.vol, list: [...q, ag ? ['NO3', ch] : ['SO4', ch / 2]].filter(z => z[1] > 1e-5), n: 24, note: ag && I.Cu > I.Ag * 0.01 && d.piece ? 'Ag⁺ 2개가 줄 때 Cu²⁺ 1개가 생겨요' : '' };
+}) });
+Object.defineProperty(ez, 'lens', { get: () => () => ez.tubes.map((T, i) => ({ T, U: ez.S.tubes[i] })).filter(q => q.U.vol > 0.1).map(({ T, U }) => {
+  const h = clamp(U.H / Math.max(U.vol, 0.1), 0, 1), on = U.pc && U.rate > 0.02; return { k: 't' + T.i, name: `시험관 ${T.t}`, p: ezLab(T.o.root, V3(0, 0.022, 0), V3()), r: 0.012, ml: U.vol, T: U.temp, list: [['H2O2', h * 18], ...(on ? [['O2', 3]] : [])].filter(q => q[1] > 0.4), n: Math.round(18 * h) + (on ? 3 : 0), note: h < 0.03 ? '과산화 수소가 모두 분해되었어요' : on ? '2H₂O₂ → 2H₂O + O₂. 효소는 줄지 않아요' : U.pc ? '분해가 거의 일어나지 않아요' : '' };
+}) });
+Object.defineProperty(osx, 'lens', { get: () => () => { const S = osx.S; if (!S || !S.film || !S.drops) return []; const t = osSlideTop(), lv = state.level, c = S.ext; return [{ k: 'sl', name: '세포 밖의 용액', p: V3(t.x, t.y + 0.004, t.z), r: 0.014, ml: 1, list: c > 0.01 ? lv ? [['Suc', c]] : [['Na', c / 2], ['Cl', c / 2]] : [], n: lv ? Math.max(2, Math.round(c * 26)) : Math.max(2, 2 * Math.round(c * 3.5)), note: c > OS.sapM ? '세포액보다 진해서 물이 세포 밖으로 나와요' : c > 0.01 ? '세포액보다 묽어서 물이 빠져나오지 않아요' : '물이 세포막을 지나 세포 안으로 들어가요' }]; } });
 
 /* ================= start / switch experiment ================= */
 function startExp(exp, level) {

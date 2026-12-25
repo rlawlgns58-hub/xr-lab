@@ -63,7 +63,7 @@ li.ok::before{content:'✓';color:var(--acc)}
 <section id="list" hidden></section>
 <div id="msg">보고서를 여는 중이에요…</div>
 <script type="module">
-import { noteGet, noteAll, notePut, noteDel, TAGS } from './note.js?v=0aa367d2';
+import { noteGet, noteAll, notePut, noteDel, TAGS } from './note.js?v=43cf8dce';
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const color = c => /^(#[0-9a-f]{3,8}|rgba?\([\d.,\s%]+\))$/i.test(String(c)) ? c : '#0e7a66'; // the address can be written by anyone: only plain colours get through
