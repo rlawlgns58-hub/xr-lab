@@ -521,3 +521,20 @@ function ckCards(X, c) {
     X.parts.push({ lv: c.lv, fresh(S) { (S.card || (S.card = {}))[q.id] = null; }, step() { if (ckHeld(o) && X.S.card[q.id] != null) { X.S.card[q.id] = null; X.changed(); } } });
   }); return C;
 }
+/* ---- metal plate (or anything that is hung in a solution) ---- c: x, z, w, h, t, col, lab, dip (height of the part that changes), dx, dz (place in a vessel), lv, make(root) → { ms, wet }, mass(), out() when it is put down outside.
+   P.v = vessel whose liquid it touches; S.pl[name] = { c: 0…1 coat, k: colour of the coat, … } */
+function ckPlate(X, name, c) {
+  const root = new THREE.Group(), h = c.h || 0.06, w = c.w || 0.014, t = c.t || 0.0014, dip = c.dip || h * 0.45, base = new THREE.Color(c.col), mt = new THREE.MeshStandardMaterial({ color: c.col, metalness: 0.75, roughness: 0.38 }), wet = mt.clone(); let ms;
+  if (c.make) ms = c.make(root, wet, mt); else ms = [ckMesh(root, ckBox(w, h - dip, t, 0.0003), mt, 0, dip + (h - dip) / 2, 0), ckMesh(root, ckBox(w * 1.002, dip, t * 1.02, 0.0003), wet, 0, dip / 2, 0)];
+  if (c.lab) { const l = csLabel(c.lab, null, Math.min(w * 0.95, 0.016), 'rgba(255,255,255,.88)'); l.position.set(0, h - 0.007, t / 2 + 0.0008); root.add(l); }
+  const hit = ckMesh(root, ckBox(Math.max(w, 0.02), h, 0.014), new THREE.MeshBasicMaterial({ visible: false }), 0, h / 2, 0); hit.userData.noRest = true; ms.push(hit);
+  const Q = { name, c, root, h, wet, v: null, inT: 0, lv: c.lv }; Object.defineProperty(Q, 's', { get: () => (X.S.pl || (X.S.pl = {}))[name] }); const off = v => { const m = v.rAt(0.004) * 0.8; return V3(clamp(c.dx || 0, -m, m), 0.0022, clamp(c.dz || 0, -m, m)); };
+  const over = p => { let b = null, d = 0.03; for (const k in X.vs) { const v = X.vs[k]; if (!isShown(v.root) || ckHeld(v.o) || v.c.noPlate || v.bath != null) continue; const m = v.mouth(_k2), e = Math.hypot(p.x - m.x, p.z - m.z); if (e < Math.max(v.rm, 0.009) + 0.004 && e < d) { d = e; b = v; } } return b; };
+  const o = Q.o = ckTool(X, 'cplate', root, ms, V3(c.x, 0.0014, c.z), c.homeQ || ckQ(-Math.PI / 2, 0, 0), { lv: c.lv, tip: V3(0, 0, 0), seg: [V3(0, h * 0.55, 0), V3(0, h, 0)], anchor: V3(0, h * 0.8, 0), pickMsg: c.msg || `${c.name}을(를) 들었어요. 용액에 담가요`, settle: () => { const v = ckInside(X, root.position) || over(root.position); if (v && !v.c.noPlate && v.bath == null) { o.free = true; animTo(o, ckLab(v.root, off(v)), new THREE.Quaternion(), 0.25); looseCheck(); tick(0.8); return; } if (c.settle && c.settle(Q)) return; if (c.mass && ckOnBalance(X, o)) { const B = Object.values(X.bal).find(q => (q.lv == null || q.lv === X.lv()) && o.anim && Math.abs(root.position.x - q.at.x) < 0.09); if (B) animTo(o, V3(B.at.x, B.top + 0.001, B.at.z + h * 0.45), o.homeQ.clone(), 0.25); return; } if (c.out) c.out(Q); root.quaternion.copy(o.homeQ); return false; } });
+  if (c.mass) o.mass = () => c.mass(Q);
+  o.deskPose = p => { const v = over(p); root.quaternion.identity(); if (v) root.position.copy(ckLab(v.root, off(v), _k2)); else { root.position.set(p.x, c.yAt ? c.yAt(p) : 0.05, p.z); } };
+  X.parts.push({ lv: c.lv, fresh(S) { (S.pl || (S.pl = {}))[name] = { c: 0, ...(c.init || {}) }; Q.v = null; Q.inT = 0; }, step(dt) {
+    const S = Q.s; if (!S) return; wet.color.copy(base); if (S.c > 0) wet.color.lerp(_kc.setHex(S.k ?? 0x7a3a22), Math.min(1, S.c)); wet.metalness = 0.75 - 0.55 * S.c * (c.matte ?? 1); wet.roughness = 0.38 + 0.5 * S.c * (c.matte ?? 1); if (o.anim && !ckHeld(o)) return;
+    const p = ckLab(root, _k1.set(0, 0.001, 0), V3()), v = ckInside(X, p), on = v && v.s.ml > 0.3 && p.y < v.surf() + 0.001 ? v : null; if (on !== Q.v) { Q.v = on; Q.inT = 0; if (on) { if (ckHeld(o)) plink(0.8); if (c.enter) c.enter(on, Q); } } if (on) Q.inT += dt;
+  } }); Q.top = () => ckLab(root, _k3.set(0, h + 0.0015, 0), V3()); (X.tools || (X.tools = {}))[name] = o; (X.pls || (X.pls = {}))[name] = Q; return Q;
+}
