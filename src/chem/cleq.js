@@ -7,7 +7,7 @@
     key: 'cleq', name: '농도 변화와 화학 평형 이동', lv: META.cleq.lv, fresh: () => ({ x: {}, add: {}, st: {}, last: null }),
     card: [['다이크로뮴산 이온과 크로뮴산 이온', 'Cr₂O₇²⁻(주황색) + H₂O ⇌ 2CrO₄²⁻(노란색) + 2H⁺', '크로뮴 화합물은 독성이 있어요. 폐수통에 따로 버려요'], ['반응 지수로 방향 예측하기', 'K = [CrO₄²⁻]²[H⁺]² / [Cr₂O₇²⁻],  Q < K 이면 정반응', '산과 염기가 손에 묻으면 물로 씻어요']],
     color(X, k, s) { const f = X.S.x[k]; return f == null || !s.ml ? null : [...ckMix(YE, OR, Math.pow(f, 0.7)), 0.78]; },
-    build(X, G, L) {
+    build(X, G, L) { X.eqOf = eq;
       const A = L[0]; X.sl = ckRack(X, A, { x: 0.02, z: -0.1, n: 4, dx: 0.058 }); TN.forEach((k, i) => { const v = ckVessel(X, k, { shape: 'tube', r: 0.0098, h: 0.09, x: X.sl[i].x, y: X.sl[i].y, z: X.sl[i].z, lv: 0, max: 22, name: `시험관 ${TL[i]}`, keepIn: '시험관은 똑바로 세워 들어요', marks: [[5, '|']] }); const t = csLabel(TL[i], null, 0.012, '#23292c', '#ffffff'); t.position.set(0, 0.079, 0.0115); v.root.add(t); });
       const D = (n, x, z, lab, sub, nn, lv, col, glass) => ckDropper(X, n, { x, z, lab, sub, n: nn, cap: 6, drop: 0.05, fast: true, lv, col, glass, lw: 0.054 });
       D('dD', -0.29, -0.13, '다이크로뮴산 칼륨', '0.1 M', { D: 0.1 }, 0, [...OR, 0.8]); D('dC', -0.29, -0.03, '크로뮴산 칼륨', '0.1 M', { C: 0.1 }, 0, [...YE, 0.8]); D('dH', -0.12, 0.08, '묽은 염산', '1 M HCl', { H: 1 }, undefined); D('dO', -0.03, 0.08, '수산화 나트륨', '1 M NaOH', { OH: 1 }, undefined);

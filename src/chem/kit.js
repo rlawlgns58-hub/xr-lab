@@ -137,6 +137,7 @@ function ckExp(d) {
   X.hold = (id, on) => { if (id === 'sq' && deskObj) setSqueeze(deskObj, on); };
   X.needShadow = () => false; X.onLeave = () => { if (d.leave) d.leave(X); };
   X.help = [...d.lv.map((_, i) => `<b>${['초급', '중급'][i]}</b>: ${d.help[i]}`), '마우스: 기구를 클릭해 들고, 그릇 위에서 스페이스(또는 아래 [기울이기·짜기])를 누르고 있어요. 다시 클릭하면 내려놓아요. 되돌리기: Ctrl+Z'];
+  { const f = ckLens(X); Object.defineProperty(X, 'lens', { get: () => CK_NOLENS[d.key + lv()] ? null : f }); }
   X.poseOf = o => ({ p: o.root.position.toArray(), q: o.root.quaternion.toArray(), free: !!o.free, vis: o.root.visible });
   X.snapshot = () => ({ cAns: { ...X.cAns }, S: JSON.parse(JSON.stringify(X.S)), poses: X.grabs.map(X.poseOf) });
   X.restore = s => {

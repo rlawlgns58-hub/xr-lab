@@ -132,7 +132,7 @@ label.nm input{flex:1;font:inherit;font-size:16px;min-height:40px;padding:0 10px
   <div class="dh"><h2>탐구 결과 기록</h2><div class="row"><button id="dUndo">되돌리기</button><button id="dRedo">다시 실행</button><button id="dClose">닫기</button></div></div>
   <label class="nm">이름 <input id="nameIn" maxlength="12" autocomplete="off" placeholder="기록지에 들어갈 이름"></label>
   <div id="dBody"></div>
-  <div class="row"><button id="btnCopy">표 복사</button><button id="btnCsv">CSV 저장</button></div>
+  <div class="row"><button id="btnReport" class="primary">보고서 만들기</button><button id="btnCopy">표 복사</button><button id="btnCsv">CSV 저장</button></div>
 </aside>
 <div id="howto" class="modal" hidden>
   <div class="card mcard" role="dialog" aria-labelledby="htTitle">
@@ -214,6 +214,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { XRHandMeshModel } from 'three/addons/webxr/XRHandMeshModel.js';
 import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
+import { initNote } from './note.js?v=dff6c973';
 {
 const $ = s => document.querySelector(s);
 const FONT = `'Noto Sans KR', system-ui, 'Apple SD Gothic Neo', sans-serif`;
@@ -656,8 +657,8 @@ function drawGuideScreen(g, s) {
   const tw = g.measureText(EXP.name).width;
   g.font = `800 24px ${FONT}`; const lw = g.measureText(lvName(EXP.key, state.level)).width + 28;
   g.fillStyle = '#dff1ec'; rr(g, 52 + tw, 54, lw, 40, 20); g.fill(); g.fillStyle = '#0b6655'; g.fillText(lvName(EXP.key, state.level), 66 + tw, 82);
-  const tabs = [['guide', '안내']]; if (EXP.predict) tabs.push(['pred', '예측']); tabs.push(['menu', '메뉴']); if (EXP.howto) tabs.push(['howto', '조작법']);
-  tabs.forEach(([id, label], i) => sbtn(s, g, 'tab-' + id, W - 40 - (tabs.length - i) * 136 + 6, 36, 130, 60, label, { on: s.page === id, size: 26, click: () => { if (id === 'howto') howtoOpen(true); else s.page = id; } }));
+  const tabs = [['guide', '안내']]; if (EXP.predict) tabs.push(['pred', '예측']); tabs.push(['menu', '메뉴']); if (EXP.howto) tabs.push(['howto', '조작법']); if (NOTE) tabs.push(['note', '노트']); const tw1 = tabs.length > 4 ? 112 : 130;
+  tabs.forEach(([id, label], i) => sbtn(s, g, 'tab-' + id, W - 40 - (tabs.length - i) * (tw1 + 6) + 6, 36, tw1, 60, label, { on: s.page === id || (id === 'note' && NOTE.open), size: 26, click: () => { if (id === 'howto') howtoOpen(true); else if (id === 'note') NOTE.toggle(); else s.page = id; } }));
   g.fillStyle = '#e1e7e4'; g.fillRect(32, 118, W - 64, 2);
   if (s.page === 'menu') return drawMenu(g, s);
   if (s.page === 'pred' && EXP.predict) return EXP.drawPredict(g, s);
@@ -943,13 +944,14 @@ function log(text, force = false) {
 
 /* ================= grab framework ================= */
 const allGrabs = [];
-let EXP = null;
+let EXP = null, NOTE = null;
 const state = { exp: 'cmole', level: 0 };
 const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _s = V3(), _q = new THREE.Quaternion(), labInv = new THREE.Matrix4();
 const camWorld = V3(), camLab = V3();
-function activeGrabs() { return EXP.grabs; }
+const agc = { e: null, n: -1, a: [] };
+function activeGrabs() { if (!NOTE) return EXP.grabs; if (agc.e !== EXP || agc.n !== EXP.grabs.length) { agc.e = EXP; agc.n = EXP.grabs.length; agc.a = [...EXP.grabs, ...NOTE.grabs]; } return agc.a; } // the notebook's camera and particle lens belong to every experiment
 let pickCache = null, pickFor = null;
-function activePickables() { if (pickFor !== EXP) { pickFor = EXP; pickCache = [...(ZOOMV.open ? ZOOMV.open.picks : []), ...screens.filter(s => s.live()).map(s => s.mesh), ...EXP.pickables, ...ZOOMV.btns]; } return pickCache; }
+function activePickables() { if (pickFor !== EXP) { pickFor = EXP; pickCache = [...(ZOOMV.open ? ZOOMV.open.picks : []), ...screens.filter(s => s.live()).map(s => s.mesh), ...EXP.pickables, ...(NOTE ? NOTE.picks : []), ...ZOOMV.btns]; } return pickCache; }
 
 /* ---- magnifier: any text panel (analysis boards, side screens, wall card) can be pulled up close and large ----
    a small round button sits just above each panel's top-right corner; the enlarged copy shares the live texture
@@ -1779,6 +1781,7 @@ function ckExp(d) {
   X.hold = (id, on) => { if (id === 'sq' && deskObj) setSqueeze(deskObj, on); };
   X.needShadow = () => false; X.onLeave = () => { if (d.leave) d.leave(X); };
   X.help = [...d.lv.map((_, i) => `<b>${['초급', '중급'][i]}</b>: ${d.help[i]}`), '마우스: 기구를 클릭해 들고, 그릇 위에서 스페이스(또는 아래 [기울이기·짜기])를 누르고 있어요. 다시 클릭하면 내려놓아요. 되돌리기: Ctrl+Z'];
+  { const f = ckLens(X); Object.defineProperty(X, 'lens', { get: () => CK_NOLENS[d.key + lv()] ? null : f }); }
   X.poseOf = o => ({ p: o.root.position.toArray(), q: o.root.quaternion.toArray(), free: !!o.free, vis: o.root.visible });
   X.snapshot = () => ({ cAns: { ...X.cAns }, S: JSON.parse(JSON.stringify(X.S)), poses: X.grabs.map(X.poseOf) });
   X.restore = s => {
@@ -2282,6 +2285,50 @@ function ckPump(X, P, c) {
   const o = dragPart(X, [b, r], { root: h, seg: [V3(-0.018, 0.078, 0), V3(0.018, 0.078, 0)], msg: '펌프 손잡이를 잡았어요. 위로 당겼다가 아래로 눌러요', at: () => ckLab(h, V3(0, 0.078, 0)), move(p, dt, first) { if (first) { o.dy = p.y - 0.078 - u * T; up = u > 0.6; } u = clamp((p.y - o.dy - 0.078) / T, 0, 1); h.position.y = u * T; if (u > 0.75 && !up) { up = true; tick(0.7); } if (u < 0.15 && up) { up = false; if (!c.can || c.can()) { recordUndo(`${c.lab || '기체'} 넣기`); tone(420, 160, 0.16, 0.05); c.on(); } } } }); o.lv = c.lv; return { o, g };
 }
 
+/* ===================================================================
+   입자 돋보기: 그릇마다 지금 녹아 있는 입자의 양을 알려 준다
+   CKPART[실험](X, 그릇 이름, s = {ml, n, T, g}, 단계) → { list: [[입자, mmol] ...], note, dry(물이 없는 액체) } 또는 null
+   Every amount is worked out from what is really in the vessel at this moment, so pouring, diluting and reacting show up in the lens.
+   =================================================================== */
+/* strong and weak acids and bases from the totals: H, OH (put in), HA/Ac acetic, NB ammonia, NH ammonium salt, CN cyanide salt, P phosphate buffer, Na = NaCl */
+function ckIons(s, extra = []) {
+  const n = s.n, V = s.ml, H0 = n.H || 0, O0 = n.OH || 0, HA = n.HA || 0, Ac = n.Ac || 0, NB = n.NB || 0, NH = n.NH || 0, CN = n.CN || 0, P = n.P || 0, Pb = P * 0.383, Na = n.Na || 0, KA = 1.8e-5, KN = 5.6e-10, KC = 6.2e-10, KP = 6.2e-8;
+  const p = ckPH({ sa: H0, sb: O0, wa: [[HA + Ac + 1e-9, KA, Ac], [NB + NH, KN, NB], [CN, KC, CN], [P, KP, Pb]] }, V), h = 10 ** -p, fr = (t, K) => [t * h / (h + K), t * K / (h + K)], [a, b] = fr(HA + Ac, KA), [c, d] = fr(NB + NH, KN), [e, f] = fr(CN, KC), [i, j] = fr(P, KP);
+  const L = [['H', h * V], ['OH', 1e-14 / h * V], ['HA', a], ['A', b], ['NH4', c], ['NH3', d], ['HCN', e], ['CN', f], ['H2PO4', i], ['HPO4', j], ['Na', O0 + Ac + CN + Na + P + Pb], ['Cl', H0 + NH + Na]].filter(q => q[1] > V * 2e-6); return { list: [...L, ...extra], pH: p };
+}
+const CK_NOLENS = { rnyl1: 1, rasp1: 1, mhess1: 1, mspon1: 1 }; // levels without any liquid to look into
+const CK_WATER = { list: [] }, ckSalt = (cat, an, m, k = 1) => ({ list: [[cat, m], [an, m * k]] });
+const CKPART = {
+  cmole: (X, k, s) => { const e = s.n.C2H5OH || 0, w = s.n.H2O || 0; return e > 0.01 ? { list: [['EtOH', e], ...(w > 0.01 ? [['H2O', w]] : [])], dry: true, n: 20, note: w > 0.01 ? '물과 에탄올이 섞여 있어요' : '1몰은 분자 6.02×10²³개예요' } : CK_WATER; },
+  cstoi: (X, k, s) => { const c0 = s.ml * (X.lv() ? 0.5 : 1), h = s.n.HCl || 0, ca = Math.max(0, (c0 - h) / 2); return { list: [['H', h], ['Ca', ca], ['Cl', c0]], note: (s.n.CaCO3 || 0) > 0.05 ? 'CaCO₃ + 2H⁺ → Ca²⁺ + H₂O + CO₂' : ca > 0.1 && h < 0.05 ? 'H⁺가 모두 반응했어요' : '' }; },
+  cwel: (X, k, s) => ({ list: [['Na', 2 * (s.n.Na2SO4 || 1)], ['SO4', s.n.Na2SO4 || 1]], note: '두 이온이 전하를 날라 전류가 흘러요' }),
+  cpol: (X, k, s) => { if (k === 'ta' || k === 'ti') { const [c, i] = X.amtOf(k), m = X.S.mx[k], l = []; if (c * m > 0.02) l.push(['Cu', c * m], ['SO4', c * m]); return { list: l, n: l.length ? Math.max(2, Math.round(16 * c * m)) : 0, note: c * m > 0.02 ? '이온이 극성인 물 분자에 둘러싸여 녹아요' : i > 0 ? '무극성인 I₂는 물에 거의 녹지 않아요' : '' }; } const e = s.n.e || 0, w = s.n.w || 0; return e > 0.01 ? { list: [['EtOH', e], ...(w > 0.01 ? [['H2O', w]] : [])], dry: true, n: 20, note: '에탄올도 극성 분자예요' } : { list: [], note: '물은 극성 분자예요. 대전체 쪽으로 끌려요' }; },
+  cleq: (X, k, s) => { const e = X.eqOf(s); return { list: [['CrO4', e.C * s.ml], ['Cr2O7', e.D * s.ml], ['H', e.H * s.ml], ['OH', 1e-14 / e.H * s.ml]].filter(q => q[1] > s.ml * 2e-6), note: 'K⁺, Na⁺, Cl⁻은 그리지 않았어요' }; },
+  clpt: (X, k, s) => { if (k[0] !== 't') return null; const f = 1 / (1 + Math.exp(-(s.T - 27) / 9)); return { list: [['CoW', 1 - f], ['CoCl', f], ['Cl', 1.6]], n: 22, note: s.T > 45 ? '뜨거울수록 파란색 이온이 많아요' : s.T < 10 ? '차가울수록 분홍색 이온이 많아요' : '두 이온이 섞여 보라색이에요' }; },
+  cstd: (X, k, s) => ({ list: (s.n.G || 0) > 0.02 ? [['Glc', s.n.G]] : [], note: (s.n.Gs || 0) > 0.1 ? '아직 녹지 않은 포도당이 있어요' : (s.n.G || 0) > 0.02 ? `${(s.n.G / s.ml).toFixed(3)} M. 물을 넣으면 분자 사이가 멀어져요` : '' }),
+  cph: (X, k, s) => ({ ...ckIons({ ...s, n: X.lv() ? { OH: s.n.X || 0 } : { H: s.n.X || 0 } }) }),
+  cneu: (X, k, s) => ckIons(s), cvin: (X, k, s) => ckIons(s), rka: (X, k, s) => ckIons(s), rtc: (X, k, s) => ckIons(s), rhyd: (X, k, s) => ckIons(s), rbuf: (X, k, s) => ckIons(s),
+  rzcu: (X, k, s) => { const S = X.S, l = X.lv(); if (k === 'cu') return { list: [['Cu', 1 - S.z], ['Zn', S.z], ['SO4', 1]], n: 20, note: S.z > 0.02 ? 'Zn + Cu²⁺ → Zn²⁺ + Cu' : '' }; if (k === 'hc') return { list: [['H', 1 - S.m], ['Mg', S.m / 2], ['Cl', 1]], n: 20, note: S.m > 0.02 ? 'Mg + 2H⁺ → Mg²⁺ + H₂' : '' }; return l ? k === 'wA' ? ckSalt('H', 'Cl', 1) : k === 'wB' ? ckSalt('Cu', 'SO4', 1) : k === 'wC' ? ckSalt('Zn', 'SO4', 1) : null : null; },
+  rcell: (X, k) => { const q = X.solOf(k); return q ? { ...(q === 'ag' ? ckSalt('Ag', 'NO3', 1) : ckSalt({ zn: 'Zn', fe: 'Fe', cu: 'Cu' }[q], 'SO4', 1)), n: 16 } : null; },
+  rplat: (X, k) => k === 'cu' ? { ...ckSalt('Cu', 'SO4', 1), n: 22, note: X.on ? '(−)극에서 Cu²⁺이 줄고 (+)극에서 그만큼 나와요' : '' } : CK_WATER,
+  rsil: (X, k, s) => { const n = s.n, S = X.S; if (k === 'vi') { const ag = n.Ag || 0, on = S.f.clr ? 1 : 0, left = 1 - S.m, L = []; if (ag) L.push([on ? 'AgN' : 'Ag', ag * left * (S.p > 0.05 && !on ? 0.4 : 1)], ['NO3', ag]); if (n.NH) L.push(['NH3', Math.min(n.NH, 2)]); if (n.glu) L.push(['Glc', n.glu]); if (n.OH) L.push(['Na', n.OH], ['OH', n.OH]); return { list: L, note: S.m > 0.1 ? '은 이온이 전자를 얻어 은으로 붙고 있어요' : on ? '은 이온을 암모니아가 둘러싸고 있어요' : '' }; } if (k[0] !== 't') return CK_WATER; const m = S.tm[+k[1]] || 0; return { list: [['AgN', 0.5 * (1 - m)], ['NO3', 0.5], ['OH', 0.4], ...(n.glu ? [['Glc', n.glu]] : []), ...(n.suc ? [['Suc', n.suc]] : []), ...(n.fru ? [['Fru', n.fru]] : []), ...(n.eth ? [['EtOH', n.eth]] : [])], n: 20 }; },
+  rnyl: (X, k, s) => { const n = s.n; if (k === 'A') return { list: (n.HM || 0) > 0 ? [['HM', 1], ['Na', 0.6], ['OH', 0.6]] : (n.W || 0) > 0 ? [['Na', 1], ['OH', 1]] : [], n: 14 }; const D = n.D || 0, up = s.ml - D > 0.15; return { list: [...((n.Ad || 0) > 0 ? [['AdC', 4]] : []), ...(D > 0 ? [['DCM', 9]] : []), ...(up && (n.HM || 0) > 0 ? [['HM', 4]] : [])], n: 18, dry: !up, note: up ? '위층의 다이아민과 아래층의 염화 아디프산이 경계면에서 만나요' : '' }; },
+  rasp: (X, k, s) => { if (k === 'w') return CK_WATER; if (k !== 'be') return null; const n = s.n, x = X.S.x, sa = n.SA || 0, aa = n.AA || 0; return { list: [['SA', sa * (1 - x)], ['AcO', Math.max(0, aa - sa * x)], ['ASA', sa * x], ['HA', sa * x + (n.W > 0 ? 1 : 0)]], dry: !((n.W || 0) > 4), n: 18, note: x > 0.02 ? '살리실산이 아세틸 살리실산으로 바뀌고 있어요' : '' }; },
+  mbp: (X, k, s) => ({ list: (X.S.mix || 0) > 0 ? [['Suc', 1]] : [], n: 7, note: (X.S.mix || 0) > 0 ? '설탕 분자가 끼어 물이 끓고 얼기 어려워져요' : '' }),
+  mosm: (X, k, s) => { const c = { a: 0, b: 0.5, c: 1, p0: 0, p2: 0.2, p4: 0.4 }[k]; return c == null ? null : { list: c ? [['Suc', c]] : [], n: Math.round(18 * c), note: c ? '설탕 분자는 커서 반투막을 지나지 못해요' : '물 분자는 반투막을 지나요' }; },
+  mhess: (X, k, s) => k === 'hc' ? { ...ckSalt('H', 'Cl', 1), n: 20 } : k === 'cal' ? (() => { const na = (X.S.st.nd || 0) * 25, h = X.S.v.hc.ml < 99 ? 100 - X.S.v.hc.ml : 0; return { list: [['H', Math.max(0, h - na)], ['OH', Math.max(0, na - h)], ['Na', na], ['Cl', h]], note: na > 1 && h > 1 ? 'H⁺ + OH⁻ → H₂O, 열이 나와요' : na > 1 ? 'NaOH가 이온으로 나뉘며 열이 나와요' : '' }; })() : CK_WATER,
+  mspon: (X, k, s) => k === 'wa' && X.S.on.ink ? { list: [['Ink', 1]], n: 14, note: '잉크 입자가 스스로 고르게 퍼져요' } : k === 'wa' ? CK_WATER : null,
+  mrate: (X, k, s) => { const S = X.S, d = S.run ? Math.min(1, 0.46 / (S.c || 1) * (1 - Math.exp(-S.t * (S.c || 1) / 75))) : 0; return s.ml > 1 ? { list: [['H', 1 - d], ['Mg', d / 2], ['Cl', 1]], n: Math.round(14 + 6 * (S.c || 1)), note: d > 0.01 ? 'Mg + 2H⁺ → Mg²⁺ + H₂' : '' } : null; },
+  mfac: (X, k, s) => { const S = X.S, c = { b1: 1, b2: 2, b3: 3, b4: 4 }[k]; if (c) { const t = S.go[k]; return { list: [['K', c], ['IO3', t == null ? c : c * 0.7], ...(t == null ? [] : [['HSO3', 0.6 * Math.max(0, 1 - t / 8)], ['I', 0.6]])], n: 5 + 5 * c, note: `KIO₃ ${(c / 100).toFixed(2)} M. 입자가 많을수록 자주 부딪혀요` }; } if (k[0] === 'f') { const u = S.go[k] == null ? 0 : clamp(S.go[k] / 20, 0, 1); return { list: [['Na', 2], ['S2O3', 1 - u], ...(S.go[k] == null ? [] : [['H', 1 - u], ['Cl', 1], ['S', u], ['SO2', u]])], n: 20, note: `${s.T.toFixed(0)} ℃. 뜨거울수록 입자가 빨라요` }; } return k[0] === 'h' ? { ...ckSalt('H', 'Cl', 1), n: 16 } : k[0] === 'c' ? { list: [['Na', 1], ['HSO3', 1]], n: 10 } : CK_WATER; },
+  mcat: (X, k, s) => ({ list: [['H2O2', 3], ...((X.S.xk[k] || 0) > 0.05 || X.S.ad.B && k === 'B' ? [['K', 1], ['I', 1]] : [])], n: 18, note: (X.S.fo[k] || 0) > 12 ? '2H₂O₂ → 2H₂O + O₂. 촉매는 줄지 않아요' : '' })
+};
+function ckLens(X) { // the vessels the lens can look into, with their contents in lab coordinates
+  const f = CKPART[X.key]; if (!f) return null;
+  return () => {
+    const o = [], l = X.lv(); for (const k in X.vs) { const v = X.vs[k], s = v.s; if (!s || !(s.ml > 0.05) || !isShown(v.root) || v.bath != null) continue; let q = null; try { q = f(X, k, s, l); } catch (e) { if (ckNowGap(X, 'lens' + k, 5000)) console.error('lens', X.key, k, e); } if (!q) continue; const h = Math.max(0.004, v.h2); o.push({ k, name: v.c.name || v.c.lab || '용액', p: ckLab(v.root, _k3.set(0, h * 0.5, 0), V3()), r: Math.max(v.rAt(h * 0.5), h * 0.5), T: s.T, ml: s.ml, ...q }); } return o;
+  };
+}
+
 {
   const SUB = [{ k: 'NaCl', nm: '염화 나트륨', f: 'NaCl', M: 58.4 }, { k: 'C12H22O11', nm: '설탕', f: 'C₁₂H₂₂O₁₁', M: 342.3 }, { k: 'H2O', nm: '물', f: 'H₂O', M: 18.0 }, { k: 'C2H5OH', nm: '에탄올', f: 'C₂H₅OH', M: 46.1 }];
   const at = l => l ? [2, 3] : [0, 1], tol = 0.02;
@@ -2520,7 +2567,7 @@ function ckPump(X, P, c) {
     key: 'cpol', name: '물의 극성과 용해성', lv: META.cpol.lv, fresh: () => ({ hx: { ta: 0, ti: 0 }, mx: { ta: 0, ti: 0 }, pw: { ta: 0, ti: 0 }, sb: { ta: null, ti: null }, ox: { ta: 0, ti: 0 } }),
     card: [['물줄기에 대전체 대 보기', '극성 분자는 (+)전하와 (−)전하 모두에 끌린다', '유리 막대가 깨지지 않게 조심해요'], ['극성과 용해성', '극성은 극성끼리, 무극성은 무극성끼리 잘 섞인다', '헥세인은 불에 잘 타고, 아이오딘은 피부에 묻지 않게 해요']],
     color: (X, k, s) => { if (k === 'ta' || k === 'ti') { const [c, i] = amt(X, k), m = X.S.mx[k], a = ckMix([0.82, 0.93, 1, 0.34], [0.86, 0.78, 0.6, 0.4], i * m * 0.5); return ckMix(a, [0.12, 0.48, 1, 0.74], c * m); } return (s.n.e || 0) > (s.n.w || 0) ? LQ[1][3] : LQ[0][3]; },
-    build(X, G, L) {
+    build(X, G, L) { X.amtOf = k => amt(X, k);
       const A = L[0]; ckCloth(X, A, { x: -0.27, z: 0.1, label: '명주 천' }); X.bu = []; X.J = [];
       LQ.forEach(([nm, k, , col], i) => {
         ckVessel(X, 'bk' + i, { shape: 'beaker', r: 0.034, h: 0.05, x: BX[i], z: BZ, lab: '받는 비커', lw: 0.045, lv: 0, name: '받는 비커', max: 150 });
@@ -2636,7 +2683,7 @@ function ckPump(X, P, c) {
     key: 'cleq', name: '농도 변화와 화학 평형 이동', lv: META.cleq.lv, fresh: () => ({ x: {}, add: {}, st: {}, last: null }),
     card: [['다이크로뮴산 이온과 크로뮴산 이온', 'Cr₂O₇²⁻(주황색) + H₂O ⇌ 2CrO₄²⁻(노란색) + 2H⁺', '크로뮴 화합물은 독성이 있어요. 폐수통에 따로 버려요'], ['반응 지수로 방향 예측하기', 'K = [CrO₄²⁻]²[H⁺]² / [Cr₂O₇²⁻],  Q < K 이면 정반응', '산과 염기가 손에 묻으면 물로 씻어요']],
     color(X, k, s) { const f = X.S.x[k]; return f == null || !s.ml ? null : [...ckMix(YE, OR, Math.pow(f, 0.7)), 0.78]; },
-    build(X, G, L) {
+    build(X, G, L) { X.eqOf = eq;
       const A = L[0]; X.sl = ckRack(X, A, { x: 0.02, z: -0.1, n: 4, dx: 0.058 }); TN.forEach((k, i) => { const v = ckVessel(X, k, { shape: 'tube', r: 0.0098, h: 0.09, x: X.sl[i].x, y: X.sl[i].y, z: X.sl[i].z, lv: 0, max: 22, name: `시험관 ${TL[i]}`, keepIn: '시험관은 똑바로 세워 들어요', marks: [[5, '|']] }); const t = csLabel(TL[i], null, 0.012, '#23292c', '#ffffff'); t.position.set(0, 0.079, 0.0115); v.root.add(t); });
       const D = (n, x, z, lab, sub, nn, lv, col, glass) => ckDropper(X, n, { x, z, lab, sub, n: nn, cap: 6, drop: 0.05, fast: true, lv, col, glass, lw: 0.054 });
       D('dD', -0.29, -0.13, '다이크로뮴산 칼륨', '0.1 M', { D: 0.1 }, 0, [...OR, 0.8]); D('dC', -0.29, -0.03, '크로뮴산 칼륨', '0.1 M', { C: 0.1 }, 0, [...YE, 0.8]); D('dH', -0.12, 0.08, '묽은 염산', '1 M HCl', { H: 1 }, undefined); D('dO', -0.03, 0.08, '수산화 나트륨', '1 M NaOH', { OH: 1 }, undefined);
@@ -2859,7 +2906,7 @@ function startExp(exp, level) {
   for (const o of EXP.grabs) if (o.free) { o.free = false; sendHome(o); if (o.onHome) o.onHome(); }
   EXP._lay = null; EXP.setLevel(level); shadowDirty = true; looseN = -1; zvScan(scene); sharpenText();
   wallSync(); LBF.wait = 3;
-  hist.past.length = 0; hist.future.length = 0; res.page = 0;
+  hist.past.length = 0; hist.future.length = 0; res.page = 0; if (NOTE) NOTE.start();
   screens[0].page = 'guide';
   checkMissions(true);
   $('#expTitle').textContent = EXP.name; $('#expLv').textContent = `${lvName(exp, level)} 단계`;
@@ -3237,14 +3284,14 @@ addEventListener('keyup', e => { if (e.code === 'Space' && deskObj) setSqueeze(d
 const bar = $('#bar');
 function renderBar() {
   if (!EXP || renderer.xr.isPresenting) return;
-  const items = [...EXP.bar(), { id: 'tidy', label: '정리', disabled: !looseGrabs().length }, { id: 'undo', label: '되돌리기', disabled: !hist.past.length }, { id: 'redo', label: '다시 실행', disabled: !hist.future.length }, { id: 'sheet', label: '결과 기록', pressed: !$('#drawer').hidden }];
+  const items = [...EXP.bar(), { id: 'tidy', label: '정리', disabled: !looseGrabs().length }, { id: 'undo', label: '되돌리기', disabled: !hist.past.length }, { id: 'redo', label: '다시 실행', disabled: !hist.future.length }, { id: 'shot', label: '사진 찍기' }, { id: 'note', label: '실험 노트', pressed: !!(NOTE && NOTE.open) }, { id: 'sheet', label: '결과 기록', pressed: !$('#drawer').hidden }];
   bar.innerHTML = items.map(b => `<button data-id="${b.id}"${b.hold ? ' data-hold="1"' : ''}${b.primary ? ' class="primary"' : ''}${b.pressed != null ? ` aria-pressed="${!!b.pressed}"` : ''}${b.disabled ? ' disabled' : ''}>${esc(b.label)}</button>`).join('');
   $('#dUndo').disabled = !hist.past.length; $('#dRedo').disabled = !hist.future.length;
 }
 bar.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.dataset.hold) return;
   ensureAudio(); glideArm(); const id = b.dataset.id;
-  if (id === 'undo') undo(); else if (id === 'redo') redo(); else if (id === 'sheet') toggleDrawer(); else if (id === 'tidy') tidyUp(); else EXP.barAction(id);
+  if (id === 'undo') undo(); else if (id === 'redo') redo(); else if (id === 'sheet') toggleDrawer(); else if (id === 'shot') NOTE.shoot('eye'); else if (id === 'note') NOTE.toggle(); else if (id === 'tidy') tidyUp(); else EXP.barAction(id);
   renderBar(); markScreens();
 });
 bar.addEventListener('pointerdown', e => { const b = e.target.closest('button[data-hold]'); if (!b || b.disabled) return; e.preventDefault(); ensureAudio(); EXP.hold(b.dataset.id, true); });
@@ -3288,6 +3335,7 @@ function renderDrawer() {
 dBody.addEventListener('change', e => { const sel = e.target.closest('select[data-c]'); if (!sel) return; setConcl(sel.dataset.c, sel.value); sel.blur(); drawerDirty = true; });
 function exportRows() { const td = EXP.tableData(); return [td.cols.map(c => c.t), ...td.rows.map(r => r.map(cellText))]; }
 function flash(btn, text) { const old = btn.textContent; btn.textContent = text; setTimeout(() => { btn.textContent = old; }, 1400); }
+$('#btnReport').addEventListener('click', () => NOTE.openReport());
 $('#btnCopy').addEventListener('click', e => {
   const rows = exportRows(), head = `${EXP.name} (${lvName(EXP.key, state.level)}) ${EXP.conditionText()} ${TODAY}${studentName ? ' ' + studentName : ''}`;
   const txt = head + '\n' + rows.map(r => r.join('\t')).join('\n');
@@ -3450,6 +3498,7 @@ function loop(t, frame) {
   if (!xr && drawerDirty && now - drawerLast > 300) renderDrawer();
   if (!xr && EXP && now - lastRead > 120) { lastRead = now; $('#readText').textContent = (IMM.on && IMM.on.C && IMM.on.C.info.userData.t1) || EXP.readingText(); }
   if (!xr) controls.update();
+  if (NOTE) NOTE.tick(dt, now);
   glideBegin(dt); veilTick(dt); markTick(now); texFlush(); renderer.render(scene, camera); glideEnd(); if (!xr) warmTick(now);
   if (diag.on || diag.hideAt) diagTick(rawMs, performance.now() - now);
 }
@@ -3477,6 +3526,8 @@ async function boot() {
   makeScreen(1380, 960, 0.46, 0.32, V3(0.735, 0.2, -0.02), drawResultScreen);
   for (const k in CKX) try { CKX[k].build(); } catch (e) { console.error('build ' + k, e); delete CKX[k]; }
   EXP = CKX.cmole; EXP.g.visible = true;
+  NOTE = initNote({ THREE, V3, scene, labRoot, labInv, renderer, camera, screens, M, FONT, rr, sbtn, fitFont, wrapText, checkMark, canvasTex, log, tone, tick, clamp, RoundedBoxGeometry, inputs, allGrabs, animTo, restFree, isShown, own, state, conclOf, conclState, cellText, lvName, recordUndo, checkMissions, markScreens, sharpenText, zvClose,
+    kind: 'chem', trayAt: V3(0.475, 0, 0.16), get EXP() { return EXP; }, get studentName() { return studentName; }, repick() { pickFor = null; }, howtoClose() { if (howto.open) howtoClose(); }, mouseRay() { raycaster.setFromCamera(mouse, camera); return raycaster.ray; } });
   if (Q_EXP) { stSel.exp = Q_EXP; stSel.level = Math.max(0, Math.min(2, parseInt(QP.get('lv'), 10) || 0)); startEl.hidden = true; }
   renderStart(); setQuality(true);
   startExp(stSel.exp, stSel.level);
@@ -3491,7 +3542,7 @@ async function boot() {
   renderer.setAnimationLoop(loop);
   checkXR();
   const ld = $('#loading'); ld.style.opacity = '0'; setTimeout(() => ld.remove(), 600);
-  window.__lab = { grab, release, distToSeg, settle, labInv, inputs, glide, glideArm, clickScreen, IMMnow: immNow, updateHeld, dynRes, WARM, allGrabs, veil, TEX_Q, handSkin, ZOOMV, zvToggle, zvClose, mouse, labRoot, EXPS, activePickables, raycaster, screens, camera, controls, renderer, scene, loop, wall, tidyUp, looseGrabs, restFree, staticLayout, state, applyBlackout, startExp, undo, redo, setConcl, deskPick, deskDrop, setSqueeze, conclState };
+  window.__lab = { NOTE, grab, release, distToSeg, settle, labInv, inputs, glide, glideArm, clickScreen, IMMnow: immNow, updateHeld, dynRes, WARM, allGrabs, veil, TEX_Q, handSkin, ZOOMV, zvToggle, zvClose, mouse, labRoot, EXPS, activePickables, raycaster, screens, camera, controls, renderer, scene, loop, wall, tidyUp, looseGrabs, restFree, staticLayout, state, applyBlackout, startExp, undo, redo, setConcl, deskPick, deskDrop, setSqueeze, conclState };
 }
 boot();
 }

@@ -247,6 +247,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { XRHandMeshModel } from 'three/addons/webxr/XRHandMeshModel.js';
 import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
+import { initNote } from './note.js?v=dff6c973';
 {
 const $ = s => document.querySelector(s);
 const FONT = `'Noto Sans KR', system-ui, 'Apple SD Gothic Neo', sans-serif`;
@@ -639,8 +640,8 @@ function drawGuideScreen(g, s) {
   const tw = g.measureText(EXP.name).width;
   g.font = `800 24px ${FONT}`; const lw = g.measureText(lvName(EXP.key, state.level)).width + 28;
   g.fillStyle = '#dff1ec'; rr(g, 52 + tw, 54, lw, 40, 20); g.fill(); g.fillStyle = '#0b6655'; g.fillText(lvName(EXP.key, state.level), 66 + tw, 82);
-  const tabs = [['guide', '안내']]; if (EXP.predict) tabs.push(['pred', '예측']); tabs.push(['menu', '메뉴']); if (EXP.howto) tabs.push(['howto', '조작법']);
-  tabs.forEach(([id, label], i) => sbtn(s, g, 'tab-' + id, W - 40 - (tabs.length - i) * 136 + 6, 36, 130, 60, label, { on: s.page === id, size: 26, click: () => { if (id === 'howto') howtoOpen(true); else s.page = id; } }));
+  const tabs = [['guide', '안내']]; if (EXP.predict) tabs.push(['pred', '예측']); tabs.push(['menu', '메뉴']); if (EXP.howto) tabs.push(['howto', '조작법']); if (NOTE) tabs.push(['note', '노트']); const tw1 = tabs.length > 4 ? 112 : 130;
+  tabs.forEach(([id, label], i) => sbtn(s, g, 'tab-' + id, W - 40 - (tabs.length - i) * (tw1 + 6) + 6, 36, tw1, 60, label, { on: s.page === id || (id === 'note' && NOTE.open), size: 26, click: () => { if (id === 'howto') howtoOpen(true); else if (id === 'note') NOTE.toggle(); else s.page = id; } }));
   g.fillStyle = '#e1e7e4'; g.fillRect(32, 118, W - 64, 2);
   if (s.page === 'menu') return drawMenu(g, s);
   if (s.page === 'pred' && EXP.predict) return EXP.drawPredict(g, s);
@@ -718,7 +719,7 @@ function drawResultScreen(g, s) {
   g.fillStyle = '#0e7a66'; rr(g, 0, 0, W, 12, 6); g.fill();
   g.fillStyle = '#13201c'; g.font = `900 46px ${FONT}`; g.fillText('탐구 결과 기록', 40, 80);
   g.fillStyle = '#56635f'; fitFont(g, `${EXP.name} · ${lvName(EXP.key, state.level)}  |  ${EXP.conditionText()}`, 500, 25, 780); g.fillText(`${EXP.name} · ${lvName(EXP.key, state.level)}  |  ${EXP.conditionText()}`, 42, 122);
-  sbtn(s, g, 'report', W - 40 - 3 * 176 - 24, 32, 176, 62, '보고서', { size: 28, primary: EXP.missions().every(m => m.done), on: true, click: () => { repOpen(); } });
+  sbtn(s, g, 'report', W - 40 - 3 * 176 - 24, 32, 176, 62, '보고서', { size: 28, primary: EXP.missions().every(m => m.done), on: true, click: () => NOTE.go('rep') });
   sbtn(s, g, 'undo', W - 40 - 2 * 176 - 12, 32, 176, 62, '되돌리기', { size: 26, disabled: !hist.past.length, click: undo });
   sbtn(s, g, 'redo', W - 40 - 176, 32, 176, 62, '다시 실행', { size: 26, disabled: !hist.future.length, click: redo });
   g.fillStyle = '#56635f'; g.font = `500 24px ${FONT}`; g.textAlign = 'right'; g.fillText(`이름 ${studentName || '______'}   ${TODAY}`, W - 42, 124); g.textAlign = 'left';
@@ -920,13 +921,14 @@ function log(text, force = false) {
 
 /* ================= grab framework ================= */
 const allGrabs = [];
-let EXP = null;
+let EXP = null, NOTE = null;
 const state = { exp: 'acid', level: 0 };
 const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _s = V3(), _q = new THREE.Quaternion(), labInv = new THREE.Matrix4();
 const camWorld = V3(), camLab = V3();
-function activeGrabs() { return EXP.grabs; }
+const agc = { e: null, n: -1, a: [] };
+function activeGrabs() { if (!NOTE) return EXP.grabs; if (agc.e !== EXP || agc.n !== EXP.grabs.length) { agc.e = EXP; agc.n = EXP.grabs.length; agc.a = [...EXP.grabs, ...NOTE.grabs]; } return agc.a; } // the notebook's camera and particle lens belong to every experiment
 let pickCache = null, pickFor = null;
-function activePickables() { if (pickFor !== EXP) { pickFor = EXP; pickCache = [...(ZOOMV.open ? ZOOMV.open.picks : []), ...screens.filter(s => s.live()).map(s => s.mesh), ...EXP.pickables, ...ZOOMV.btns]; } return pickCache; }
+function activePickables() { if (pickFor !== EXP) { pickFor = EXP; pickCache = [...(ZOOMV.open ? ZOOMV.open.picks : []), ...screens.filter(s => s.live()).map(s => s.mesh), ...EXP.pickables, ...(NOTE ? NOTE.picks : []), ...ZOOMV.btns]; } return pickCache; }
 
 /* ---- magnifier: any text panel (analysis boards, side screens, wall card) can be pulled up close and large ----
    a small round button sits just above each panel's top-right corner; the enlarged copy shares the live texture
@@ -11818,7 +11820,7 @@ const LVMAP = { fall: FALL_LV, mom: MO_LV, spec: SPEC_LV, ion: IO_LV, dx: DX_LV,
 /* ================= start / switch experiment ================= */
 function startExp(exp, level) {
   level = lvFix(exp, level);
-  sharpenText(); zvClose(); if (rep.open) repClose();
+  sharpenText(); zvClose();
   for (const st of inputs) if (st.holding) release(st);
   if (deskObj) deskDrop(false);
   state.exp = exp; state.level = level; menuSel = { exp, level };
@@ -11834,7 +11836,7 @@ function startExp(exp, level) {
   if (EXP.onEnter) EXP.onEnter();
   wallSync(); LBF.wait = 3;
   layoutScreens(); if (!renderer.xr.isPresenting && (EXP.cam || (prevE && prevE.cam && prevE !== EXP))) camHome();
-  hist.past.length = 0; hist.future.length = 0; res.page = 0;
+  hist.past.length = 0; hist.future.length = 0; res.page = 0; if (NOTE) NOTE.start();
   screens[0].page = 'guide';
   checkMissions(true);
   $('#expTitle').textContent = EXP.name; $('#expLv').textContent = `${lvName(exp, level)} 단계`;
@@ -12204,14 +12206,14 @@ addEventListener('keyup', e => { if (e.code === 'Space' && deskObj) setSqueeze(d
 const bar = $('#bar');
 function renderBar() {
   if (!EXP || renderer.xr.isPresenting) return;
-  const items = [...EXP.bar(), { id: 'tidy', label: '정리', disabled: !looseGrabs().length }, { id: 'undo', label: '되돌리기', disabled: !hist.past.length }, { id: 'redo', label: '다시 실행', disabled: !hist.future.length }, { id: 'sheet', label: '결과 기록', pressed: !$('#drawer').hidden }, { id: 'report', label: '보고서' }];
+  const items = [...EXP.bar(), { id: 'tidy', label: '정리', disabled: !looseGrabs().length }, { id: 'undo', label: '되돌리기', disabled: !hist.past.length }, { id: 'redo', label: '다시 실행', disabled: !hist.future.length }, { id: 'shot', label: '사진 찍기' }, { id: 'note', label: '실험 노트', pressed: !!(NOTE && NOTE.open) }, { id: 'sheet', label: '결과 기록', pressed: !$('#drawer').hidden }, { id: 'report', label: '보고서' }];
   bar.innerHTML = items.map(b => `<button data-id="${b.id}"${b.hold ? ' data-hold="1"' : ''}${b.primary ? ' class="primary"' : ''}${b.pressed != null ? ` aria-pressed="${!!b.pressed}"` : ''}${b.disabled ? ' disabled' : ''}>${esc(b.label)}</button>`).join('');
   $('#dUndo').disabled = !hist.past.length; $('#dRedo').disabled = !hist.future.length;
 }
 bar.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.dataset.hold) return;
   ensureAudio(); glideArm(); const id = b.dataset.id;
-  if (id === 'undo') undo(); else if (id === 'redo') redo(); else if (id === 'sheet') toggleDrawer(); else if (id === 'report') repOpen(); else if (id === 'tidy') tidyUp(); else EXP.barAction(id);
+  if (id === 'undo') undo(); else if (id === 'redo') redo(); else if (id === 'sheet') toggleDrawer(); else if (id === 'shot') NOTE.shoot('eye'); else if (id === 'note') NOTE.toggle(); else if (id === 'tidy') tidyUp(); else EXP.barAction(id);
   renderBar(); markScreens();
 });
 bar.addEventListener('pointerdown', e => { const b = e.target.closest('button[data-hold]'); if (!b || b.disabled) return; e.preventDefault(); ensureAudio(); EXP.hold(b.dataset.id, true); });
@@ -12255,7 +12257,7 @@ dBody.addEventListener('change', e => { const sel = e.target.closest('select[dat
 dBody.addEventListener('click', e => { const b = e.target.closest('button[data-pred]'); if (!b) return; recordUndo('바늘 방향 예측'); const i = +b.dataset.pred; em.preds[i] = b.dataset.d; em.predRes[i] = null; checkMissions(); });
 function exportRows() { const td = EXP.tableData(); return [td.cols.map(c => c.t), ...td.rows.map(r => r.map(cellText))]; }
 function flash(btn, text) { const old = btn.textContent; btn.textContent = text; setTimeout(() => { btn.textContent = old; }, 1400); }
-$('#btnReport').addEventListener('click', () => repOpen());
+$('#btnReport').addEventListener('click', () => NOTE.openReport());
 $('#btnCopy').addEventListener('click', e => {
   const rows = exportRows(), head = `${EXP.name} (${lvName(EXP.key, state.level)}) ${EXP.conditionText()} ${TODAY}${studentName ? ' ' + studentName : ''}`;
   const txt = head + '\n' + rows.map(r => r.join('\t')).join('\n');
@@ -12362,7 +12364,7 @@ async function enterXR(mode) {
   { const ref = renderer.xr.getReferenceSpace(); if (ref && ref.addEventListener) ref.addEventListener('reset', () => { if (!renderer.xr.isPresenting) return; placed = false; if (typeof IMM !== 'undefined' && IMM.on) setTimeout(immAnchor, 60); }); } // 헤드셋의 화면 재정렬(갤럭시 XR: 오른쪽 터치패드 길게)
   if (userQuality) setTimeout(() => log('VR에서는 부드럽게 움직이도록 보통 화질로 시작해요. 메뉴에서 고화질로 바꿀 수 있어요', true), 1500);
   session.addEventListener('end', () => {
-    if (rep.open) repClose();
+   
     arMode = false; room.visible = bench.visible = true; scene.background = BG; renderer.setClearColor(0x000000, 1);
     for (const st of inputs) { if (st.holding) release(st); st.viz.g.visible = false; st.cursor.visible = false; }
     labRoot.position.set(0, 0.9, 0); labRoot.rotation.set(0, 0, 0); placed = true;
@@ -12391,78 +12393,6 @@ function placeLab(frame) {
   placed = true; log('실험대를 눈앞에 맞췄어요', true);
 }
 
-/* ================= 실험 보고서 =================
-   Everything the experiment recorded (table, graph, conclusion, missions) goes into the address of report.html after '#'.
-   Nothing is sent to a server. In the headset the address is shown as a QR code: the group scans it from the TV with a phone and writes,
-   prints or hands in the report there. The data is deflated and written as decimal digits, which a QR code stores most tightly. */
-const rep = { open: false, scr: null, url: '', qr: null, busy: false, err: '', info: null, told: null };
-const repTxt = v => String(v == null ? '' : v);
-function repGraph(gd, nMax) {
-  if (!gd || !gd.pts || !gd.pts.length) return null;
-  const X = v => Math.round(clamp((v - gd.xMin) / (gd.xMax - gd.xMin || 1), 0, 1) * 500), Y = v => Math.round(clamp((v - gd.yMin) / (gd.yMax - gd.yMin || 1), 0, 1) * 200), ok = p => Number.isFinite(p[0]) && Number.isFinite(p[1]);
-  const thin = pts => { const q = pts.filter(ok); if (q.length <= nMax) return q; const o = []; for (let i = 0; i < nMax; i++) o.push(q[Math.round(i * (q.length - 1) / (nMax - 1))]); return o; };
-  const tk = (lo, hi, f, d) => [0, 1, 2, 3, 4].map(i => { const v = lo + (hi - lo) * i / 4; return repTxt(f ? f(v) : d(v)); });
-  const src = gd.series && gd.series.length ? gd.series : [{ pts: gd.pts, color: gd.color, label: '' }];
-  return [repTxt(gd.title), repTxt(gd.xLabel), repTxt(gd.yLabel), tk(gd.xMin, gd.xMax, gd.xFmt, v => Math.round(v)), tk(gd.yMin, gd.yMax, gd.yFmt, v => v.toFixed(1)),
-    src.filter(sr => sr.pts && sr.pts.length).map(sr => { const o = []; let px = 0, py = 0; for (const p of thin(sr.pts)) { const x = X(p[0]), y = Y(p[1]); o.push(x - px, y - py); px = x; py = y; } return [repTxt(sr.color), repTxt(sr.label), sr.dash ? 1 : 0, o]; }), gd.dots ? 1 : 0, gd.zero != null ? Y(gd.zero) : -1];
-}
-function repData(cut = 0) { // cut: 0 = everything … 4 = shortest, for a QR code that a phone can still read from across the desk
-  const td = EXP.tableData(), ms = EXP.missions(), d = new Date(), nRow = [40, 24, 16, 12, 8][cut];
-  const concl = conclOf(EXP).map(l => l.map(p => { if (typeof p === 'string') return p; const v = EXP.cAns[p.k]; return [v || '', v ? (v === p.ans ? 1 : 0) : 2]; }));
-  const pred = EXP === em && em.predict ? EM_SCEN.map((sc, i) => em.preds[i] ? `${sc.t}: ${em.preds[i]}` : '').filter(Boolean).join(', ') : '';
-  return [1, EXP.key, EXP.name, lvName(EXP.key, state.level), [d.getFullYear(), d.getMonth() + 1, d.getDate()], repTxt(EXP.conditionText()), studentName || '',
-    ms.map(m => [m.done ? 1 : 0, cut > 1 ? '' : m.t]), td.cols.map(c => c.t), td.rows.slice(0, nRow).map(r => r.map(c => c && typeof c === 'object' && c.sw ? [repTxt(c.t), c.sw] : cellText(c))), Math.max(0, td.rows.length - nRow),
-    repGraph(EXP.graphData(), [48, 32, 24, 16, 10][cut]), concl, [], pred];
-}
-async function repPack(data) {
-  const raw = new TextEncoder().encode(JSON.stringify(data)); let bytes;
-  if (typeof CompressionStream === 'undefined') bytes = [0, ...raw]; else bytes = [1, ...new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer())];
-  let hex = '1'; for (const b of bytes) hex += b.toString(16).padStart(2, '0'); return BigInt('0x' + hex).toString();
-}
-const repBase = () => new URL('report.html', location.href).href.split('#')[0].split('?')[0];
-let qrLib = null;
-function repLib() { return qrLib || (qrLib = new Promise((ok, no) => { if (window.qrcode) return ok(window.qrcode); const t = document.createElement('script'); t.src = 'qrcode.js'; t.onload = () => window.qrcode ? ok(window.qrcode) : no(new Error('qr')); t.onerror = () => { qrLib = null; no(new Error('qr')); }; document.head.append(t); })); }
-const REP_MAXV = 21; // modules stay large enough for a phone camera in front of a TV
-async function repMake() { // shortest cut that still fits a readable code
-  const Q = await repLib(); let last = null;
-  for (let cut = 0; cut < 5; cut++) {
-    const dg = await repPack(repData(cut)), url = `${repBase()}#${dg}`; last = { url, cut };
-    try { const q = Q(0, 'L'); q.addData(`${repBase()}#`, 'Byte'); q.addData(dg, 'Numeric'); q.make(); if (q.getModuleCount() > REP_MAXV * 4 + 17) continue; return { url, cut, n: q.getModuleCount(), on: (r, c) => q.isDark(r, c) }; } catch (e) { /* too long: cut more */ }
-  }
-  return { ...last, n: 0 };
-}
-function repInfo() { const ms = EXP.missions(), cs = conclState(EXP); return { done: ms.filter(m => m.done).length, n: ms.length, rows: EXP.tableData().rows.length, concl: cs.filled ? (cs.correct ? '모두 맞음' : '다시 볼 빈칸 있음') : '아직 빈칸 있음', okC: cs.correct }; }
-async function repOpen() {
-  if (!EXP || rep.busy) return;
-  if (!renderer.xr.isPresenting) { // screen mode: straight to the page
-    const w = window.open('', '_blank'); rep.busy = true;
-    try { const url = `${repBase()}#${await repPack(repData(0))}`; if (w) { w.opener = null; w.location.replace(url); log('새 창에 보고서를 열었어요', true); } else { log('새 창이 막혀 있어요. 주소창 옆에서 팝업을 허용한 뒤 다시 눌러 주세요', true); } }
-    catch (e) { if (w) w.close(); log('보고서를 만들지 못했어요. 다시 눌러 주세요', true); } rep.busy = false; return;
-  }
-  if (!rep.scr) repBuild(); if (howto.open) howtoClose(); zvClose();
-  rep.info = repInfo(); rep.qr = null; rep.err = ''; rep.open = true; rep.busy = true; rep.scr.group.visible = true; rep.scr.dirty = true; pickFor = null;
-  try { const q = await repMake(); if (q.n) rep.qr = q; else rep.err = '기록이 너무 많아 QR 코드로 담지 못했어요.'; } catch (e) { rep.err = 'QR 코드를 만들지 못했어요. 인터넷 연결을 확인하고 다시 열어 주세요.'; }
-  rep.busy = false; rep.scr.dirty = true;
-}
-function repClose() { rep.open = false; if (rep.scr) rep.scr.group.visible = false; pickFor = null; markScreens(); }
-function repBuild() {
-  const s = { cw: 1500, ch: 960, w: 0.55, h: 0.352, draw: repDraw, hover: null, buttons: [], dirty: true, last: 0, live: () => rep.open && renderer.xr.isPresenting };
-  s.tex = canvasTex(s.cw, s.ch, () => {}); s.mesh = new THREE.Mesh(new THREE.PlaneGeometry(s.w, s.h), new THREE.MeshBasicMaterial({ map: s.tex, transparent: true, toneMapped: false })); s.mesh.userData.screen = s; s.mesh.userData.magCopy = true; s.mesh.position.z = 0.0002;
-  const pos = V3(0, 0.28, 0.09), gr = new THREE.Group(); gr.position.copy(pos); gr.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(V3(0, 0.48, 0.45), pos, UP));
-  const back = new THREE.Mesh(new RoundedBoxGeometry(s.w + 0.016, s.h + 0.016, 0.008, 3, 0.006), M.dark); back.position.z = -0.0048; gr.add(back, s.mesh); gr.visible = false; labRoot.add(gr); s.group = gr; screens.push(s); rep.scr = s; sharpenText();
-}
-function repDraw(g, s) {
-  const W = s.cw, H = s.ch, B = 880, I = rep.info || repInfo(); g.fillStyle = '#ffffff'; rr(g, 0, 0, W, H, 36); g.fill();
-  const x0 = 40, y0 = 40;
-  if (rep.qr) { const n = rep.qr.n, px = Math.floor(B / (n + 8)), off = Math.floor((B - px * n) / 2); g.fillStyle = '#000'; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (rep.qr.on(r, c)) g.fillRect(x0 + off + c * px, y0 + off + r * px, px, px); }
-  else { g.fillStyle = '#eef2f0'; rr(g, x0 + 40, y0 + 40, B - 80, B - 80, 30); g.fill(); g.fillStyle = rep.err ? '#b23a28' : '#56635f'; g.font = `700 36px ${FONT}`; wrapText(g, rep.err || '보고서를 정리하고 있어요…', x0 + 90, y0 + B / 2, B - 180, 50, 3); }
-  const x = 950, w = W - x - 40; g.fillStyle = '#0e7a66'; g.font = `900 56px ${FONT}`; g.fillText('실험 보고서', x, 104); g.fillStyle = '#13201c'; const nm = `${EXP.name} · ${lvName(EXP.key, state.level)}`; fitFont(g, nm, 700, 34, w); g.fillText(nm, x, 156);
-  [['미션', `${I.done}/${I.n}`, I.done === I.n], ['결과표', `${I.rows}줄`, I.rows > 0], ['결론', I.concl, I.okC]].forEach(([a, b, ok], i) => { const y = 218 + i * 54; checkMark(g, x + 18, y - 11, 15, ok); g.fillStyle = '#13201c'; const tx = `${a}: ${b}`; fitFont(g, tx, 600, 31, w - 60); g.fillText(tx, x + 48, y); });
-  g.fillStyle = '#eef5f2'; rr(g, x, 432, w, 330, 24); g.fill();
-  ['휴대폰 카메라로 QR 코드를 찍어요', '이름·예상·알게 된 점을 써요', '인쇄하거나 PDF·링크로 제출해요'].forEach((t, i) => { const y = 500 + i * 96; g.fillStyle = '#0e7a66'; g.beginPath(); g.arc(x + 46, y - 6, 27, 0, 7); g.fill(); g.fillStyle = '#fff'; g.font = `900 32px ${FONT}`; g.textAlign = 'center'; g.fillText(String(i + 1), x + 46, y + 6); g.textAlign = 'left'; g.fillStyle = '#13201c'; g.font = `700 31px ${FONT}`; fitFont(g, t, 700, 31, w - 110); g.fillText(t, x + 90, y + 5); });
-  sbtn(s, g, 'rp-ok', x, H - 160, w, 116, '닫기', { primary: true, size: 40, click: () => repClose() });
-}
-
 /* ================= main loop ================= */
 let last = performance.now(), lastRead = 0, loopErrT = 0;
 function loop(t, frame) {
@@ -12487,6 +12417,7 @@ function loop(t, frame) {
   if (!xr && drawerDirty && now - drawerLast > 300) renderDrawer();
   if (!xr && EXP && now - lastRead > 120) { lastRead = now; $('#readText').textContent = EXP.readingText(); }
   if (!xr) controls.update();
+  if (NOTE) NOTE.tick(dt, now);
   glideBegin(dt); veilTick(dt); markTick(now); texFlush(); renderer.render(scene, camera); glideEnd(); if (!xr) warmTick(now);
   if (diag.on || diag.hideAt) diagTick(rawMs, performance.now() - now);
 }
@@ -12515,6 +12446,8 @@ async function boot() {
   makeScreen(1380, 960, 0.46, 0.32, V3(0.38, 0.19, -0.04), drawResultScreen);
   buildGen(); buildEsc(); buildFall(); buildSpec(); buildCu(); buildOx(); buildCao(); buildMom(); buildIon(); try { buildDx(); } catch (e) { console.error('감염병 진단 실험을 만들지 못했어요', e); } try { buildEnz(); } catch (e) { console.error('효소 실험을 만들지 못했어요', e); } try { buildBond(); } catch (e) { console.error('화학 결합 실험을 만들지 못했어요', e); } try { buildSil(); } catch (e) { console.error('규산염 실험을 만들지 못했어요', e); } try { buildDna(); } catch (e) { console.error('DNA 실험을 만들지 못했어요', e); } try { buildScale(); } catch (e) { console.error('시간·공간 규모 실험을 만들지 못했어요', e); } try { buildSel(); } catch (e) { console.error('자연선택 실험을 만들지 못했어요', e); } try { buildOsm(); } catch (e) { console.error('원형질 분리 실험을 만들지 못했어요', e); }
   EXP = acid; acid.g.visible = true;
+  NOTE = initNote({ THREE, V3, scene, labRoot, labInv, renderer, camera, screens, M, FONT, rr, sbtn, fitFont, wrapText, checkMark, canvasTex, log, tone, tick, clamp, RoundedBoxGeometry, inputs, allGrabs, animTo, restFree, isShown, own, state, conclOf, conclState, cellText, lvName, recordUndo, checkMissions, markScreens, sharpenText, zvClose,
+    kind: 'sci', trayAt: V3(0.55, 0, 0.255), get EXP() { return EXP; }, get studentName() { return studentName; }, repick() { pickFor = null; }, howtoClose() { if (howto.open) howtoClose(); }, mouseRay() { raycaster.setFromCamera(mouse, camera); return raycaster.ray; }, predText: () => EXP === em && em.predict ? EM_SCEN.map((sc, i) => em.preds[i] ? `${sc.t}: ${em.preds[i]}` : '').filter(Boolean).join(', ') : '' });
   if (Q_EXP) { stSel.exp = Q_EXP; stSel.level = Math.max(0, Math.min(2, parseInt(QP.get('lv'), 10) || 0)); startEl.hidden = true; }
   renderStart(); setQuality(true);
   startExp(stSel.exp, stSel.level);
@@ -12528,7 +12461,7 @@ async function boot() {
   renderer.setAnimationLoop(loop);
   checkXR();
   const ld = $('#loading'); ld.style.opacity = '0'; setTimeout(() => ld.remove(), 600);
-  window.__lab = { rep, repOpen, repData, repPack, repMake, grab, release, distToSeg, settle, labInv, get APK() { return activePickables; }, inputs, glide, glideArm, clickScreen, IMMnow: immNow, updateHeld, dynRes, WARM, allGrabs, veil, TEX_Q, EXPS, handSkin, osx, OS, OS_CELLS, osSqueeze, osDropCover, osDropSlide, osRecordCount, osSteps, osMeanV, nsx, NS, nsCatch, nsBreed, nsAutoGen, nsSetBg, nsSteps, ms, MS, MS_ITEMS, msDropCard, msCheck, msSteps, msL2X, dn, DN, DN_SEQ, dnDropPiece, dnDropPart, dnSetTwist, dnSteps, dnSlotX, dnFull, si, SI, siCorners, siCornerA, siDropTetra, siDropBall, siCheckBuilt, siAnalyze, siShares, siSteps, siRotate, cb, CB_EL, cbAnalyze, cbOverlap, cbBondSlot, cbFreeAtomSlots, cbSlot, cbSteps, ez, EZ, EZ_PC, ezF, ezKd, ezReact, ezSteps, ezAddH2O2, dx, DX0, DX1, DX2, dxKitState, dxStripResult, dxTubeModel, dxJudge, dxNewStrip, dxPcrStart, dxLid, dxSteps, dxWear, io, IO0, IO2, ioWear, ioWash, ioNew, ioPower, ioSwap, ioSteps, ioObserve, ioWellAt, ioClipDrop, ioReg2, ioTrayOf, ioSiB, mo, MO0, MO1, MO2, moSetS, moAuto, moPush, moCut, moSwabDrop, moClampTake, moClampSet, moClampDrop, moDropStart, moPadDrop, moWeightDrop, moBumpDrop, moMountBump, moNew, moClean, moSteps, moSupport, moSupTop, renderer, scene, labRoot, applyBlackout, mouse, ZOOMV, zvToggle, zvClose, get EXP() { return EXP; }, get state() { return state; }, ab, abEvent, abWells, abChem, spec, SP_SRC, spSpectrum, spSetPower, spToggleDark, spWearGloves, spDeskNext, fall, FALL, fallFire, fallToggleRec, fallTravel, fallReset, camera, controls, acid, em, wells, droppers, startExp, undo, redo, setConcl, acidEvent, deskPick, deskDrop, get thermo() { return thermo; }, cu, cuSkip, cuWearGear, ox, oxSkip, oxWearGear, oxIgnite, oxCapOn, oxTubeDrop, oxStopDrop, oxEndDrop, oxLampDrop, oxAddPowder, oxNewTube, oxConv, oxTubeMass, cuShape, cuWireDrop, cuDepMg, cuWireMass, ca, caWearGear, caFillCyl, caAddSolid, caSkip, caNest, caInsert, caJudge, caFinish, caThermoIn, loop, perf, diag, screens, inputs, pokeScreens, conclOf, settle, restFree, restPose, tidyUp, looseGrabs, objExtent, wall, get blackout() { return blackout; } };
+  window.__lab = { NOTE, grab, release, distToSeg, settle, labInv, get APK() { return activePickables; }, inputs, glide, glideArm, clickScreen, IMMnow: immNow, updateHeld, dynRes, WARM, allGrabs, veil, TEX_Q, EXPS, handSkin, osx, OS, OS_CELLS, osSqueeze, osDropCover, osDropSlide, osRecordCount, osSteps, osMeanV, nsx, NS, nsCatch, nsBreed, nsAutoGen, nsSetBg, nsSteps, ms, MS, MS_ITEMS, msDropCard, msCheck, msSteps, msL2X, dn, DN, DN_SEQ, dnDropPiece, dnDropPart, dnSetTwist, dnSteps, dnSlotX, dnFull, si, SI, siCorners, siCornerA, siDropTetra, siDropBall, siCheckBuilt, siAnalyze, siShares, siSteps, siRotate, cb, CB_EL, cbAnalyze, cbOverlap, cbBondSlot, cbFreeAtomSlots, cbSlot, cbSteps, ez, EZ, EZ_PC, ezF, ezKd, ezReact, ezSteps, ezAddH2O2, dx, DX0, DX1, DX2, dxKitState, dxStripResult, dxTubeModel, dxJudge, dxNewStrip, dxPcrStart, dxLid, dxSteps, dxWear, io, IO0, IO2, ioWear, ioWash, ioNew, ioPower, ioSwap, ioSteps, ioObserve, ioWellAt, ioClipDrop, ioReg2, ioTrayOf, ioSiB, mo, MO0, MO1, MO2, moSetS, moAuto, moPush, moCut, moSwabDrop, moClampTake, moClampSet, moClampDrop, moDropStart, moPadDrop, moWeightDrop, moBumpDrop, moMountBump, moNew, moClean, moSteps, moSupport, moSupTop, renderer, scene, labRoot, applyBlackout, mouse, ZOOMV, zvToggle, zvClose, get EXP() { return EXP; }, get state() { return state; }, ab, abEvent, abWells, abChem, spec, SP_SRC, spSpectrum, spSetPower, spToggleDark, spWearGloves, spDeskNext, fall, FALL, fallFire, fallToggleRec, fallTravel, fallReset, camera, controls, acid, em, wells, droppers, startExp, undo, redo, setConcl, acidEvent, deskPick, deskDrop, get thermo() { return thermo; }, cu, cuSkip, cuWearGear, ox, oxSkip, oxWearGear, oxIgnite, oxCapOn, oxTubeDrop, oxStopDrop, oxEndDrop, oxLampDrop, oxAddPowder, oxNewTube, oxConv, oxTubeMass, cuShape, cuWireDrop, cuDepMg, cuWireMass, ca, caWearGear, caFillCyl, caAddSolid, caSkip, caNest, caInsert, caJudge, caFinish, caThermoIn, loop, perf, diag, screens, inputs, pokeScreens, conclOf, settle, restFree, restPose, tidyUp, looseGrabs, objExtent, wall, get blackout() { return blackout; } };
 }
 boot();
 }

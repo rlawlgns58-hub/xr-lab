@@ -44,10 +44,13 @@ li.ok::before{content:'✓';color:var(--acc)}
 .cl b.no{border-bottom-color:#c4412f}
 .cl b.no::after{content:' (다시 생각해 보기)';font-size:12px;color:#b23a28;font-weight:500}
 .note{color:var(--sub);font-size:13px;margin:3px 0}
+.pq{display:grid;gap:4px;margin:4px 0 6px}.pq>div{border-left:4px solid var(--acc);padding:2px 0 2px 10px}.pq p{margin:0;font-size:14px}.pk{color:#0b5c4c;border-bottom:2px solid var(--acc);padding:0 3px}.pq small{color:var(--sub)}.pq .diff{color:#b23a28;font-weight:700}.pq .same{color:#0b5c4c;font-weight:700}
+.shots{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 10px}figure{margin:0;break-inside:avoid}figcaption{font-size:12px;line-height:1.4;margin-top:3px}.ph{aspect-ratio:4/3;background:#edf2f0;border-radius:6px;overflow:hidden;display:grid;place-items:center}.ph img{width:100%;height:100%;object-fit:cover;display:block}.add{font-size:13px;font-weight:700;color:#0b5c4c;padding:14px;cursor:pointer;text-decoration:underline}.tg{color:#0b5c4c;font-weight:700}.ln{color:#7a5410}.memo{font-size:12px;min-height:22px;border-bottom:1px solid #9fb0aa}li small{color:var(--sub)}
+#list{width:min(720px,100%);margin:24px auto;background:#fff;padding:22px;border-radius:14px}.it{display:flex;gap:12px;align-items:center;border-top:1px solid var(--line);padding:10px 0}.it a{flex:1;display:flex;gap:12px;align-items:center;color:inherit;text-decoration:none}.th{width:96px;aspect-ratio:4/3;background:#edf2f0;border-radius:8px;overflow:hidden;flex:none}.th img{width:100%;height:100%;object-fit:cover}
 #msg{max-width:640px;margin:60px auto;padding:24px;background:#fff;border-radius:14px;text-align:center}
-@media(max-width:640px){#sheet{padding:16px;margin:0}.cols,.who{grid-template-columns:1fr}.top{flex-direction:column;align-items:flex-start}.top small{text-align:left;white-space:normal}.tools p{flex-basis:100%}}
+@media(max-width:640px){.shots{grid-template-columns:1fr 1fr}#sheet{padding:16px;margin:0}.cols,.who{grid-template-columns:1fr}.top{flex-direction:column;align-items:flex-start}.top small{text-align:left;white-space:normal}.tools p{flex-basis:100%}}
 @page{size:A4;margin:11mm 12mm}
-@media print{body{background:#fff}.tools{display:none}#sheet{width:auto;margin:0;padding:0;box-shadow:none}.cols{grid-template-columns:1.25fr 1fr}.cols.one{grid-template-columns:1fr}.who{grid-template-columns:1fr 1fr 2fr}.top{flex-direction:row;align-items:flex-end}.fill:empty::before,.box:empty::before{content:''}.scroll{overflow:visible}h2,.cols,tr,.box{break-inside:avoid}h2{break-after:avoid}th{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+@media print{.shots{grid-template-columns:repeat(4,1fr)}.add{display:none}body{background:#fff}.tools{display:none}#sheet{width:auto;margin:0;padding:0;box-shadow:none}.cols{grid-template-columns:1.25fr 1fr}.cols.one{grid-template-columns:1fr}.who{grid-template-columns:1fr 1fr 2fr}.top{flex-direction:row;align-items:flex-end}.fill:empty::before,.box:empty::before{content:''}.scroll{overflow:visible}h2,.cols,tr,.box{break-inside:avoid}h2{break-after:avoid}th{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
 </style>
 </head>
 <body>
@@ -57,9 +60,10 @@ li.ok::before{content:'✓';color:var(--acc)}
   <button id="bShare">제출용 링크 보내기</button>
 </div>
 <main id="sheet" hidden></main>
+<section id="list" hidden></section>
 <div id="msg">보고서를 여는 중이에요…</div>
-<script>
-'use strict';
+<script type="module">
+import { noteGet, noteAll, notePut, noteDel, TAGS } from './note.js?v=dff6c973';
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const color = c => /^(#[0-9a-f]{3,8}|rgba?\([\d.,\s%]+\))$/i.test(String(c)) ? c : '#0e7a66'; // the address can be written by anyone: only plain colours get through
@@ -86,26 +90,46 @@ function graph(g) {
   s += `<text x="${px + pw / 2}" y="${H - 14}" font-size="12" text-anchor="middle" fill="#3b4a46">${esc(g[1])} · 세로: ${esc(g[2])}</text>`;
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(g[0])}">${s}</svg>`;
 }
-const FIELDS = ['cls', 'grp', 'nm', 'pre', 'why']; let D = null, key = '';
+const FIELDS = ['cls', 'grp', 'nm', 'pre', 'why', 'm0', 'm1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7'], mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`; let PICS = []; let D = null, key = '';
 const field = (id, cls, ph, lab) => `<div class="${cls}" id="f-${id}" contenteditable="true" role="textbox" aria-multiline="true" aria-label="${esc(lab)}" data-ph="${esc(ph)}"></div>`;
 function render() {
-  const [, , name, lv, dt, cond, who, ms, cols, rows, more, gr, concl, , pred] = D, G = graph(gr), n = ms.filter(m => m[0]).length, named = ms.some(m => m[1]);
+  const [, , name, lv, dt, cond, who, ms, cols, rows, more, gr, concl, , pred, , ents = [], pre = [], , who2 = [], kind = 'sci'] = D, G = graph(gr), n = ms.filter(m => m[0]).length, named = ms.some(m => m[1]);
   const table = rows.length ? `<div class="scroll"><table><thead><tr>${cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => Array.isArray(c) ? `<td><span class="sw" style="background:${color(c[1])}"></span>${esc(c[0])}</td>` : `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${more ? `<p class="note">이 밖에 ${+more}줄이 더 있어요. 전체 표는 실험실 화면에서 볼 수 있어요.</p>` : ''}` : '<p class="note">아직 기록된 결과가 없어요.</p>';
-  const mis = `<h2>실험 과정 (${n}/${ms.length})</h2>${named ? `<ul>${ms.map(m => `<li class="${m[0] ? 'ok' : ''}">${esc(m[1])}</li>`).join('')}</ul>` : `<p class="note">미션 ${ms.length}개 가운데 ${n}개를 마쳤어요.</p>`}`;
-  $('#sheet').innerHTML = `<div class="top"><h1>${esc(name)} 실험 보고서</h1><small>${esc(lv)} · ${dt.map(x => +x).join('. ')}.</small></div>
+  const mis = `<h2>해낸 일 (${n}/${ms.length})</h2>${named ? `<ul>${ms.map(m => `<li class="${m[0] ? 'ok' : ''}">${esc(m[1])}${m[2] ? ` <small>${mmss(+m[2])}</small>` : ''}</li>`).join('')}</ul>` : `<p class="note">미션 ${ms.length}개 가운데 ${n}개를 마쳤어요.</p>`}`;
+  const blank = (l, v, c) => esc(l).replace('\u0001', `<b class="${c}">${esc(v)}</b>`), preH = pre.length ? `<div class="pq">${pre.map(q => { const same = q[2] && q[2] === q[1]; return `<div><p>${q[0] ? blank(q[0], q[1], 'pk') : `<b class="pk">${esc(q[1])}</b>`}</p><small class="${q[2] ? same ? 'same' : 'diff' : ''}">${q[2] ? same ? '실험 뒤에도 같은 답' : `실험 뒤에는 “${esc(q[2])}”` : '결론은 아직 고르지 않음'}</small></div>`; }).join('')}</div>` : '';
+  const tg = TAGS[kind] || TAGS.sci, entH = ents.length ? `<div class="shots">${ents.map((e, i) => `<figure><div class="ph" id="ph${i}"></div><figcaption><b>${i + 1}. ${mmss(+e[0])}</b> ${esc(e[1])}${e[2].length ? `<br><span class="tg">${e[2].map(t => esc(tg[t] || '')).join(', ')}</span>` : ''}${e[3] ? `<br><span class="ln">${esc(e[3])}</span>` : ''}</figcaption>${field('m' + i, 'fill memo', '왜 이 순간을 찍었나요?', `사진 ${i + 1} 설명`)}</figure>`).join('')}</div>` : '<p class="note">남긴 사진이 없어요. 실험 중에 사진기로 중요한 순간을 찍으면 여기에 시각과 측정값이 함께 나와요.</p>';
+  $('#sheet').innerHTML = `<div class="top"><h1>${esc(name)} 실험 보고서</h1><small>${esc(lv)} · ${dt.slice(0, 3).map(x => +x).join('. ')}.${dt.length > 4 ? ` ${+dt[3]}:${String(+dt[4]).padStart(2, '0')}` : ''}</small></div>
 <div class="who"><label>학년·반 ${field('cls', 'fill', '', '학년과 반')}</label><label>모둠 ${field('grp', 'fill', '', '모둠')}</label><label>이름 ${field('nm', 'fill', '모둠원 모두', '이름')}</label></div>
-<h2>1. 실험 전 예상</h2>${field('pre', 'box', '어떤 결과가 나올 것이라고 생각했나요? 까닭도 함께 써요.', '실험 전 예상')}
-<h2>2. 실험 결과</h2>${cond ? `<p class="note">조건: ${esc(cond)}</p>` : ''}${table}
+<h2>1. 실험 전 예상</h2>${preH}${field('pre', 'box', '어떤 결과가 나올 것이라고 생각했나요? 까닭도 함께 써요.', '실험 전 예상')}
+<h2>2. 실험 과정</h2>${entH}
+<h2>3. 실험 결과</h2>${cond ? `<p class="note">조건: ${esc(cond)}</p>` : ''}${table}
 <div class="cols${G ? '' : ' one'}">${G ? `<div><h2>${esc(gr[0])}</h2>${G}</div>` : ''}<div>${mis}</div></div>
-<h2>3. 결론</h2>${concl.map(l => `<p class="cl">${l.map(p => typeof p === 'string' ? esc(p) : `<b class="${p[1] === 0 ? 'no' : ''}">${p[0] ? esc(p[0]) : '　　　　　'}</b>`).join('')}</p>`).join('')}
-<h2>4. 결과 해석과 알게 된 점</h2>${field('why', 'box big', '예상과 결과를 비교하고, 왜 그런 결과가 나왔는지 써요.', '결과 해석과 알게 된 점')}`;
-  if (who) $('#f-nm').textContent = who; if (pred) $('#f-pre').textContent = pred;
+<h2>4. 결론</h2>${concl.map(l => `<p class="cl">${l.map(p => typeof p === 'string' ? esc(p) : `<b class="${p[1] === 0 ? 'no' : ''}">${p[0] ? esc(p[0]) : '　　　　　'}</b>`).join('')}</p>`).join('')}
+<h2>5. 결과 해석과 알게 된 점</h2>${field('why', 'box big', '예상과 결과를 비교하고, 왜 그런 결과가 나왔는지 써요.', '결과 해석과 알게 된 점')}`;
+  if (who2[0]) $('#f-cls').textContent = `${who2[0]}반`; if (who2[1]) $('#f-grp').textContent = who2[1]; if (who) $('#f-nm').textContent = who; if (pred) $('#f-pre').textContent = pred;
   let saved = D[15]; if (!saved) try { saved = JSON.parse(localStorage.getItem(key)); } catch (e) { /* storage off */ }
   if (saved) for (const f of FIELDS) { const el = $('#f-' + f); if (el && typeof saved[f] === 'string') el.textContent = saved[f]; }
-  document.title = `${name} 실험 보고서`; $('#msg').hidden = true; $('#sheet').hidden = $('#tools').hidden = false;
+  document.title = `${name} 실험 보고서`; $('#msg').hidden = true; $('#sheet').hidden = $('#tools').hidden = false; $('#list').hidden = true; pics();
 }
+/* photographs: kept in this browser only. On another device (a phone that scanned the code) they can be added by hand */
+function pics() {
+  const E = D[16] || [];
+  E.forEach((e, i) => {
+    const el = $('#ph' + i), b = PICS[i]; el.textContent = '';
+    if (b) { const im = new Image(); im.alt = `과정 사진 ${i + 1}`; im.src = URL.createObjectURL(b); el.append(im); }
+    else { const l = document.createElement('label'), f = document.createElement('input'); f.type = 'file'; f.accept = 'image/*'; f.hidden = true; l.className = 'add'; l.textContent = '사진 붙이기'; l.append(f); f.onchange = async () => { if (!f.files[0]) return; PICS[i] = await shrink(f.files[0]); pics(); keep(); }; el.append(l); }
+  });
+}
+async function shrink(file) { const im = await createImageBitmap(file), k = Math.min(1, 1000 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); return new Promise(r => c.toBlob(r, 'image/jpeg', 0.86)); }
+async function keep() { if (!D || !D[18]) return; try { const o = await noteGet(D[18]) || {}; await notePut({ ...o, id: D[18], at: o.at || Date.now(), name: D[2], lv: D[3], data: D.slice(0, 20), pics: PICS, saved: read() }); } catch (e) { /* storage off */ } }
+async function list() {
+  let A = []; try { A = await noteAll(); } catch (e) { /* storage off */ } $('#msg').hidden = A.length > 0; $('#list').hidden = !A.length; if (!A.length) { $('#msg').textContent = '이 기기에 저장된 보고서가 없어요. 실험실에서 사진을 찍거나 예상을 고르면 자동으로 저장돼요.'; return; }
+  $('#list').innerHTML = `<h1>내 보고서</h1><p class="note">이 기기에만 저장돼 있어요. 다른 모둠이 쓰기 전에 필요 없는 것은 지워 주세요.</p>${A.map(n => `<div class="it"><a href="?n=${encodeURIComponent(n.id)}"><span class="th" data-i="${esc(n.id)}"></span><span><b>${esc(n.name)}</b><br><small>${esc(n.lv)} · ${new Date(n.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })} · 사진 ${(n.pics || []).filter(Boolean).length}장${n.data && n.data[19] && n.data[19][0] ? ` · ${esc(n.data[19][0])}반 ${esc(n.data[19][1] || '')}모둠` : ''}</small></span></a><button data-del="${esc(n.id)}">지우기</button></div>`).join('')}`;
+  for (const n of A) { const b = (n.pics || []).find(Boolean), t = [...document.querySelectorAll('.th')].find(q => q.dataset.i === n.id); if (b && t) { const im = new Image(); im.alt = ''; im.src = URL.createObjectURL(b); t.append(im); } }
+}
+document.addEventListener('click', async e => { const b = e.target.closest('[data-del]'); if (!b) return; if (b.dataset.sure) { await noteDel(b.dataset.del); list(); } else { b.dataset.sure = 1; b.textContent = '정말 지우기'; } });
 const read = () => Object.fromEntries(FIELDS.map(f => { const el = $('#f-' + f); return [f, el ? el.innerText.replace(/\u00a0/g, ' ').trim() : '']; }));
-document.addEventListener('input', e => { const el = e.target; if (el.isContentEditable && !el.innerText.trim()) el.textContent = ''; try { localStorage.setItem(key, JSON.stringify(read())); } catch (err) { /* storage off */ } });
+document.addEventListener('input', e => { const el = e.target; if (el.isContentEditable && !el.innerText.trim()) el.textContent = ''; try { localStorage.setItem(key, JSON.stringify(read())); } catch (err) { /* storage off */ } clearTimeout(keepT); keepT = setTimeout(keep, 800); }); let keepT = 0;
 document.addEventListener('paste', e => { if (!e.target.closest || !e.target.closest('[contenteditable]')) return; e.preventDefault(); document.execCommand('insertText', false, (e.clipboardData || window.clipboardData).getData('text/plain')); });
 /* one sheet of A4: shrink a little when the content is longer than the page */
 function fit() { const s = $('#sheet'); s.style.zoom = 1; const old = s.style.cssText; s.style.cssText = 'width:186mm;padding:0;margin:0'; document.body.classList.add('meas'); const h = s.getBoundingClientRect().height, max = 274 / 25.4 * 96; s.style.cssText = old; document.body.classList.remove('meas'); s.style.zoom = h > max ? Math.max(0.6, max / h * 0.985) : 1; }
@@ -113,13 +137,15 @@ addEventListener('beforeprint', fit); addEventListener('afterprint', () => { $('
 $('#bPrint').addEventListener('click', () => { fit(); print(); });
 function say(t) { $('#hint').textContent = t; }
 $('#bShare').addEventListener('click', async () => {
-  const o = D.slice(0, 15); while (o.length < 15) o.push(''); o.push(read()); const url = location.href.split('#')[0] + '#' + await pack(o);
+  const o = D.slice(0, 21); while (o.length < 16) o.push(''); o[15] = read(); const url = location.href.split('#')[0] + '#' + await pack(o);
   if (navigator.share && matchMedia('(pointer:coarse)').matches) { try { await navigator.share({ title: document.title, url }); say('링크를 보냈어요. 링크를 열면 쓴 내용까지 그대로 보여요.'); return; } catch (e) { if (e.name === 'AbortError') return; } }
   try { await navigator.clipboard.writeText(url); say('제출용 링크를 복사했어요. 클래스룸이나 메신저에 붙여 넣으세요. 링크를 열면 쓴 내용까지 그대로 보여요.'); } catch (e) { say('링크를 복사하지 못했어요. PDF로 저장해 제출해 주세요.'); }
 });
 async function start() {
-  const d = location.hash.slice(1); if (!d) { $('#msg').textContent = '실험실의 [보고서] 버튼으로 열어 주세요. 실험을 마치면 결과가 이곳에 정리돼요.'; return; }
-  try { if (!/^\d+$/.test(d)) throw 0; D = await unpack(d); if (!Array.isArray(D) || D[0] !== 1) throw 0; let h = 5381; for (const c of d) h = (h * 33 + c.charCodeAt(0)) >>> 0; key = `xrlab.report.${h}`; render(); }
+  const d = location.hash.slice(1), id = new URLSearchParams(location.search).get('n');
+  if (!d && id) { try { const n = await noteGet(id); if (!n) throw 0; D = n.data; PICS = n.pics || []; key = `xrlab.report.${id}`; if (n.saved) D[15] = n.saved; render(); } catch (e) { list(); } return; }
+  if (!d) return list();
+  try { if (!/^\d+$/.test(d)) throw 0; D = await unpack(d); if (!Array.isArray(D) || D[0] !== 1) throw 0; let h = 5381; for (const c of d) h = (h * 33 + c.charCodeAt(0)) >>> 0; key = `xrlab.report.${D[18] || h}`; if (D[18]) try { const n = await noteGet(D[18]); if (n) { PICS = n.pics || []; if (n.saved && !D[15]) D[15] = n.saved; } } catch (e) { /* storage off */ } render(); }
   catch (e) { $('#sheet').hidden = $('#tools').hidden = true; $('#msg').hidden = false; $('#msg').textContent = typeof DecompressionStream === 'undefined' ? '이 브라우저는 오래되어 보고서를 열 수 없어요. 크롬이나 사파리를 최신으로 업데이트해 주세요.' : '보고서 주소가 잘렸거나 잘못되었어요. QR 코드를 다시 찍어 주세요.'; }
 }
 addEventListener('hashchange', () => location.reload()); start();

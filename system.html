@@ -132,7 +132,7 @@ label.nm input{flex:1;font:inherit;font-size:16px;min-height:40px;padding:0 10px
   <div class="dh"><h2>탐구 결과 기록</h2><div class="row"><button id="dUndo">되돌리기</button><button id="dRedo">다시 실행</button><button id="dClose">닫기</button></div></div>
   <label class="nm">이름 <input id="nameIn" maxlength="12" autocomplete="off" placeholder="기록지에 들어갈 이름"></label>
   <div id="dBody"></div>
-  <div class="row"><button id="btnCopy">표 복사</button><button id="btnCsv">CSV 저장</button></div>
+  <div class="row"><button id="btnReport" class="primary">보고서 만들기</button><button id="btnCopy">표 복사</button><button id="btnCsv">CSV 저장</button></div>
 </aside>
 <div id="howto" class="modal" hidden>
   <div class="card mcard" role="dialog" aria-labelledby="htTitle">
@@ -214,6 +214,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { XRHandMeshModel } from 'three/addons/webxr/XRHandMeshModel.js';
 import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
+import { initNote } from './note.js?v=dff6c973';
 {
 const $ = s => document.querySelector(s);
 const FONT = `'Noto Sans KR', system-ui, 'Apple SD Gothic Neo', sans-serif`;
@@ -656,8 +657,8 @@ function drawGuideScreen(g, s) {
   const tw = g.measureText(EXP.name).width;
   g.font = `800 24px ${FONT}`; const lw = g.measureText(lvName(EXP.key, state.level)).width + 28;
   g.fillStyle = '#dff1ec'; rr(g, 52 + tw, 54, lw, 40, 20); g.fill(); g.fillStyle = '#0b6655'; g.fillText(lvName(EXP.key, state.level), 66 + tw, 82);
-  const tabs = [['guide', '안내']]; if (EXP.predict) tabs.push(['pred', '예측']); tabs.push(['menu', '메뉴']); if (EXP.howto) tabs.push(['howto', '조작법']);
-  tabs.forEach(([id, label], i) => sbtn(s, g, 'tab-' + id, W - 40 - (tabs.length - i) * 136 + 6, 36, 130, 60, label, { on: s.page === id, size: 26, click: () => { if (id === 'howto') howtoOpen(true); else s.page = id; } }));
+  const tabs = [['guide', '안내']]; if (EXP.predict) tabs.push(['pred', '예측']); tabs.push(['menu', '메뉴']); if (EXP.howto) tabs.push(['howto', '조작법']); if (NOTE) tabs.push(['note', '노트']); const tw1 = tabs.length > 4 ? 112 : 130;
+  tabs.forEach(([id, label], i) => sbtn(s, g, 'tab-' + id, W - 40 - (tabs.length - i) * (tw1 + 6) + 6, 36, tw1, 60, label, { on: s.page === id || (id === 'note' && NOTE.open), size: 26, click: () => { if (id === 'howto') howtoOpen(true); else if (id === 'note') NOTE.toggle(); else s.page = id; } }));
   g.fillStyle = '#e1e7e4'; g.fillRect(32, 118, W - 64, 2);
   if (s.page === 'menu') return drawMenu(g, s);
   if (s.page === 'pred' && EXP.predict) return EXP.drawPredict(g, s);
@@ -947,13 +948,14 @@ function log(text, force = false) {
 
 /* ================= grab framework ================= */
 const allGrabs = [];
-let EXP = null;
+let EXP = null, NOTE = null;
 const state = { exp: 'pol', level: 0 };
 const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _s = V3(), _q = new THREE.Quaternion(), labInv = new THREE.Matrix4();
 const camWorld = V3(), camLab = V3();
-function activeGrabs() { return EXP.grabs; }
+const agc = { e: null, n: -1, a: [] };
+function activeGrabs() { if (!NOTE) return EXP.grabs; if (agc.e !== EXP || agc.n !== EXP.grabs.length) { agc.e = EXP; agc.n = EXP.grabs.length; agc.a = [...EXP.grabs, ...NOTE.grabs]; } return agc.a; } // the notebook's camera and particle lens belong to every experiment
 let pickCache = null, pickFor = null;
-function activePickables() { if (pickFor !== EXP) { pickFor = EXP; pickCache = [...(ZOOMV.open ? ZOOMV.open.picks : []), ...screens.filter(s => s.live()).map(s => s.mesh), ...EXP.pickables, ...ZOOMV.btns]; } return pickCache; }
+function activePickables() { if (pickFor !== EXP) { pickFor = EXP; pickCache = [...(ZOOMV.open ? ZOOMV.open.picks : []), ...screens.filter(s => s.live()).map(s => s.mesh), ...EXP.pickables, ...(NOTE ? NOTE.picks : []), ...ZOOMV.btns]; } return pickCache; }
 
 /* ---- magnifier: any text panel (analysis boards, side screens, wall card) can be pulled up close and large ----
    a small round button sits just above each panel's top-right corner; the enlarged copy shares the live texture
@@ -5917,7 +5919,7 @@ function startExp(exp, level) {
   for (const o of EXP.grabs) if (o.free) { o.free = false; sendHome(o); if (o.onHome) o.onHome(); }
   EXP._lay = null; EXP.setLevel(level); shadowDirty = true; looseN = -1; zvScan(scene); sharpenText();
   wallSync(); LBF.wait = 3;
-  hist.past.length = 0; hist.future.length = 0; res.page = 0;
+  hist.past.length = 0; hist.future.length = 0; res.page = 0; if (NOTE) NOTE.start();
   screens[0].page = 'guide';
   checkMissions(true);
   $('#expTitle').textContent = EXP.name; $('#expLv').textContent = `${lvName(exp, level)} 단계`;
@@ -6295,14 +6297,14 @@ addEventListener('keyup', e => { if (e.code === 'Space' && deskObj) setSqueeze(d
 const bar = $('#bar');
 function renderBar() {
   if (!EXP || renderer.xr.isPresenting) return;
-  const items = [...EXP.bar(), { id: 'tidy', label: '정리', disabled: !looseGrabs().length }, { id: 'undo', label: '되돌리기', disabled: !hist.past.length }, { id: 'redo', label: '다시 실행', disabled: !hist.future.length }, { id: 'sheet', label: '결과 기록', pressed: !$('#drawer').hidden }];
+  const items = [...EXP.bar(), { id: 'tidy', label: '정리', disabled: !looseGrabs().length }, { id: 'undo', label: '되돌리기', disabled: !hist.past.length }, { id: 'redo', label: '다시 실행', disabled: !hist.future.length }, { id: 'shot', label: '사진 찍기' }, { id: 'note', label: '실험 노트', pressed: !!(NOTE && NOTE.open) }, { id: 'sheet', label: '결과 기록', pressed: !$('#drawer').hidden }];
   bar.innerHTML = items.map(b => `<button data-id="${b.id}"${b.hold ? ' data-hold="1"' : ''}${b.primary ? ' class="primary"' : ''}${b.pressed != null ? ` aria-pressed="${!!b.pressed}"` : ''}${b.disabled ? ' disabled' : ''}>${esc(b.label)}</button>`).join('');
   $('#dUndo').disabled = !hist.past.length; $('#dRedo').disabled = !hist.future.length;
 }
 bar.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.dataset.hold) return;
   ensureAudio(); glideArm(); const id = b.dataset.id;
-  if (id === 'undo') undo(); else if (id === 'redo') redo(); else if (id === 'sheet') toggleDrawer(); else if (id === 'tidy') tidyUp(); else EXP.barAction(id);
+  if (id === 'undo') undo(); else if (id === 'redo') redo(); else if (id === 'sheet') toggleDrawer(); else if (id === 'shot') NOTE.shoot('eye'); else if (id === 'note') NOTE.toggle(); else if (id === 'tidy') tidyUp(); else EXP.barAction(id);
   renderBar(); markScreens();
 });
 bar.addEventListener('pointerdown', e => { const b = e.target.closest('button[data-hold]'); if (!b || b.disabled) return; e.preventDefault(); ensureAudio(); EXP.hold(b.dataset.id, true); });
@@ -6346,6 +6348,7 @@ function renderDrawer() {
 dBody.addEventListener('change', e => { const sel = e.target.closest('select[data-c]'); if (!sel) return; setConcl(sel.dataset.c, sel.value); sel.blur(); drawerDirty = true; });
 function exportRows() { const td = EXP.tableData(); return [td.cols.map(c => c.t), ...td.rows.map(r => r.map(cellText))]; }
 function flash(btn, text) { const old = btn.textContent; btn.textContent = text; setTimeout(() => { btn.textContent = old; }, 1400); }
+$('#btnReport').addEventListener('click', () => NOTE.openReport());
 $('#btnCopy').addEventListener('click', e => {
   const rows = exportRows(), head = `${EXP.name} (${lvName(EXP.key, state.level)}) ${EXP.conditionText()} ${TODAY}${studentName ? ' ' + studentName : ''}`;
   const txt = head + '\n' + rows.map(r => r.join('\t')).join('\n');
@@ -6508,6 +6511,7 @@ function loop(t, frame) {
   if (!xr && drawerDirty && now - drawerLast > 300) renderDrawer();
   if (!xr && EXP && now - lastRead > 120) { lastRead = now; $('#readText').textContent = (IMM.on && IMM.on.C && IMM.on.C.info.userData.t1) || EXP.readingText(); }
   if (!xr) controls.update();
+  if (NOTE) NOTE.tick(dt, now);
   glideBegin(dt); veilTick(dt); markTick(now); texFlush(); renderer.render(scene, camera); glideEnd(); if (!xr) warmTick(now);
   if (diag.on || diag.hideAt) diagTick(rawMs, performance.now() - now);
 }
@@ -6546,6 +6550,8 @@ async function boot() {
   try { buildTsu(); } catch (e) { console.error('buildTsu', e); }
   try { buildTide(); } catch (e) { console.error('buildTide', e); }
   EXP = pox; pox.g.visible = true;
+  NOTE = initNote({ THREE, V3, scene, labRoot, labInv, renderer, camera, screens, M, FONT, rr, sbtn, fitFont, wrapText, checkMark, canvasTex, log, tone, tick, clamp, RoundedBoxGeometry, inputs, allGrabs, animTo, restFree, isShown, own, state, conclOf, conclState, cellText, lvName, recordUndo, checkMissions, markScreens, sharpenText, zvClose,
+    kind: 'sci', trayAt: V3(0.55, 0, 0.255), get EXP() { return EXP; }, get studentName() { return studentName; }, repick() { pickFor = null; }, howtoClose() { if (howto.open) howtoClose(); }, mouseRay() { raycaster.setFromCamera(mouse, camera); return raycaster.ray; } });
   if (Q_EXP) { stSel.exp = Q_EXP; stSel.level = Math.max(0, Math.min(2, parseInt(QP.get('lv'), 10) || 0)); startEl.hidden = true; }
   renderStart(); setQuality(true);
   startExp(stSel.exp, stSel.level);
@@ -6560,7 +6566,7 @@ async function boot() {
   renderer.setAnimationLoop(loop);
   checkXR();
   const ld = $('#loading'); ld.style.opacity = '0'; setTimeout(() => ld.remove(), 600);
-  window.__lab = { grab, release, distToSeg, settle, labInv, get APK() { return activePickables; }, inputs, glide, glideArm, clickScreen, IMMnow: immNow, updateHeld, dynRes, WARM, allGrabs, veil, TEX_Q, handSkin, ZOOMV, zvToggle, zvClose, mouse, labRoot, EXPS, rbx, rbCond, rbMapClick, rbMove, rbBoardClick, rbJv, wmx, WM_IT, wmPlateClick, wmCheck, wmRelease, wmHLset, wmBoardClick, wmSteady, crx, CR_C, CR_LAT, crRoll, crCond, crLat, crBoardClick, asx, ST_LAY, stPush, stMove, stProf, stType, stMode, stHs, stCase, stWind, stBoardClick, stTe, htx, HT_F, htSet, htSel, htGH, tdx, TD_ST, tdLevel, tdExtrema, tdMarkAt, tdMarkMonth, tsx, TS_EV, TS_ST, tsTravel, tsPick, tsSafe, wvx, wvCoastField, wvGauge, gfx, GF_PTS, gfRelease, gfStep, gfEta, irx, IR_CACHE, irRays, irSetDepth, irMark, irV, mhx, MH_REG, mhSetSplit, mhRead, mhCalc, pox, PO_ROCK, poPanelClick, poIdentify, poTexture, activePickables, raycaster, screens, camera, controls, renderer, scene, loop, wall, tidyUp, looseGrabs, restFree, settle, staticLayout, state, IMM, immEnter, immLeave, IMS, applyBlackout, startExp, undo, redo, setConcl, deskPick, deskDrop };
+  window.__lab = { NOTE, grab, release, distToSeg, settle, labInv, get APK() { return activePickables; }, inputs, glide, glideArm, clickScreen, IMMnow: immNow, updateHeld, dynRes, WARM, allGrabs, veil, TEX_Q, handSkin, ZOOMV, zvToggle, zvClose, mouse, labRoot, EXPS, rbx, rbCond, rbMapClick, rbMove, rbBoardClick, rbJv, wmx, WM_IT, wmPlateClick, wmCheck, wmRelease, wmHLset, wmBoardClick, wmSteady, crx, CR_C, CR_LAT, crRoll, crCond, crLat, crBoardClick, asx, ST_LAY, stPush, stMove, stProf, stType, stMode, stHs, stCase, stWind, stBoardClick, stTe, htx, HT_F, htSet, htSel, htGH, tdx, TD_ST, tdLevel, tdExtrema, tdMarkAt, tdMarkMonth, tsx, TS_EV, TS_ST, tsTravel, tsPick, tsSafe, wvx, wvCoastField, wvGauge, gfx, GF_PTS, gfRelease, gfStep, gfEta, irx, IR_CACHE, irRays, irSetDepth, irMark, irV, mhx, MH_REG, mhSetSplit, mhRead, mhCalc, pox, PO_ROCK, poPanelClick, poIdentify, poTexture, activePickables, raycaster, screens, camera, controls, renderer, scene, loop, wall, tidyUp, looseGrabs, restFree, settle, staticLayout, state, IMM, immEnter, immLeave, IMS, applyBlackout, startExp, undo, redo, setConcl, deskPick, deskDrop };
 }
 boot();
 }

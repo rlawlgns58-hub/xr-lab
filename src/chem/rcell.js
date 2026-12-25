@@ -7,7 +7,7 @@
     key: 'rcell', name: '효율적인 전지의 조건 찾기', lv: META.rcell.lv, fresh: () => ({ br: { b0: null, b1: null, b2: null, bx: null } }),
     card: [['반쪽 전지를 이어 전압 재기', '표준 전지 전위 = E°(환원 전극) − E°(산화 전극)', '실험이 끝난 수용액은 폐수 처리 기준에 따라 버려요'], ['전압이 가장 큰 전지 찾기', 'E°(V): Zn −0.76, Fe −0.45, Cu +0.34, Ag +0.80', '질산 은 수용액이 피부에 닿으면 검게 변해요. 장갑을 껴요']],
     color(X, k) { const m = sol(k); return m === 'cu' ? [0.16, 0.5, 0.88, 0.62] : m === 'fe' ? [0.72, 0.82, 0.5, 0.5] : [0.84, 0.94, 0.99, 0.36]; },
-    build(X, G, L) {
+    build(X, G, L) { X.solOf = sol;
       ckWells(X, { x: CX, z: CZ, lv: 0, dx: DX, ids: W0.map(k => 'w' + k), labs: W0, init: { ml: 9 }, name: i => `홈 ${W0[i]}` }); ckWells(X, { x: CX, z: CZ, lv: 1, dx: DX, cols: 2, ids: W1.map((k, i) => 'h' + i), labs: W1.map(k => MT[k][0]), init: { ml: 9 }, name: i => `${MT[W1[i]][1]} 반쪽 전지 홈` });
       const tl = (g, k, x, z) => { const t = csLabel(MT[k][3], null, 0.026); t.rotation.x = -Math.PI / 2; t.position.set(x, 0.003, z); g.add(t); }; for (let i = 0; i < 6; i++) tl(L[0], S0[i], CX + (i % 3 - 1) * DX, i < 3 ? CZ - 0.054 : CZ + 0.054); W1.forEach((k, i) => tl(L[1], k, CX + (i % 2 - 0.5) * DX, i < 2 ? CZ - 0.054 : CZ + 0.054));
       const mk = (n, x, lv) => { const k = met(n); ckPlate(X, n, { x, z: 0.12, w: 0.012, h: 0.062, dip: 0.015, col: MT[k][2], lab: MT[k][0], name: `${MT[k][1]}판`, lv, dz: 0, enter: v => { const s = sol(v.name); if (s && s !== k) X.warn(`${MT[s][3]} 수용액에는 ${MT[s][1]}판을 넣어요. ${MT[k][1]}판은 ${MT[k][3]} 수용액에 넣어요`); } }); }; PN.forEach((n, i) => mk(n, -0.22 + i * 0.032, 0)); W1.forEach((k, i) => mk('q' + k, -0.18 + i * 0.04, 1));

@@ -21,7 +21,7 @@ def page(S):
     b = s.index('/* shared helpers (labels, seeded random) */'); c = s.index("/* ================= 순행·역행: 지구에서 하늘 보기"); d = s.index('/* ================= start / switch experiment')
     hub = {k: S['id'] + '/' + u['id'] for u in S['units'] for k in u['exps'] if k in keys}
     regs = f"const META = {json.dumps({k: {'lv': meta[k]['lv']} for k in keys}, ensure_ascii=False)};\n"
-    body = regs + rd(H + 'kit.js') + '\n' + '\n'.join(src) + "\nconst EXPS = CKX, LVMAP = CKLV;\nfunction buildHands() { for (const k in CKX) CKX[k].finishHowto(); }\n\n"
+    body = regs + rd(H + 'kit.js') + '\n' + rd(H + 'part.js') + '\n' + '\n'.join(src) + "\nconst EXPS = CKX, LVMAP = CKLV;\nfunction buildHands() { for (const k in CKX) CKX[k].finishHowto(); }\n\n"
     s = s[:a] + s[b:c] + body + s[d:]
     def sub(x, y, n=1):
         nonlocal s
@@ -43,11 +43,12 @@ def page(S):
     rx(r"const HUB = \{.*?\};", 'const HUB = ' + json.dumps(hub) + ';')
     sub("(HUB[k] || 'earth/')", f"(HUB[k] || '{S['id']}/')")
     for x in ["let menuSel = { exp: 'deep', level: 0 };", "const state = { exp: 'deep', level: 0 };", "stSel = { exp: 'deep', level: 0 };"]: sub(x, x.replace('deep', f))
-    i = s.index('  buildDeep();\n'); j = s.index('  if (Q_EXP) { stSel.exp', i)
+    i = s.index('  buildDeep();\n'); j = s.index('  NOTE = initNote(', i)
     s = s[:i] + f"  for (const k in CKX) try {{ CKX[k].build(); }} catch (e) {{ console.error('build ' + k, e); delete CKX[k]; }}\n  EXP = CKX.{f}; EXP.g.visible = true;\n" + s[j:]
-    rx(r"window\.__lab = \{.*?\};\n", "window.__lab = { grab, release, distToSeg, settle, labInv, inputs, glide, glideArm, clickScreen, IMMnow: immNow, updateHeld, dynRes, WARM, allGrabs, veil, TEX_Q, handSkin, ZOOMV, zvToggle, zvClose, mouse, labRoot, EXPS, activePickables, raycaster, screens, camera, controls, renderer, scene, loop, wall, tidyUp, looseGrabs, restFree, staticLayout, state, applyBlackout, startExp, undo, redo, setConcl, deskPick, deskDrop, setSqueeze, conclState };\n")
+    rx(r"window\.__lab = \{.*?\};\n", "window.__lab = { NOTE, grab, release, distToSeg, settle, labInv, inputs, glide, glideArm, clickScreen, IMMnow: immNow, updateHeld, dynRes, WARM, allGrabs, veil, TEX_Q, handSkin, ZOOMV, zvToggle, zvClose, mouse, labRoot, EXPS, activePickables, raycaster, screens, camera, controls, renderer, scene, loop, wall, tidyUp, looseGrabs, restFree, staticLayout, state, applyBlackout, startExp, undo, redo, setConcl, deskPick, deskDrop, setSqueeze, conclState };\n")
     sub("/[0-9]/.test(c) ? [21, 8, 0, 16, 0, 0, 1, 8, 8, 0][+c] : -1;", "/[0-9₀-₉]/.test(c) ? [21, 8, 0, 16, 0, 0, 1, 8, 8, 0][+c.normalize('NFKC')] : /[A-Za-z]/.test(c) ? (/[lr]/i.test(c) ? 8 : /[mn]/i.test(c) ? 16 : 0) : -1;")
     rx(r"if \(Q_EXP && HUB\[Q_EXP\]\.startsWith\('space/'\)\).*?\n", '\n')
+    sub("kind: 'sci', trayAt: V3(0.55, 0, 0.255)", "kind: 'chem', trayAt: V3(0.475, 0, 0.16)")
     assert "deep" not in re.sub(r'hist\.|rdeep', '', cut(s, '/* ================= start / switch', '/* ================= boot'))
     open(R + S['file'], 'w', encoding='utf-8').write(s); print(S['file'], len(s), keys); return meta
 

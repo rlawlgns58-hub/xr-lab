@@ -6,7 +6,7 @@
     key: 'cpol', name: '물의 극성과 용해성', lv: META.cpol.lv, fresh: () => ({ hx: { ta: 0, ti: 0 }, mx: { ta: 0, ti: 0 }, pw: { ta: 0, ti: 0 }, sb: { ta: null, ti: null }, ox: { ta: 0, ti: 0 } }),
     card: [['물줄기에 대전체 대 보기', '극성 분자는 (+)전하와 (−)전하 모두에 끌린다', '유리 막대가 깨지지 않게 조심해요'], ['극성과 용해성', '극성은 극성끼리, 무극성은 무극성끼리 잘 섞인다', '헥세인은 불에 잘 타고, 아이오딘은 피부에 묻지 않게 해요']],
     color: (X, k, s) => { if (k === 'ta' || k === 'ti') { const [c, i] = amt(X, k), m = X.S.mx[k], a = ckMix([0.82, 0.93, 1, 0.34], [0.86, 0.78, 0.6, 0.4], i * m * 0.5); return ckMix(a, [0.12, 0.48, 1, 0.74], c * m); } return (s.n.e || 0) > (s.n.w || 0) ? LQ[1][3] : LQ[0][3]; },
-    build(X, G, L) {
+    build(X, G, L) { X.amtOf = k => amt(X, k);
       const A = L[0]; ckCloth(X, A, { x: -0.27, z: 0.1, label: '명주 천' }); X.bu = []; X.J = [];
       LQ.forEach(([nm, k, , col], i) => {
         ckVessel(X, 'bk' + i, { shape: 'beaker', r: 0.034, h: 0.05, x: BX[i], z: BZ, lab: '받는 비커', lw: 0.045, lv: 0, name: '받는 비커', max: 150 });

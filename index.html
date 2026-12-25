@@ -352,7 +352,7 @@ function home() {
       if (g.subj) return subjCard(g.subj, SUBJ[g.subj]);
       const n = g.subs.reduce((a, q) => a + (SUBJ[q] ? count(SUBJ[q])[1] : 0), 0);
       return subjCard(k, g, `교과 ${g.subs.length}개 · 실험 ${n}개 →`);
-    }).join('') + `</div>`;
+    }).join('') + `</div><a class="tut" style="margin-top:22px" href="report.html"><span class="tuti" aria-hidden="true">노트</span><span><b>내 보고서</b><span>이 기기에서 한 실험의 예상, 과정 사진, 결과가 모여 있어요. 이어서 쓰고 인쇄할 수 있어요.</span></span><span class="go">열기 →</span></a>`;
   $('#view').querySelectorAll('[data-s]').forEach(b => b.onclick = () => { location.hash = b.dataset.s; });
   focusTop();
 }
