@@ -5943,7 +5943,7 @@ const cmf = new XRControllerModelFactory();
    the ring keeps the same apparent size at any distance, so a far spot is as easy to see as a near one.
    green = a pinch (or trigger) here does something, white = nothing to press here. Small targets a little off the beam are caught. */
 const PTR = { on: 0x00d68f, off: 0xffffff, dark: 0x10211c, slip: Math.tan(2.2 * Math.PI / 180), pad: Math.tan(1.1 * Math.PI / 180), keep: 900,
-  tube: new THREE.CylinderGeometry(1, 0.55, 1, 10, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -0.5), rim: new THREE.RingGeometry(0.62, 1, 48), ring: new THREE.RingGeometry(0.7, 0.92, 48), dotRim: new THREE.CircleGeometry(0.2, 24), dot: new THREE.CircleGeometry(0.12, 24) };
+  tube: new THREE.CylinderGeometry(1, 0.55, 1, 10, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -0.5), rim: new THREE.RingGeometry(0.62, 1, 48), ring: new THREE.RingGeometry(0.7, 0.92, 48), dotRim: new THREE.CircleGeometry(0.2, 24), dot: new THREE.CircleGeometry(0.12, 24), work: -1e9 };
 const _ptO = V3(), _ptD = V3(), _ptE = V3(), _ptF = V3(), _ptC = V3(), _ptN = V3(), _ptQ = new THREE.Quaternion();
 function ptrMake(st) {
   const mat = (color, o) => new THREE.MeshBasicMaterial({ color, toneMapped: false, fog: false, ...o });
@@ -6008,19 +6008,21 @@ function ptrClose(st) { // on the way to a small button: within 10 degrees of it
 }
 /* the mark is there only while it helps: never while working with an apparatus, never where the wearer is not looking, and it leaves a resting hand.
    updateInput hides it at the start of every frame, so nothing can stay behind */
+/* a hand at work over the bench points at nothing */
+function ptrOver(w) { _ptE.copy(w).applyMatrix4(labInv); return _ptE.y > -0.1 && _ptE.y < 0.24 && Math.abs(_ptE.x) < 0.62 && _ptE.z > -0.46 && _ptE.z < 0.24; }
 function ptrShow(st, hit, gap, dt) {
   const A = st.aim; if (st.holding || !A.ok) { A.show = 0; return; }
-  const live = ptrLive(hit), btn = ptrBtn(hit), h = hit || ptrMiss(st);
+  const live = ptrLive(hit), btn = ptrBtn(hit), h = hit || ptrMiss(st), id = hit && (hit.button || hit.obj) || null; if (id !== A.id) { A.id = id; A.dw = 0; } A.dw = (A.dw || 0) + dt;
   if (A.rest0.angleTo(A.d) > 0.026) { A.rest0.copy(A.d); A.rest = 0; } else A.rest += dt;
   if (!st.isHand) { if (!live) { ptrBeam(st, _ptE.copy(A.d).multiplyScalar(Math.min(h.dist, 0.45)).add(A.o), PTR.off); return; } }
   else {
-    const g = ptrGaze(h.point), busy = inputs.some(s => s.holding), f = handFrame(st), near = f && findNear(_ptO.setFromMatrixPosition(f), 0.04, st);
-    const ok = !near && (btn ? g > 0.84 && A.rest < 4 : !busy && (hit && hit.obj ? g > 0.88 && h.dist > 0.22 && A.rest < 2.5 : g > 0.9 && A.rest < 1.2 && h.dist > 0.2 && ((hit && hit.screen) || ptrClose(st))));
+    const g = ptrGaze(h.point), busy = inputs.some(s => s.holding) || performance.now() - PTR.work < 1500, f = handFrame(st), over = f && ptrOver(_ptO.setFromMatrixPosition(f)), near = f && findNear(_ptO.setFromMatrixPosition(f), over ? 0.12 : 0.04, st);
+    const ok = !near && !(busy && (over || !btn || A.dw < 0.5)) && !(over && !btn && !(hit && hit.obj)) && A.dw > 0.12 && (btn ? g > 0.84 && A.rest < 4 : !busy && (hit && hit.obj ? g > 0.88 && h.dist > 0.22 && A.rest < 2.5 : g > 0.9 && A.rest < 1.2 && h.dist > 0.2 && ((hit && hit.screen) || ptrClose(st))));
     A.show = ok ? A.show + dt : 0; if (A.show < 0.08) return;
   }
   const eye = h.point.distanceTo(camWorld), color = live ? PTR.on : PTR.off, squeeze = st.isHand && gap != null ? 0.6 + 0.4 * clamp((gap - 0.018) / 0.045, 0, 1) : 1;
   const r = h.size ? Math.max(h.size * 1.45, eye * 0.014) * (0.85 + 0.15 * squeeze) : Math.max(0.005, eye * (live ? 0.0135 : 0.0125)) * squeeze;
-  ptrRing(st, h.point, r, color, true); ptrBeam(st, h.point, color);
+  if (btn) A.lit = performance.now(); ptrRing(st, h.point, r, color, true); ptrBeam(st, h.point, color);
 }
 const raycaster = new THREE.Raycaster();
 const JOINTS = ['wrist', 'thumb-metacarpal', 'thumb-phalanx-proximal', 'thumb-phalanx-distal', 'thumb-tip', 'index-finger-metacarpal', 'index-finger-phalanx-proximal', 'index-finger-phalanx-intermediate', 'index-finger-phalanx-distal', 'index-finger-tip', 'middle-finger-metacarpal', 'middle-finger-phalanx-proximal', 'middle-finger-phalanx-intermediate', 'middle-finger-phalanx-distal', 'middle-finger-tip', 'ring-finger-metacarpal', 'ring-finger-phalanx-proximal', 'ring-finger-phalanx-intermediate', 'ring-finger-phalanx-distal', 'ring-finger-tip', 'pinky-finger-metacarpal', 'pinky-finger-phalanx-proximal', 'pinky-finger-phalanx-intermediate', 'pinky-finger-phalanx-distal', 'pinky-finger-tip'];
@@ -6053,13 +6055,21 @@ function makeInput(i) {
   ptrMake(st);
   st.model = cmf.createControllerModel(grip); grip.add(st.model);
   st.viz = makeHandViz(); scene.add(st.viz.g);
-  ctrl.addEventListener('connected', e => { st.source = e.data; st.isHand = !!e.data.hand; if (st.isHand) loadHandSkin(st, e.data.handedness); st.hasGrip = !!e.data.gripSpace; st.model.visible = !st.isHand; });
-  ctrl.addEventListener('disconnected', () => { if (st.holding) release(st); st.source = null; st.isHand = false; st.viz.g.visible = false; ptrHide(st); });
+  ctrl.addEventListener('connected', e => { st.source = e.data; st.isHand = !!e.data.hand; handBack(st); if (st.isHand) loadHandSkin(st, e.data.handedness); st.hasGrip = !!e.data.gripSpace; st.model.visible = !st.isHand; });
+  ctrl.addEventListener('disconnected', () => { if (st.holding && st.isHand && renderer.xr.isPresenting) { st.park = { t: performance.now(), side: st.source && st.source.handedness }; if (st.holding.squeeze) setSqueeze(st.holding, false); st.mid = false; } else if (st.holding) release(st); st.source = null; st.isHand = false; st.viz.g.visible = false; ptrHide(st); });
   ctrl.addEventListener('selectstart', () => { st.nat = true; st.natUsed = false; btnDown(st, 'select'); });
   ctrl.addEventListener('selectend', () => { st.nat = false; btnUp(st, 'select'); });
   ctrl.addEventListener('squeezestart', () => btnDown(st, 'squeeze'));
   ctrl.addEventListener('squeezeend', () => btnUp(st, 'squeeze'));
   return st;
+}
+/* The cameras lose a hand now and then (one hand behind the other, a quick turn). What it held waits in the air for a moment and goes on in the same hand when that is seen again. */
+const PARK = 1600;
+function handBack(st) {
+  const from = inputs.find(s => s.park && s.holding && st.isHand && s.park.side === st.source.handedness); if (!from) { if (st.park) { st.park = null; if (st.holding) release(st); } return; }
+  const o = from.holding; from.park = null;
+  if (from !== st) { if (st.holding) release(st); from.holding = null; from.pinch = false; st.holding = o; o.held = st; st.offset.copy(from.offset); st.grabBtn = from.grabBtn; st.rayD = from.rayD; st.hitD = from.hitD; }
+  st.pinch = true; st.natUsed = true; st.openT = 0; st.pinchMin = 0.015; st.midOk = false; st.lost = 1;
 }
 function haptic(st, v, ms) { try { st.source?.gamepad?.hapticActuators?.[0]?.pulse(v, ms); } catch (e) { /* no haptics */ } }
 function jw(st, name, out) { const j = st.hand.joints[name]; if (!j || !j.visible) return null; return j.getWorldPosition(out); }
@@ -6105,6 +6115,7 @@ function press(st, b) {
   if (near) return grab(st, near, f, false, b);
   const h = st.isHand && performance.now() - st.stableT < PTR.keep ? st.stableHit : rayHit(st);
   if (st.isHand && (st.nearScr || st.nearBtn) && !(h && h.obj && !h.obj.onClick)) return;
+  if (st.isHand && ptrBtn(h) && (inputs[1 - st.i].holding || performance.now() - PTR.work < 1500) && performance.now() - (st.aim.lit || -1e9) > PTR.keep) return; // no mark was shown, so nothing was aimed at
   if (h && h.button) return clickScreen(h.screen, h.button);
   if (h && h.obj && h.obj.onClick) { glideArm(); h.obj.onClick(h.point.clone().applyMatrix4(labInv)); haptic(st, 0.4, 25); return; }
   if (h && h.obj && !(h.obj.held && h.obj.held !== st)) { st.hitD = h.dist; return grab(st, h.obj, f, true, b); }
@@ -6127,7 +6138,7 @@ function grab(st, o, f, viaRay, b) {
   o.root.updateMatrixWorld(true);
   st.offset.copy(f).invert().multiply(o.root.matrixWorld);
   if (far) { o.root.position.copy(far.p); o.root.quaternion.copy(far.q); }
-  st.holding = o; st.grabBtn = b; o.smoothed = false; o.flyIn = far; haptic(st, 0.4, 25); tick(1.2);
+  o.grabL = V3().setFromMatrixPosition(_m.copy(st.offset).invert()); st.midOk = false; st.lost = 0; st.holding = o; st.grabBtn = b; o.smoothed = false; o.flyIn = far; haptic(st, 0.4, 25); tick(1.2);
   if (o.kind === 'dropper' && o.r) log(`${o.r.name} 스포이트를 들었어요`);
 }
 function release(st) { const o = st.holding; if (!o) return; st.holding = null; o.held = null; if (o.squeeze) setSqueeze(o, false); st.mid = false; glideArm(); settle(o); }
@@ -6205,7 +6216,7 @@ function updateHandViz(st) {
 function updateInput(st, dt) {
   st.ctrl.updateMatrixWorld(true); st.grip.updateMatrixWorld(true); st.hand.updateMatrixWorld(true);
   st.hover = null; ptrHide(st);
-  if (!st.source) return;
+  if (!st.source) { if (st.park && (!st.holding || performance.now() - st.park.t > PARK)) { st.park = null; st.pinch = false; if (st.holding) release(st); } return; }
   st.pokeCool = Math.max(0, st.pokeCool - dt); ptrAim(st, dt);
   if (st.isHand) {
     updateHandViz(st);
@@ -6217,13 +6228,13 @@ function updateInput(st, dt) {
       if (!st.pinch && (d < 0.018 || (st.nat && !st.natUsed && d < 0.04))) { st.pinch = true; st.natUsed = true; st.openT = 0; st.pinchMin = d; press(st, 'pinch'); }
       else if (st.pinch) {
         st.pinchMin = Math.min(st.pinchMin, d);
-        const relD = st.holding ? 0.034 : Math.max(0.024, st.pinchMin + 0.012);
-        st.openT = d > relD && (!st.nat || d > 0.06) ? (st.openT || 0) + dt : 0;
-        if (st.openT > 0.045 || (st.openT && d > relD + 0.02)) { st.pinch = false; st.openT = 0; if (st.holding) release(st); if (st.squeezingOther) { setSqueeze(st.squeezingOther, false); st.squeezingOther = null; } }
+        const relD = st.holding ? clamp(st.pinchMin + 0.024, 0.038, 0.052) : Math.max(0.024, st.pinchMin + 0.012), jump = st.lastD != null && Math.abs(d - st.lastD) > 0.03; st.lastD = d; // a leap within one frame is a slip of the tracking
+        st.openT = d > relD && (!st.nat || d > 0.06) ? (st.openT || 0) + (jump ? 0 : dt) : 0;
+        if (st.openT > (st.holding ? d > relD + 0.02 ? 0.05 : 0.11 : 0.045)) { st.pinch = false; st.openT = 0; if (st.holding) release(st); if (st.squeezingOther) { setSqueeze(st.squeezingOther, false); st.squeezingOther = null; } }
       }
       if (st.holding && (st.holding.kind === 'dropper' || st.holding.onSqueeze) && !st.holding.noMid && md) {
         const dm = t.distanceTo(md);
-        if (!st.mid) { if (dm < 0.022) { st.mid = true; st.midMin = dm; setSqueeze(st.holding, true); } }
+        if (dm > 0.036) st.midOk = true; if (!st.mid) { if (dm < 0.022 && st.midOk) { st.mid = true; st.midMin = dm; setSqueeze(st.holding, true); } }
         else { st.midMin = Math.min(st.midMin, dm); if (dm > Math.max(0.026, st.midMin + 0.012)) { st.mid = false; setSqueeze(st.holding, false); } }
       } else st.mid = false;
       const od = inputs[1 - st.i].holding;
@@ -6257,7 +6268,8 @@ const lpK = (hz, dt) => 1 - Math.exp(-2 * Math.PI * hz * dt);
 function updateHeld(dt) {
   for (const st of inputs) {
     const o = st.holding; if (!o) continue;
-    const f = handFrame(st); if (!f) continue;
+    PTR.work = performance.now(); if (st.park) continue; const f = handFrame(st); if (!f) { st.lost = (st.lost || 0) + dt; continue; }
+    if (st.lost > 0.1 && !o.onHeld) { o.smoothed = false; o.flyIn = { t: 0, p: o.root.position.clone(), q: o.root.quaternion.clone() }; } st.lost = 0;
     if (o.onHeld) {
       const G = o.grip; if (!G) { o.onHeld(_tp.setFromMatrixPosition(f).applyMatrix4(labInv), dt); continue; }
       holdPoint(st, f, _tp);

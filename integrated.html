@@ -3167,7 +3167,14 @@ function abDish(x, z, label) {
    when it is tilted, only what cannot lie at that slope slides off. What misses the vessel stays on the bench for a while.
    C: cap(k) g of a heaped spoon, bd depth of the bowl (m), src() → [{ k, x, z, r, y(x, z), floor, g, take(dg) }], to(tip, k) → { x, y, z, start(), put(dg), done(total) } | null, col(k), name(k), may(k) */
 const SPN = { L: [], P: [], D: [], im: null };
-const spnHold = (cap, up) => up >= 0.93 ? cap : up <= 0.42 ? 0 : cap * ((up - 0.42) / 0.51) ** 1.4;
+const spnHold = (cap, up) => up >= 0.8 ? cap : up <= 0.42 ? 0 : cap * ((up - 0.42) / 0.38) ** 1.2;
+/* A hand in the air does not feel the spoon, so a loaded spoon helps: small slopes of the hand are evened out, a clear turn passes through whole. The spoon turns about the fingers that hold it. */
+const _lvA = new THREE.Vector3(), _lvU = new THREE.Vector3(), _lvP = new THREE.Vector3(), _lvQ = new THREE.Quaternion();
+function spnLevel(o, k) {
+  _lvU.set(0, 1, 0).applyQuaternion(o.root.quaternion); const th = Math.acos(clamp(_lvU.y, -1, 1)), t1 = th < 0.6 ? 0.15 * th : th < 1.35 ? 0.09 + (th - 0.6) * 1.68 : th; if (th < 0.01 || k <= 0) return;
+  _lvA.set(-_lvU.z, 0, _lvU.x); if (_lvA.lengthSq() < 1e-8) return; _lvQ.setFromAxisAngle(_lvA.normalize(), (th - t1) * k); _lvP.copy(o.grabL && o.held && o.held.source ? o.grabL : o.anchor).applyQuaternion(o.root.quaternion).add(o.root.position);
+  o.root.position.sub(_lvP).applyQuaternion(_lvQ).add(_lvP); o.root.quaternion.premultiply(_lvQ);
+}
 const _sp1 = new THREE.Vector3(), _sp2 = new THREE.Vector3(), _spq = new THREE.Quaternion(), _spm = new THREE.Matrix4(), _spc = new THREE.Color();
 function spnTick(dt) {
   if (SPN.at === performance.now()) return; SPN.at = performance.now();
@@ -3176,35 +3183,38 @@ function spnTick(dt) {
   let n = 0; for (const q of SPN.L) { SPN.im.setMatrixAt(n, _spm.compose(q.p, _spq.identity(), _sp2.setScalar(q.r))); SPN.im.setColorAt(n++, _spc.set(q.c)); } if (n || SPN.im.count) { SPN.im.count = n; SPN.im.instanceMatrix.needsUpdate = true; if (SPN.im.instanceColor) SPN.im.instanceColor.needsUpdate = true; }
   for (const e of SPN.P) { e.t -= dt; if (e.E !== EXP) e.t = 0; const r = Math.cbrt(e.g) * 0.0085 * Math.min(1, Math.max(0, e.t)); e.m.visible = r > 1e-4; if (e.m.visible) e.m.scale.set(r, r * 0.22, r * 0.9); }
 }
-function spnMiss(p, c, dg) { // on the bench; wiped away after a while
-  let e = SPN.P.find(q => q.t > 0 && q.c === c && Math.hypot(q.m.position.x - p.x, q.m.position.z - p.z) < 0.03); if (!e) { e = SPN.P.find(q => q.t <= 0); if (!e) { if (SPN.P.length >= 10) e = SPN.P[0]; else { const m = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 })); m.userData.noRest = m.userData.noPick = true; labRoot.add(m); SPN.P.push(e = { m }); } } e.g = 0; e.c = c; e.E = EXP; e.m.position.set(p.x, 0.0006, p.z); e.m.material.color.set(c); } e.g += dg; e.t = 25;
+function spnMiss(p, c, dg, k) { // on the bench; wiped away after a while
+  let e = SPN.P.find(q => q.t > 0 && q.c === c && Math.hypot(q.m.position.x - p.x, q.m.position.z - p.z) < 0.03); if (!e) { e = SPN.P.find(q => q.t <= 0); if (!e) { if (SPN.P.length >= 10) e = SPN.P[0]; else { const m = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 })); m.userData.noRest = m.userData.noPick = true; labRoot.add(m); SPN.P.push(e = { m }); } } e.g = 0; e.c = c; e.k = k; e.E = EXP; e.m.position.set(p.x, 0.0006, p.z); e.m.material.color.set(c); } e.g += dg; e.t = 90;
 }
 function spoonStep(o, dt, C, tipOf = tipLab) {
   const s = o.sp || (o.sp = { k: null, g: 0 }), M0 = o.load; spnTick(dt); if (C.dishes) for (const d of C.dishes) dishStep(d, dt, C); if (!o.ls) { o.ls = M0.scale.clone(); o.ly = M0.position.y; }
   M0.visible = s.g > 0.002 * C.cap(s.k); if (M0.visible) { const f = Math.min(1.1, s.g / C.cap(s.k)), w = Math.min(1, Math.cbrt(f * 1.6)); M0.scale.set(o.ls.x * w, o.ls.y * (0.25 + 0.75 * f), o.ls.z * w); M0.position.y = o.ly - C.bd * 0.45 * (1 - w); if (o.lk !== s.k) { o.lk = s.k; if (C.col) M0.material.color.set(C.col(s.k)); } }
   const end = () => { if (o.gt && o.gv > 0) o.gt.done(o.gv); o.gt = null; o.gv = 0; };
-  if (!(o.held || o.desk)) { end(); o.ssrc = null; o.svp = null; o.tv = 0; return; }
-  const t = tipOf(o).clone(), up = _sp1.set(0, 1, 0).applyQuaternion(o.root.quaternion).y;
+  if (!(o.held || o.desk)) { end(); o.ssrc = null; o.svp = null; o.tv = 0; o.lvK = 0; return; } const hand = !o.desk;
+  if (hand) { o.lvK = clamp((o.lvK || 0) + (s.g > 1e-3 ? o.ssrc ? 0 : dt * 5 : -dt * 5), 0, 1); spnLevel(o, o.lvK); for (const st of inputs) { if (!st.isHand || st === o.held || st.holding) continue; const i = jw(st, 'index-finger-tip', _sp2); if (!i) continue; const d = distToSeg(i, o); if (d > 0.026) st.tapOk = o; else if (d < 0.013 && st.tapOk === o) { st.tapOk = null; o.tap = 1; tick(1.6); } } }
+  const t = tipOf(o).clone(), mv = o.svp ? Math.hypot(t.x - o.svp.x, t.z - o.svp.z) : 0, up = _sp1.set(0, 1, 0).applyQuaternion(o.root.quaternion).y;
   if (o.svp && dt > 0) o.sv = (o.sv || 0) + (Math.min(1.5, o.svp.distanceTo(t) / dt) - (o.sv || 0)) * Math.min(1, dt * 14); (o.svp || (o.svp = new THREE.Vector3())).copy(t);
-  let src = null; const L = C.src().filter(Boolean); for (const q of L) if (q.g > 1e-3 && Math.hypot(t.x - q.x, t.z - q.z) < q.r && (!src || q.r < src.r)) src = q;
+  let src = null; const L = C.src().filter(Boolean); if (hand) SPN.P.forEach((e, i) => { if (e.t > 0 && e.E === EXP && e.k != null && e.g > 1e-3 * C.cap(e.k)) L.push({ id: 'pile' + i, pile: true, k: e.k, x: e.m.position.x, z: e.m.position.z, r: 0.02, floor: 0, g: e.g, y: () => 0.008, take(q) { e.g -= q; if (e.g < 0.02 * C.cap(e.k)) e.t = 0; } }); }); for (const q of L) if (q.g > 1e-3 && Math.hypot(t.x - q.x, t.z - q.z) < q.r && (!src || q.r < src.r)) src = q;
   /* mouse: over powder the empty spoon goes in, the longer the deeper */
   if (o.desk) { if (!src || src.id !== o.dsrc) { o.dsrc = src ? src.id : null; o.dip = !!src && s.g < 0.15 * C.cap(src.k) && (s.g < 1e-3 || s.k === src.k); o.dig = 0; } if (o.dip) { o.dig = Math.min(1, o.dig + dt * 0.9); const y = Math.max(src.floor + C.bd + 0.0004, src.y(t.x, t.z) + C.bd - o.dig * C.bd * 2.6); o.root.position.y += y - t.y; t.y = y; } else if (src && s.g > 0) { const y = src.y(t.x, t.z) + 0.02; if (y > t.y) { o.root.position.y += y - t.y; t.y = y; } src = null; } }
+  if (hand && t.y > -0.09) { const f = Math.max(0.0004, src ? src.floor : 0) + C.bd; if (t.y < f) { o.root.position.y += f - t.y; t.y = f; } } if (hand && src && s.g > 1e-3 && up < 0.62) src = null; // it cannot be pushed through the bench; turned over it gives and does not take
   const dp = src ? src.y(t.x, t.z) - (t.y - C.bd) : 0; if (src && (dp < 0.0004 || t.y < src.floor - 0.02)) src = null;
-  if ((src && src.id) !== (o.ssrc && o.ssrc.id)) { if (o.ssrc && !src && s.g > o.g0 + 1e-3) { const f = s.g / C.cap(s.k); tick(0.8); log(`${C.name(s.k)}을(를) ${f > 0.75 ? '듬뿍' : f > 0.35 ? '반쯤' : '조금'} 떴어요`, true); } if (src) { o.g0 = s.g; o.deep = 0; o.ur = false; } } o.ssrc = src;
+  if ((src && src.id) !== (o.ssrc && o.ssrc.id)) { if (o.ssrc && !src && s.g > o.g0 + 1e-3) { const f = s.g / C.cap(s.k); tick(0.8); log(`${C.name(s.k)}을(를) ${f > 0.75 ? '듬뿍' : f > 0.35 ? '반쯤' : '조금'} 떴어요`, true); } if (src) { o.g0 = s.g; o.deep = 0; o.ur = false; } if (o.ssrc && !src && up > 0.25) o.grace = 0.5; } o.ssrc = src;
   if (src) {
     if (s.g > 1e-3 && s.k !== src.k) { if (performance.now() - (o.wt || 0) > 2500) { o.wt = performance.now(); tone(300, 220, 0.18, 0.05, 'square'); log('숟가락에 다른 시약이 남아 있어요. 먼저 모두 털어 내요', true); } return; }
     if (C.may && !C.may(src.k)) return; const cap = C.cap(src.k); o.deep = Math.max(o.deep, clamp(dp / (C.bd * 2.1), 0, 1) ** 1.3 * (0.82 + 0.18 * Math.min(1, (o.sv || 0) / 0.2)));
-    const dg = Math.min(Math.max(0, Math.min(cap * o.deep, spnHold(cap, up)) - s.g), src.g, cap * 7 * dt); if (dg > 0) { if (!o.ur) { o.ur = true; recordUndo(`${C.name(src.k)} 뜨기`); if (C.on) C.on(src.k); } s.k = src.k; s.g += dg; src.take(dg); }
+    const dg = src.pile ? Math.min(cap - s.g, src.g, cap * (0.9 * dt + mv * 45)) : Math.min(Math.max(0, cap * o.deep - s.g), src.g, cap * 7 * dt); if (dg > 0) { if (!o.ur) { o.ur = true; recordUndo(`${C.name(src.k)} 뜨기`); if (C.on) C.on(src.k); } s.k = src.k; s.g += dg; src.take(dg); }
     return;
   }
   if (s.g <= 0) { end(); return; }
+  if (o.grace > 0) { o.grace -= dt; if (hand && up > 0.25) return; }
   /* over an open dish of the same powder the spoon can be emptied back into it */
   let T = null; for (const q of L) if (q.give && Math.hypot(t.x - q.x, t.z - q.z) < q.r + 0.004 && t.y > q.floor && t.y < q.floor + 0.12) { if (q.k !== s.k) { if (performance.now() - (o.wt || 0) > 2500) { o.wt = performance.now(); tone(300, 220, 0.18, 0.05, 'square'); log('다른 시약 접시에 덜면 시약이 섞여 못 쓰게 돼요', true); } return; } T = { id: 'b' + q.id, y: q.floor + 0.008, low: q.floor + 0.003, put: g => q.give(g), done: () => log(`${C.name(s.k || q.k)}을(를) 접시에 도로 덜어 놓았어요`) }; }
   if (!T) T = C.to(t, s.k); let u2 = up;
   if (o.desk) { /* mouse: it waits a moment over the vessel, then the hand turns by itself */ o.hov = T ? (o.hov || 0) + dt : 0; o.tv = T && o.hov > 0.35 ? Math.min(1.35, (o.tv || 0) + dt * 0.9) : Math.max(0, (o.tv || 0) - dt * 5); if (T) t.y = Math.max(t.y, T.y + 0.012); if (T || o.tv > 0) { if (!o.tq || !o.tq.equals(o.root.quaternion)) o.tvA = 0; o.root.quaternion.premultiply(_spq.setFromAxisAngle(_sp1.set(1, 0, 0), (C.sgn || 1) * (o.tv - (o.tvA || 0)))); o.tvA = o.tv; o.tq = o.root.quaternion.clone(); const e = tipOf(o); o.root.position.x += t.x - e.x; o.root.position.y += t.y - e.y; o.root.position.z += t.z - e.z; } u2 = _sp1.set(0, 1, 0).applyQuaternion(o.root.quaternion).y; }
   const cap = C.cap(s.k), keep = spnHold(cap, u2); let dg = s.g > keep ? Math.min(s.g - keep, ((s.g - keep) * 7 + cap * 0.04) * dt) : 0; if (o.tap) { o.tap = 0; dg = Math.max(dg, cap * 0.02); } if (keep <= 0 && s.g < cap * 0.004) dg = s.g; dg = Math.min(dg, s.g);
   if (dg <= 0) { o.idle = (o.idle || 0) + dt; if (o.idle > 0.5) end(); return; } o.idle = 0;
-  if (o.gt && (!T || T.id !== o.gt.id)) end(); if (T) { if (!o.gt) { o.gt = T; o.gv = 0; recordUndo(`${C.name(s.k)} 넣기`); if (T.start) T.start(); } T.put(dg); o.gv += dg; } else { spnMiss(t, C.col ? C.col(s.k) : 0xffffff, dg); if (performance.now() - (o.mt || 0) > 4000) { o.mt = performance.now(); log('가루를 그릇 밖에 흘렸어요. 그릇 위에서 기울여요', true); } }
+  if (o.gt && (!T || T.id !== o.gt.id)) end(); if (T) { if (!o.gt) { o.gt = T; o.gv = 0; recordUndo(`${C.name(s.k)} 넣기`); if (T.start) T.start(); } T.put(dg); o.gv += dg; } else { spnMiss(t, C.col ? C.col(s.k) : 0xffffff, dg, s.k); if (performance.now() - (o.mt || 0) > 4000) { o.mt = performance.now(); log('가루를 그릇 밖에 흘렸어요. 그릇 위에서 기울여요', true); } }
   s.g -= dg; if (s.g < 1e-4) { s.g = 0; end(); } spnFall(o, dt, t, T, C.col ? C.col(s.k) : 0xffffff);
 }
 /* An open dish of powder. It is a tool like the others: it can be moved, held in one hand while the other hand scoops from it, take powder back from the spoon, and be tipped out over a vessel.
@@ -11978,7 +11988,7 @@ const cmf = new XRControllerModelFactory();
    the ring keeps the same apparent size at any distance, so a far spot is as easy to see as a near one.
    green = a pinch (or trigger) here does something, white = nothing to press here. Small targets a little off the beam are caught. */
 const PTR = { on: 0x00d68f, off: 0xffffff, dark: 0x10211c, slip: Math.tan(2.2 * Math.PI / 180), pad: Math.tan(1.1 * Math.PI / 180), keep: 900,
-  tube: new THREE.CylinderGeometry(1, 0.55, 1, 10, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -0.5), rim: new THREE.RingGeometry(0.62, 1, 48), ring: new THREE.RingGeometry(0.7, 0.92, 48), dotRim: new THREE.CircleGeometry(0.2, 24), dot: new THREE.CircleGeometry(0.12, 24) };
+  tube: new THREE.CylinderGeometry(1, 0.55, 1, 10, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -0.5), rim: new THREE.RingGeometry(0.62, 1, 48), ring: new THREE.RingGeometry(0.7, 0.92, 48), dotRim: new THREE.CircleGeometry(0.2, 24), dot: new THREE.CircleGeometry(0.12, 24), work: -1e9 };
 const _ptO = V3(), _ptD = V3(), _ptE = V3(), _ptF = V3(), _ptC = V3(), _ptN = V3(), _ptQ = new THREE.Quaternion();
 function ptrMake(st) {
   const mat = (color, o) => new THREE.MeshBasicMaterial({ color, toneMapped: false, fog: false, ...o });
@@ -12043,19 +12053,21 @@ function ptrClose(st) { // on the way to a small button: within 10 degrees of it
 }
 /* the mark is there only while it helps: never while working with an apparatus, never where the wearer is not looking, and it leaves a resting hand.
    updateInput hides it at the start of every frame, so nothing can stay behind */
+/* a hand at work over the bench points at nothing */
+function ptrOver(w) { _ptE.copy(w).applyMatrix4(labInv); return _ptE.y > -0.1 && _ptE.y < 0.24 && Math.abs(_ptE.x) < 0.62 && _ptE.z > -0.46 && _ptE.z < 0.24; }
 function ptrShow(st, hit, gap, dt) {
   const A = st.aim; if (st.holding || !A.ok) { A.show = 0; return; }
-  const live = ptrLive(hit), btn = ptrBtn(hit), h = hit || ptrMiss(st);
+  const live = ptrLive(hit), btn = ptrBtn(hit), h = hit || ptrMiss(st), id = hit && (hit.button || hit.obj) || null; if (id !== A.id) { A.id = id; A.dw = 0; } A.dw = (A.dw || 0) + dt;
   if (A.rest0.angleTo(A.d) > 0.026) { A.rest0.copy(A.d); A.rest = 0; } else A.rest += dt;
   if (!st.isHand) { if (!live) { ptrBeam(st, _ptE.copy(A.d).multiplyScalar(Math.min(h.dist, 0.45)).add(A.o), PTR.off); return; } }
   else {
-    const g = ptrGaze(h.point), busy = inputs.some(s => s.holding), f = handFrame(st), near = f && findNear(_ptO.setFromMatrixPosition(f), 0.04, st);
-    const ok = !near && (btn ? g > 0.84 && A.rest < 4 : !busy && (hit && hit.obj ? g > 0.88 && h.dist > 0.22 && A.rest < 2.5 : g > 0.9 && A.rest < 1.2 && h.dist > 0.2 && ((hit && hit.screen) || ptrClose(st))));
+    const g = ptrGaze(h.point), busy = inputs.some(s => s.holding) || performance.now() - PTR.work < 1500, f = handFrame(st), over = f && ptrOver(_ptO.setFromMatrixPosition(f)), near = f && findNear(_ptO.setFromMatrixPosition(f), over ? 0.12 : 0.04, st);
+    const ok = !near && !(busy && (over || !btn || A.dw < 0.5)) && !(over && !btn && !(hit && hit.obj)) && A.dw > 0.12 && (btn ? g > 0.84 && A.rest < 4 : !busy && (hit && hit.obj ? g > 0.88 && h.dist > 0.22 && A.rest < 2.5 : g > 0.9 && A.rest < 1.2 && h.dist > 0.2 && ((hit && hit.screen) || ptrClose(st))));
     A.show = ok ? A.show + dt : 0; if (A.show < 0.08) return;
   }
   const eye = h.point.distanceTo(camWorld), color = live ? PTR.on : PTR.off, squeeze = st.isHand && gap != null ? 0.6 + 0.4 * clamp((gap - 0.018) / 0.045, 0, 1) : 1;
   const r = h.size ? Math.max(h.size * 1.45, eye * 0.014) * (0.85 + 0.15 * squeeze) : Math.max(0.005, eye * (live ? 0.0135 : 0.0125)) * squeeze;
-  ptrRing(st, h.point, r, color, true); ptrBeam(st, h.point, color);
+  if (btn) A.lit = performance.now(); ptrRing(st, h.point, r, color, true); ptrBeam(st, h.point, color);
 }
 const raycaster = new THREE.Raycaster();
 const JOINTS = ['wrist', 'thumb-metacarpal', 'thumb-phalanx-proximal', 'thumb-phalanx-distal', 'thumb-tip', 'index-finger-metacarpal', 'index-finger-phalanx-proximal', 'index-finger-phalanx-intermediate', 'index-finger-phalanx-distal', 'index-finger-tip', 'middle-finger-metacarpal', 'middle-finger-phalanx-proximal', 'middle-finger-phalanx-intermediate', 'middle-finger-phalanx-distal', 'middle-finger-tip', 'ring-finger-metacarpal', 'ring-finger-phalanx-proximal', 'ring-finger-phalanx-intermediate', 'ring-finger-phalanx-distal', 'ring-finger-tip', 'pinky-finger-metacarpal', 'pinky-finger-phalanx-proximal', 'pinky-finger-phalanx-intermediate', 'pinky-finger-phalanx-distal', 'pinky-finger-tip'];
@@ -12088,13 +12100,21 @@ function makeInput(i) {
   ptrMake(st);
   st.model = cmf.createControllerModel(grip); grip.add(st.model);
   st.viz = makeHandViz(); scene.add(st.viz.g);
-  ctrl.addEventListener('connected', e => { st.source = e.data; st.isHand = !!e.data.hand; if (st.isHand) loadHandSkin(st, e.data.handedness); st.hasGrip = !!e.data.gripSpace; st.model.visible = !st.isHand; });
-  ctrl.addEventListener('disconnected', () => { if (st.holding) release(st); st.source = null; st.isHand = false; st.viz.g.visible = false; ptrHide(st); });
+  ctrl.addEventListener('connected', e => { st.source = e.data; st.isHand = !!e.data.hand; handBack(st); if (st.isHand) loadHandSkin(st, e.data.handedness); st.hasGrip = !!e.data.gripSpace; st.model.visible = !st.isHand; });
+  ctrl.addEventListener('disconnected', () => { if (st.holding && st.isHand && renderer.xr.isPresenting) { st.park = { t: performance.now(), side: st.source && st.source.handedness }; if (st.holding.squeeze) setSqueeze(st.holding, false); st.mid = false; } else if (st.holding) release(st); st.source = null; st.isHand = false; st.viz.g.visible = false; ptrHide(st); });
   ctrl.addEventListener('selectstart', () => { st.nat = true; st.natUsed = false; btnDown(st, 'select'); });
   ctrl.addEventListener('selectend', () => { st.nat = false; btnUp(st, 'select'); });
   ctrl.addEventListener('squeezestart', () => btnDown(st, 'squeeze'));
   ctrl.addEventListener('squeezeend', () => btnUp(st, 'squeeze'));
   return st;
+}
+/* The cameras lose a hand now and then (one hand behind the other, a quick turn). What it held waits in the air for a moment and goes on in the same hand when that is seen again. */
+const PARK = 1600;
+function handBack(st) {
+  const from = inputs.find(s => s.park && s.holding && st.isHand && s.park.side === st.source.handedness); if (!from) { if (st.park) { st.park = null; if (st.holding) release(st); } return; }
+  const o = from.holding; from.park = null;
+  if (from !== st) { if (st.holding) release(st); from.holding = null; from.pinch = false; st.holding = o; o.held = st; st.offset.copy(from.offset); st.grabBtn = from.grabBtn; st.rayD = from.rayD; st.hitD = from.hitD; }
+  st.pinch = true; st.natUsed = true; st.openT = 0; st.pinchMin = 0.015; st.midOk = false; st.lost = 1;
 }
 function haptic(st, v, ms) { try { st.source?.gamepad?.hapticActuators?.[0]?.pulse(v, ms); } catch (e) { /* no haptics */ } }
 function jw(st, name, out) { const j = st.hand.joints[name]; if (!j || !j.visible) return null; return j.getWorldPosition(out); }
@@ -12140,6 +12160,7 @@ function press(st, b) {
   if (near) return grab(st, near, f, false, b);
   const h = st.isHand && performance.now() - st.stableT < PTR.keep ? st.stableHit : rayHit(st);
   if (st.isHand && (st.nearScr || st.nearBtn) && !(h && h.obj && !h.obj.onClick)) return;
+  if (st.isHand && ptrBtn(h) && (inputs[1 - st.i].holding || performance.now() - PTR.work < 1500) && performance.now() - (st.aim.lit || -1e9) > PTR.keep) return; // no mark was shown, so nothing was aimed at
   if (h && h.button) return clickScreen(h.screen, h.button);
   if (h && h.obj && h.obj.onClick) { glideArm(); h.obj.onClick(h.point.clone().applyMatrix4(labInv)); haptic(st, 0.4, 25); return; }
   if (h && h.obj && !(h.obj.held && h.obj.held !== st)) { st.hitD = h.dist; return grab(st, h.obj, f, true, b); }
@@ -12162,7 +12183,7 @@ function grab(st, o, f, viaRay, b) {
   o.root.updateMatrixWorld(true);
   st.offset.copy(f).invert().multiply(o.root.matrixWorld);
   if (far) { o.root.position.copy(far.p); o.root.quaternion.copy(far.q); }
-  st.holding = o; st.grabBtn = b; o.smoothed = false; o.flyIn = far; haptic(st, 0.4, 25); tick(1.2);
+  o.grabL = V3().setFromMatrixPosition(_m.copy(st.offset).invert()); st.midOk = false; st.lost = 0; st.holding = o; st.grabBtn = b; o.smoothed = false; o.flyIn = far; haptic(st, 0.4, 25); tick(1.2);
   if (o.kind === 'dropper' && o.r) log(`${o.r.name} 스포이트를 들었어요`);
 }
 function release(st) { const o = st.holding; if (!o) return; st.holding = null; o.held = null; if (o.squeeze) setSqueeze(o, false); st.mid = false; glideArm(); settle(o); }
@@ -12235,7 +12256,7 @@ function updateHandViz(st) {
 function updateInput(st, dt) {
   st.ctrl.updateMatrixWorld(true); st.grip.updateMatrixWorld(true); st.hand.updateMatrixWorld(true);
   st.hover = null; ptrHide(st);
-  if (!st.source) return;
+  if (!st.source) { if (st.park && (!st.holding || performance.now() - st.park.t > PARK)) { st.park = null; st.pinch = false; if (st.holding) release(st); } return; }
   st.pokeCool = Math.max(0, st.pokeCool - dt); ptrAim(st, dt);
   if (st.isHand) {
     updateHandViz(st);
@@ -12247,13 +12268,13 @@ function updateInput(st, dt) {
       if (!st.pinch && (d < 0.018 || (st.nat && !st.natUsed && d < 0.04))) { st.pinch = true; st.natUsed = true; st.openT = 0; st.pinchMin = d; press(st, 'pinch'); }
       else if (st.pinch) {
         st.pinchMin = Math.min(st.pinchMin, d);
-        const relD = st.holding ? 0.034 : Math.max(0.024, st.pinchMin + 0.012);
-        st.openT = d > relD && (!st.nat || d > 0.06) ? (st.openT || 0) + dt : 0;
-        if (st.openT > 0.045 || (st.openT && d > relD + 0.02)) { st.pinch = false; st.openT = 0; if (st.holding) release(st); if (st.squeezingOther) { setSqueeze(st.squeezingOther, false); st.squeezingOther = null; } }
+        const relD = st.holding ? clamp(st.pinchMin + 0.024, 0.038, 0.052) : Math.max(0.024, st.pinchMin + 0.012), jump = st.lastD != null && Math.abs(d - st.lastD) > 0.03; st.lastD = d; // a leap within one frame is a slip of the tracking
+        st.openT = d > relD && (!st.nat || d > 0.06) ? (st.openT || 0) + (jump ? 0 : dt) : 0;
+        if (st.openT > (st.holding ? d > relD + 0.02 ? 0.05 : 0.11 : 0.045)) { st.pinch = false; st.openT = 0; if (st.holding) release(st); if (st.squeezingOther) { setSqueeze(st.squeezingOther, false); st.squeezingOther = null; } }
       }
       if (st.holding && st.holding.kind === 'dropper' && md) {
         const dm = t.distanceTo(md);
-        if (!st.mid) { if (dm < 0.022) { st.mid = true; st.midMin = dm; setSqueeze(st.holding, true); } }
+        if (dm > 0.036) st.midOk = true; if (!st.mid) { if (dm < 0.022 && st.midOk) { st.mid = true; st.midMin = dm; setSqueeze(st.holding, true); } }
         else { st.midMin = Math.min(st.midMin, dm); if (dm > Math.max(0.026, st.midMin + 0.012)) { st.mid = false; setSqueeze(st.holding, false); } }
       } else st.mid = false;
       const od = inputs[1 - st.i].holding;
@@ -12284,7 +12305,8 @@ const lpK = (hz, dt) => 1 - Math.exp(-2 * Math.PI * hz * dt);
 function updateHeld(dt) {
   for (const st of inputs) {
     const o = st.holding; if (!o) continue;
-    const f = handFrame(st); if (!f) continue;
+    PTR.work = performance.now(); if (st.park) continue; const f = handFrame(st); if (!f) { st.lost = (st.lost || 0) + dt; continue; }
+    if (st.lost > 0.1 && !o.onHeld) { o.smoothed = false; o.flyIn = { t: 0, p: o.root.position.clone(), q: o.root.quaternion.clone() }; } st.lost = 0;
     if (o.onHeld) {
       const G = o.grip; if (!G) { o.onHeld(_tp.setFromMatrixPosition(f).applyMatrix4(labInv), dt); continue; }
       holdPoint(st, f, _tp);
