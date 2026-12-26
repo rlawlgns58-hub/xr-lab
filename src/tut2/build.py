@@ -22,5 +22,5 @@ sub("g.fillText('실험 고르기', 44, tabsEnd + 34);", "g.fillText('익힐 기
 sub('    <div class="seg" role="radiogroup" aria-label="단계">', '    <div class="seg" role="radiogroup" aria-label="단계" hidden style="display:none">')
 sub('← 과목·단원 다시 고르기', '← 첫 화면으로'); sub('실험과 단계를 고르세요. 헤드셋에서는', '익힐 기구를 고르세요. 순서는 상관없어요. 헤드셋에서는')
 sub("get EXP() { return EXP; }, get studentName()", "mini: true, get EXP() { return EXP; }, get studentName()")
-s = put(s, ['chem.js', '../tut2/look.js'], ("  EXP = CKX.tmic; EXP.g.visible = true;\n", "  t2Dress(); EXP = CKX.tmic; EXP.g.visible = true;\n"))
+s = put(s, ['chem.js', '../tut2/look.js'], ("  hqDressChem(); EXP = CKX.tmic; EXP.g.visible = true;\n", "  t2Dress(); EXP = CKX.tmic; EXP.g.visible = true;\n"))
 open(p, 'w', encoding='utf-8').write(s); print('tutorial2.html', len(s), ver())

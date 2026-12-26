@@ -240,18 +240,17 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.shadowMap.autoUpdate = false;
 let shadowDirty = true, sun = null, userQuality = true, lampMatG = null, winMesh = null, hemi = null;
 renderer.xr.enabled = true;
-renderer.xr.setFoveation(0.2);
+renderer.xr.setFoveation(0.35);
 $('#stage').appendChild(renderer.domElement);
 const maxAniso = renderer.capabilities.getMaxAnisotropy();
 const scene = new THREE.Scene();
-const BG = new THREE.Color(0xdfe6e9);
+const HQ_SUN = 1.7, HQ_ENV = 0.68, BG = new THREE.Color(0xdfe6e9);
 scene.background = BG;
 const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.85;
 const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.01, 30);
 const labRoot = new THREE.Group(); labRoot.position.set(0, 0.9, 0); scene.add(labRoot);
@@ -564,13 +563,13 @@ function wallSync() {
   wall.face.material.map = t; wall.face.material.needsUpdate = true; wallFit(c.width, c.height);
   }
 function buildLights() {
-  hemi = new THREE.HemisphereLight(0xffffff, 0x8a9096, 0.45);
-  sun = new THREE.DirectionalLight(0xfff6ea, 2.4);
+  hemi = new THREE.HemisphereLight(0xffffff, 0x8a9096, 0);
+  sun = new THREE.DirectionalLight(0xfff4e6, HQ_SUN);
   sun.position.set(-0.55, 1.5, 0.75); sun.target.position.set(0, 0, -0.05);
   sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -0.5, right: 0.5, top: 0.5, bottom: -0.5, near: 0.3, far: 3.5 });
   sun.shadow.bias = -0.0002; sun.shadow.normalBias = 0.0015;
-  labRoot.add(hemi, sun, sun.target);
+  labRoot.add(sun, sun.target); sun.shadow.radius = 5;
 }
 function buildMat() {
   const sh = new THREE.Shape(), w = 0.5, d = 0.37, r = 0.025;
@@ -1277,7 +1276,7 @@ const xrScale = {
 };
 const perf = { ema: 0, lvl: 0, t: 0, sh: 0, good: 0 };
 function setShadowSoft(soft) {
-  const type = soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+  const type = THREE.PCFShadowMap;
   if (renderer.shadowMap.type === type) return;
   renderer.shadowMap.type = type;
   scene.traverse(o => {
@@ -1538,7 +1537,7 @@ function setQuality(hq) {
   highQuality = hq;
   applyGlass();
   if (!renderer.xr.isPresenting) renderer.setPixelRatio(hq ? Math.min(devicePixelRatio, 2) : Math.min(devicePixelRatio, 1.25));
-  renderer.xr.setFoveation(hq ? 0 : 0.2); // text-first: keep the lens edges nearly as sharp as the centre
+  renderer.xr.setFoveation(0.35); // text-first: keep the lens edges nearly as sharp as the centre
   const size = hq ? 2048 : 1024;
   if (sun && sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
   shadowDirty = true; markScreens(); renderBar();
@@ -1551,9 +1550,9 @@ let blackout = 0, blackoutT = 0;
 const BG0 = new THREE.Color(0xdfe6e9), BG1 = new THREE.Color(0x141a1f);
 function applyBlackout(k) {
   blackout = k;
-  scene.environmentIntensity = 0.85 * (1 - k) + 0.12 * k;
-  if (sun) sun.intensity = 2.4 * (1 - k) + 0.15 * k;
-  if (hemi) hemi.intensity = 0.45 * (1 - k) + 0.08 * k;
+  scene.environmentIntensity = HQ_ENV * (1 - 0.88 * k); hqDim(k);
+  if (sun) sun.intensity = HQ_SUN * (1 - k) + 0.15 * k;
+  if (hemi) hemi.intensity = 0;
   if (lampMatG) lampMatG.color.setScalar(1 - 0.86 * k);
   if (winMesh) winMesh.material.color.setRGB(1 - 0.72 * k, 1 - 0.66 * k, 1 - 0.5 * k);
   BG.lerpColors(BG0, BG1, k); shadowDirty = true;
@@ -1593,7 +1592,7 @@ function immViewer(out) { // viewer position in IMM.g local coordinates
 function immEnter(sc) {
   if (IMM.on === sc) return;
   if (IMM.on) immLeave(true);
-  if (!sc.G) { sc.G = new THREE.Group(); IMM.g.add(sc.G); sc.build(sc.G); pickFor = null; sharpenText(); }
+  if (!sc.G) { sc.G = new THREE.Group(); IMM.g.add(sc.G); sc.build(sc.G); hqImm(sc); pickFor = null; sharpenText(); }
   for (const c of IMM.g.children) c.visible = c === sc.G;
   immAnchor();
   if (!IMM.saved) IMM.saved = { bg: scene.background, cam: camera.position.clone(), tgt: controls.target.clone(), mn: controls.minDistance, mx: controls.maxDistance, mp: controls.maxPolarAngle, np: controls.minPolarAngle, fog: scene.fog, far: camera.far }; camera.far = 400; camera.updateProjectionMatrix();
@@ -3053,6 +3052,424 @@ function ckLens(X) { // the vessels the lens can look into, with their contents 
 const EXPS = CKX, LVMAP = CKLV;
 function buildHands() { for (const k in CKX) CKX[k].finishHowto(); }
 
+/* HQ-BEGIN: src/hq 에서 만든 부분. 여기를 고치지 말고 src/hq 를 고친 뒤 다시 만든다 */
+const HQV = '77f2f249';
+/* ======================================================================
+   고품질 견본(sample): 빛을 미리 계산해 둔 과학실, 실제 모양의 기구, 실제 재질
+   실험의 규칙(kit.js, cmole.js)은 그대로 두고 보이는 것만 바꾼다. 방은 src/hq/room의 Blender 스크립트로 만든다.
+   ====================================================================== */
+const HQ = { base: 'hq/', EXPO: 1.2, labO: { value: new THREE.Vector3() }, aoT: { value: null }, sh: { value: Array.from({ length: 9 }, () => new THREE.Vector3()) }, occ: [], ready: null, gloves: false };
+/* ---- files ---- */
+async function hqLoad(say) {
+  const V = '?v=' + HQV; let done = 0, all = 0; const bin = async f => { const r = await fetch(HQ.base + f + V); if (!r.ok) throw new Error(f + ' ' + r.status); const b = await r.arrayBuffer(); step(); return b; }, step = () => say && say(++done / all);
+  const img = async f => { const b = await bin(f), q = await createImageBitmap(new Blob([b], { type: 'image/webp' }), { imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), t = new THREE.Texture(q); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = Math.min(8, maxAniso); t.needsUpdate = true; return t; };
+  all = 6; const [env, out, ...R] = await Promise.all([bin('env.bin'), img('outdoor.webp'), ...['near', 'room'].map(async n => { const [b, t] = await Promise.all([bin(n + '.bin'), img(n + '.webp')]); return { b, t }; })]);
+  /* reflections and fill light: the same room seen from the bench */
+  const et = new THREE.DataTexture(new Uint32Array(env), 1024, 512, THREE.RGBFormat, THREE.UnsignedInt5999Type); et.internalFormat = 'RGB9_E5'; et.minFilter = et.magFilter = THREE.LinearFilter; et.mapping = THREE.EquirectangularReflectionMapping; et.needsUpdate = true;
+  hqSH(new Uint32Array(env)); scene.environment = pmrem.fromEquirectangular(et).texture; et.dispose(); scene.environmentIntensity = HQ_ENV; renderer.toneMappingExposure = HQ.EXPO;
+  HQ.room = R.map(({ b, t }) => {
+    const [n, m] = new Uint32Array(b, 0, 2), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(b, 8, n * 3), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(b, 8 + n * 12, n * 2), 2, true)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(b, 8 + n * 16, m), 1));
+    const q = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: t, toneMapped: false, side: THREE.FrontSide })); q.renderOrder = 1; q.matrixAutoUpdate = false; q.frustumCulled = false; q.userData.magDone = true; q.raycast = () => {}; return q;
+  });
+  /* the view outside, on a sheet bent round the seat */
+  const P = [], U = [], I = [], N = 40, J = 6; for (let j = 0; j <= J; j++) for (let i = 0; i <= N; i++) { const lo = (-88 + 176 * i / N) * Math.PI / 180, la = (-29.5 + 59 * j / J) * Math.PI / 180; P.push(-1.5 - 14 * Math.cos(la) * Math.cos(lo), 0.35 + 14 * Math.sin(la), 1.2 - 14 * Math.cos(la) * -Math.sin(lo)); U.push(1 - (lo * 180 / Math.PI + 90) / 180, (la * 180 / Math.PI + 30) / 60); }
+  for (let j = 0; j < J; j++) for (let i = 0; i < N; i++) { const a = j * (N + 1) + i; I.push(a, a + 1, a + N + 1, a + 1, a + N + 2, a + N + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); const o = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: out, toneMapped: false, side: THREE.DoubleSide })); o.renderOrder = 2; o.raycast = () => {}; o.userData.magDone = true; HQ.room.push(o); winMesh = o;
+}
+/* the even light that reaches a surface from the whole room, as nine numbers a colour: no picture has to be read for it */
+function hqSH(d) {
+  const W = 1024, H = 512, S = HQ.sh.value, q = 8; let sum = 0; for (const v of S) v.set(0, 0, 0);
+  for (let j = 0; j < H; j += q) for (let i = 0; i < W; i += q) {
+    let r = 0, g = 0, b = 0; for (let y = 0; y < q; y += 2) for (let x = 0; x < q; x += 2) { const v = d[(j + y) * W + i + x], e = 2 ** ((v >>> 27) - 24); r += (v & 511) * e; g += (v >>> 9 & 511) * e; b += (v >>> 18 & 511) * e; }
+    const la = ((j + q / 2) / H - 0.5) * Math.PI, lo = ((i + q / 2) / W - 0.5) * 2 * Math.PI, c = Math.cos(la), x = c * Math.cos(lo), y = Math.sin(la), z = c * Math.sin(lo), w = c / 16; sum += c;
+    [0.282095, 0.488603 * y, 0.488603 * z, 0.488603 * x, 1.092548 * x * y, 1.092548 * y * z, 0.315392 * (3 * z * z - 1), 1.092548 * x * z, 0.546274 * (x * x - y * y)].forEach((k, n) => { S[n].x += r * k * w; S[n].y += g * k * w; S[n].z += b * k * w; });
+  }
+  for (const v of S) v.multiplyScalar(4 * Math.PI / sum);
+}
+/* curtains drawn, lamps off */
+function hqDim(k) { if (!HQ.room) return; const v = 1 - 0.93 * k; for (const m of HQ.room) m.material.color.setRGB(v, v, v * (1 + 0.1 * k)); if (HQ.poster) HQ.poster.material.color.setRGB(0.851 * v, 0.839 * v, 0.812 * v); }
+/* the light of the room does not turn with the wearer: it belongs to the laboratory */
+function hqFrame() {
+  const e = labRoot.matrixWorld.elements, ry = Math.atan2(-e[2], e[0]); if (scene.environmentRotation.y !== ry) scene.environmentRotation.set(0, ry, 0); HQ.labO.value.setFromMatrixPosition(labRoot.matrixWorld); hqAO(); hqHands();
+}
+
+/* ---- shading added to every lit material ----
+   env   reflections are taken from where the thing stands in the room, not from infinitely far away
+   ao    the bench and the mat are darker around whatever stands on them */
+const HQ_SH = `uniform vec3 hqS[9]; vec3 hqIrr( vec3 n ) { return max( vec3( 0.0 ), hqS[0] * 0.886227 + 1.023328 * ( hqS[1] * n.y + hqS[2] * n.z + hqS[3] * n.x ) + 0.858086 * ( hqS[4] * n.x * n.y + hqS[5] * n.y * n.z + hqS[7] * n.x * n.z ) + hqS[6] * ( 0.743125 * n.z * n.z - 0.247708 ) + hqS[8] * 0.429043 * ( n.x * n.x - n.y * n.y ) ); }\n`;
+/* the sun's shadow: where all five first looks agree the other twelve are left out (nearly everywhere) */
+{ const K = 'shadowmap_pars_fragment', c = THREE.ShaderChunk[K], i = c.indexOf('shadow = ('), j = c.indexOf('* ( 1.0 / 17.0 );', i), body = c.slice(i, j), T = body.match(/texture2DCompare\([^;+]*?(?:\+ vec2\([^)]*\)[^+]*?)?shadowCoord\.z \)/g), first = [0, 2, 8, 14, 16]; if (i > 0 && j > 0 && T && T.length === 17) THREE.ShaderChunk[K] = c.slice(0, i) + `shadow = ${first.map(k => T[k]).join(' + ')}; if ( shadow > 0.01 && shadow < 4.99 ) shadow = ( shadow + ${T.filter((_, k) => !first.includes(k)).join(' + ')} ) / 17.0; else shadow *= 0.2;` + c.slice(j + '* ( 1.0 / 17.0 );'.length); else console.warn('hq shadow', T && T.length); }
+const HQ_PARS = 'uniform vec3 labO; vec3 hqLab() { return envMapRotation * ( ( vec4( - vViewPosition, 0.0 ) * viewMatrix ).xyz + cameraPosition - labO ); }\n';
+const HQ_BOX = `vec3 hqBox( vec3 d ) { vec3 p = hqLab(); vec3 a = ( vec3( 3.6, 1.9, 6.4 ) - p ) / d, b = ( vec3( - 3.6, - 0.9, - 0.62 ) - p ) / d, m = max( a, b ); float t = max( 0.0, min( min( m.x, m.y ), m.z ) ); return p + d * min( t, 12.0 ) - vec3( 0.0, 0.16, 0.0 ); }\n`;
+function hqFx(m, o = {}) {
+  if (!m || !(m.isMeshStandardMaterial) || m.userData.hq) return m; m.userData.hq = true; const old = m.onBeforeCompile, key = m.customProgramCacheKey.bind(m), k0 = m.hasOwnProperty('customProgramCacheKey') ? key() : m.hasOwnProperty('onBeforeCompile') ? String(old) : '';
+  m.onBeforeCompile = (s, r) => {
+    if (old) old.call(m, s, r); s.uniforms.labO = HQ.labO; s.uniforms.hqS = HQ.sh; if (o.ao) s.uniforms.aoT = HQ.aoT; if (o.uni) Object.assign(s.uniforms, o.uni);
+    if (o.vert) s.vertexShader = o.vert(s.vertexShader);
+    let f = s.fragmentShader.replace('#include <envmap_physical_pars_fragment>', '#ifdef USE_ENVMAP\n' + HQ_PARS + HQ_BOX + HQ_SH + '#endif\n' + THREE.ShaderChunk.envmap_physical_pars_fragment.replace('vec4 envMapColor = textureCubeUV( envMap, envMapRotation * worldNormal, 1.0 );', '').replace('return PI * envMapColor.rgb * envMapIntensity;', 'return hqIrr( envMapRotation * worldNormal ) * envMapIntensity;').replace('envMapRotation * reflectVec', 'hqBox( normalize( envMapRotation * reflectVec ) )') + '\n' + (o.pars || ''));
+    if (o.ao) f = f.replace('#include <envmap_physical_pars_fragment>', '').replace('void main() {', 'uniform sampler2D aoT;\nvoid main() {').replace('#include <aomap_fragment>', `{ vec3 lp = hqLab(); float ao = texture2D( aoT, vec2( ( lp.x + 0.85 ) / 1.7, ( lp.z + 0.62 ) / 0.91 ) ).r; reflectedLight.indirectDiffuse *= ao; reflectedLight.directDiffuse *= 0.55 + 0.45 * ao; reflectedLight.indirectSpecular *= ao * ao * 0.85 + 0.15; }`);
+    if (o.frag) f = o.frag(f); s.fragmentShader = f;
+  };
+  m.customProgramCacheKey = () => 'hq' + k0 + (o.key || '') + (o.ao ? 'ao' : ''); m.needsUpdate = true; return m;
+}
+/* ---- how dark the bench is round the things on it: a small picture (3 mm a dot), redrawn only when something has moved ---- */
+const hqAOx = { t: null, sc: null, cam: null, key: '', N: 20 };
+function hqAOInit() {
+  const A = hqAOx; A.t = new THREE.WebGLRenderTarget(512, 274, { depthBuffer: false, type: THREE.UnsignedByteType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }); HQ.aoT.value = A.t.texture;
+  A.u = { a: { value: Array.from({ length: A.N }, () => new THREE.Vector4()) }, b: { value: Array.from({ length: A.N }, () => new THREE.Vector4()) }, n: { value: 0 } };
+  A.sc = new THREE.Scene(); A.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); A.sc.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: A.u, depthTest: false, depthWrite: false, toneMapped: false,
+    vertexShader: 'varying vec2 p; void main() { p = vec2( uv.x * 1.7 - 0.85, uv.y * 0.91 - 0.62 ); gl_Position = vec4( position.xy, 0.0, 1.0 ); }',
+    fragmentShader: `varying vec2 p; uniform vec4 a[${A.N}]; uniform vec4 b[${A.N}]; uniform int n;
+      void main() { float ao = 1.0; for ( int i = 0; i < ${A.N}; i ++ ) { if ( i >= n ) break; vec2 d = p - a[i].xy; d = vec2( d.x * a[i].z - d.y * a[i].w, d.x * a[i].w + d.y * a[i].z );
+        float R = min( b[i].x, b[i].y ) + b[i].w, h = b[i].z, u = max( 0.0, length( max( abs( d ) - b[i].xy, 0.0 ) ) - b[i].w ); float q = R / ( R + u * 1.05 + h * 1.4 ); ao *= 1.0 - 0.95 * q * q * smoothstep( 0.0, 0.004, R ) / ( 1.0 + h * 9.0 ); }
+        gl_FragColor = vec4( vec3( ao ), 1.0 ); }` }))); A.sc.children[0].frustumCulled = false;
+}
+function hqAO() {
+  const A = hqAOx, now = performance.now(); if (!A.t || !EXP || (A.key && now - (A.at || 0) < 27)) return; A.at = now; let n = 0, moved = A.key === ''; const F = A.f || (A.f = new Float32Array(A.N * 7)), set = (i, v, e) => { if (Math.abs(F[i] - v) > e) { F[i] = v; moved = true; } };
+  const put = (x, z, y, yaw, a, b, r) => { if (n >= A.N) return; const i = n * 7; set(i, x, 0.0007); set(i + 1, z, 0.0007); set(i + 2, Math.max(0, y), 0.0007); set(i + 3, yaw, 0.01); set(i + 4, a, 0.0007); set(i + 5, b, 0.0007); set(i + 6, r, 0.0007); n++; };
+  for (const q of HQ.occ) { if (!isShown(q.o)) continue; const m = _m.multiplyMatrices(labInv, q.o.matrixWorld), e = m.elements; const y = e[13] + (q.y || 0) - (q.lean ? 0 : 0); if (y > 0.3 || Math.abs(e[12]) > 1 || Math.abs(e[14]) > 0.8) continue; const up = Math.min(1, Math.abs(e[5])); put(e[12] + (q.x || 0) * e[0] + (q.z || 0) * e[8], e[14] + (q.x || 0) * e[2] + (q.z || 0) * e[10], y, Math.atan2(-e[2], e[0]), q.a || 0, q.b || 0, (q.r || 0) * (0.5 + 0.5 * up)); }
+  if (!moved && n === A.u.n.value) return; A.key = '1'; A.u.n.value = n; for (let i = 0, k = 0; i < n; i++, k += 7) { A.u.a.value[i].set(F[k], F[k + 1], Math.cos(F[k + 3]), -Math.sin(F[k + 3])); A.u.b.value[i].set(F[k + 4], F[k + 5], F[k + 2], F[k + 6]); } const R = renderer, t = R.getRenderTarget(), x = R.xr.enabled, sh = R.shadowMap.needsUpdate; R.xr.enabled = false; R.shadowMap.needsUpdate = false; R.setRenderTarget(A.t); R.render(A.sc, A.cam); R.setRenderTarget(t); R.xr.enabled = x; R.shadowMap.needsUpdate = sh;
+}
+
+/* ---- textures made here ---- */
+function hqNoise(w, h, f, opt = {}) { const d = new Uint8Array(w * h * 4); f(d); const t = new THREE.DataTexture(d, w, h); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = opt.an || 4; if (opt.srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; }
+const hqR = (() => { let s = 99; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
+/* crystals lying at random: rg = which way each face looks, b = gaps between them, a = a number of its own */
+const hqCrystal = () => {
+  const W = 512, Z = new Float32Array(W * W).fill(-1), d = new Uint8Array(W * W * 4);
+  for (let i = 0; i < 9000; i++) { const cx = hqR() * W, cy = hqR() * W, s = 4.5 + 4 * hqR(), an = hqR() * 1.57, c = Math.cos(an), q = Math.sin(an), tx = (hqR() - 0.5) * 1.1, ty = (hqR() - 0.5) * 1.1, z0 = hqR() * 6, id = hqR() * 255, s2 = s * (0.75 + 0.5 * hqR()), nl = 1 / Math.hypot(tx, ty, 1), e = Math.ceil(s * 1.6);
+    for (let y = -e; y <= e; y++) for (let x = -e; x <= e; x++) { const u = x * c + y * q, v = -x * q + y * c; if (Math.abs(u) > s || Math.abs(v) > s2) continue; const px = (Math.floor(cx + x) + W) % W, py = (Math.floor(cy + y) + W) % W, k = py * W + px, z = z0 - tx * x - ty * y; if (z <= Z[k]) continue; Z[k] = z; const b = Math.min(s - Math.abs(u), s2 - Math.abs(v)); d[k * 4] = 127.5 + 127.5 * tx * nl; d[k * 4 + 1] = 127.5 + 127.5 * ty * nl; d[k * 4 + 2] = 255 * Math.min(1, 0.42 + z / 14 + Math.min(0.18, b * 0.09)); d[k * 4 + 3] = id; } }
+  return hqNoise(W, W, o => o.set(d));
+};
+/* value noise that repeats */
+const hqVal = (W, F, sd) => { const g = Array.from({ length: F * F }, hqR); return (x, y) => { const u = x / W * F, v = y / W * F, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, A = a * a * (3 - 2 * a), B = b * b * (3 - 2 * b), q = (m, n) => g[((n % F) + F) % F * F + ((m % F) + F) % F]; return (q(i, j) * (1 - A) + q(i + 1, j) * A) * (1 - B) + (q(i, j + 1) * (1 - A) + q(i + 1, j + 1) * A) * B; }; };
+const hqBumpN = (W, hf, k) => hqNoise(W, W, d => { const H = new Float32Array(W * W); for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) H[y * W + x] = hf(x, y); for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) { const dx = (H[y * W + (x + 1) % W] - H[y * W + (x + W - 1) % W]) * k, dy = (H[((y + 1) % W) * W + x] - H[((y + W - 1) % W) * W + x]) * k, l = 1 / Math.hypot(dx, dy, 1), i = (y * W + x) * 4; d[i] = 127.5 - 127.5 * dx * l; d[i + 1] = 127.5 - 127.5 * dy * l; d[i + 2] = 127.5 + 127.5 * l; d[i + 3] = 255; } });
+const HT = {};
+function hqTex() {
+  HT.cry = hqCrystal();
+  { const a = hqVal(256, 128), b = hqVal(256, 40); HT.fine = hqBumpN(256, (x, y) => a(x, y) * 0.6 + b(x, y), 1.1); }
+  { const a = hqVal(256, 9), b = hqVal(256, 22), c = hqVal(256, 60); HT.wrinkle = hqBumpN(256, (x, y) => Math.abs(a(x, y) - 0.5) * 3 + Math.abs(b(x, y) - 0.5) * 1.2 + c(x, y) * 0.25, 1.6); }
+  /* brushed steel: long scratches along one side */
+  HT.brush = hqNoise(256, 256, d => { const g = Array.from({ length: 256 }, hqR), v = hqVal(256, 6); for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) { const q = 150 + 55 * g[y] + 40 * (hqR() - 0.5) + 26 * v(x, y), i = (y * 256 + x) * 4; d[i] = d[i + 1] = d[i + 2] = Math.min(255, q); d[i + 3] = 255; } }, { an: 8 });
+  HT.brushN = hqNoise(256, 256, d => { const g = Array.from({ length: 256 }, hqR); for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) { const i = (y * 256 + x) * 4; d[i] = 127 + 5 * (hqR() - 0.5); d[i + 1] = 127 + 46 * (g[y] - 0.5); d[i + 2] = 252; d[i + 3] = 255; } }, { an: 8 });
+  /* black epoxy top with pale specks */
+  HT.epoxy = hqNoise(512, 512, d => { for (let i = 0; i < d.length; i += 4) { d[i] = 27; d[i + 1] = 30; d[i + 2] = 33; d[i + 3] = 255; } for (let k = 0; k < 5200; k++) { const x = hqR() * 512 | 0, y = hqR() * 512 | 0, v = 34 + hqR() * hqR() * 46, s = hqR() < 0.1 ? 2 : 1; for (let a = 0; a < s; a++) for (let b = 0; b < s; b++) { const i = (((y + b) & 511) * 512 + ((x + a) & 511)) * 4; d[i] = v; d[i + 1] = v + 3; d[i + 2] = v + 4; } } }, { srgb: true, an: 16 });
+}
+/* ---- materials ---- */
+const HM = {};
+function hqMats() {
+  const S = (c, r, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: r, ...o }), rp = (t, x, y) => { const q = t.clone(); q.repeat.set(x, y); q.needsUpdate = true; return q; };
+  HM.steel = hqFx(S(0xd3d4d2, 0.17, { metalness: 1 })); HM.pan = hqFx(S(0xcfd0ce, 0.62, { metalness: 1, roughnessMap: HT.brush, normalMap: HT.brushN, normalScale: new THREE.Vector2(0.7, 0.7) })); HM.shell = hqFx(S(0xdfe1e2, 0.42, { normalMap: rp(HT.fine, 9, 9), normalScale: new THREE.Vector2(0.06, 0.06) })); HM.dark = hqFx(S(0x24272a, 0.5, { normalMap: rp(HT.fine, 8, 8), normalScale: new THREE.Vector2(0.2, 0.2) })); HM.rubber = hqFx(S(0x1b1d1f, 0.85)); HM.bezel = hqFx(S(0x101214, 0.09));
+  Object.assign(M.steel, { roughness: 0.17 }); M.steel.color.setHex(0xd3d4d2);
+  /* glass: the wall is thick, so its edge bends the room behind it */
+  HQ.glass = (tint, base) => { const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.02, transparent: true, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1, ior: 1.47 });
+    return hqFx(m, { key: 'gl' + tint + base, frag: f => f.replace('#include <opaque_fragment>', `{ vec3 V = normalize( vViewPosition ), n = normal; float c = abs( dot( V, n ) ), fz = 1.0 - c;
+      float ed = smoothstep( 0.52, 0.98, fz ), F = 0.04 + 0.96 * pow( fz, 5.0 ); vec3 rd = refract( - V, n, 0.68 ); if ( dot( rd, rd ) < 0.01 ) rd = reflect( - V, n ); vec3 seen = textureCubeUV( envMap, hqBox( normalize( envMapRotation * ( vec4( rd, 0.0 ) * viewMatrix ).xyz ) ), 0.05 ).rgb;
+      vec3 sp = mix( vec3( dot( totalSpecular, vec3( 0.3, 0.5, 0.2 ) ) ), totalSpecular, 0.2 ); float ls = clamp( max( sp.r, max( sp.g, sp.b ) ), 0.0, 1.0 ); float ga = ${base.toFixed(3)} + 0.8 * ed * ed; float a = clamp( ga + ls * ( 0.6 + 0.4 * fz ) + 0.4 * F, 0.0, 0.97 );
+      outgoingLight = ( seen * vec3( ${tint} ) * ga + sp ) / max( a, 0.02 ); diffuseColor.a = a; }\n#include <opaque_fragment>`) }); };
+  HM.glass = HQ.glass('0.86,0.97,0.94', 0.02); HM.pip = HQ.glass('0.9,0.97,0.97', 0.05); HM.amber = HQ.glass('0.36,0.13,0.025', 0.82);
+  /* skin and nitrile gloves */
+  const skin = o => ({ key: 'sk' + o, vert: v => v.replace('#include <common>', '#include <common>\nvarying vec3 vOb;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOb = position;'), uni: { wr: { value: HT.wrinkle } },
+    pars: 'varying vec3 vOb; uniform sampler2D wr;\n', frag: f => f.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      { vec3 q = vOb * ${o ? '26.0' : '60.0'}, w = abs( normalize( cross( dFdx( vOb ), dFdy( vOb ) ) ) ); w /= w.x + w.y + w.z; vec2 t = ( texture2D( wr, q.yz ).xy * w.x + texture2D( wr, q.xz ).xy * w.y + texture2D( wr, q.xy ).xy * w.z ) * 2.0 - 1.0; vec3 tx = normalize( cross( normal, vec3( 0.0, 1.0, 0.2 ) ) ); normal = normalize( normal + ( tx * t.x + cross( normal, tx ) * t.y ) * ${o ? '0.34' : '0.16'} ); }`)
+      .replace('#include <opaque_fragment>', o ? '#include <opaque_fragment>' : `{ float fz = 1.0 - abs( dot( normalize( vViewPosition ), normal ) ); outgoingLight += diffuseColor.rgb * vec3( 0.55, 0.16, 0.09 ) * pow( fz, 2.0 ) * 0.35; }\n#include <opaque_fragment>`) });
+  HM.skin = hqFx(new THREE.MeshPhysicalMaterial({ color: 0xdfb39a, roughness: 0.52, specularIntensity: 0.7 }), skin(0)); HM.nitrile = hqFx(new THREE.MeshPhysicalMaterial({ color: 0x3a6db4, roughness: 0.4, specularIntensity: 0.9 }), skin(1));
+}
+/* powders: crystals of their real size, with a few of them flashing as the head or the powder moves */
+function hqPowder(m, kind) {
+  const [sz, dep, gl] = kind === 'sugar' ? [0.013, 0.75, 0.75] : [0.0105, 0.85, 1]; m.map = m.bumpMap = null;  m.roughness = 0.72; m.userData.hq = false; m.onBeforeCompile = () => {}; delete m.customProgramCacheKey;
+  return hqFx(m, { key: 'pw' + kind, uni: { cry: { value: HT.cry } }, vert: v => v.replace('#include <common>', '#include <common>\nvarying vec3 vOb, vOn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvec3 osc = vec3( length( modelMatrix[0].xyz ), length( modelMatrix[1].xyz ), length( modelMatrix[2].xyz ) ); vOb = position * osc; vOn = normal / max( osc, vec3( 1e-6 ) );'),
+    pars: `varying vec3 vOb, vOn; uniform sampler2D cry; vec3 h33( vec3 p ) { p = fract( p * vec3( 0.1031, 0.1030, 0.0973 ) ); p += dot( p, p.yxz + 33.33 ); return fract( ( p.xxy + p.yxx ) * p.zyx ); }\nfloat hqGl;\n`,
+    frag: f => f.replace('#include <normal_fragment_maps>', `{ vec3 w = pow( abs( normalize( vOn ) ), vec3( 3.0 ) ); w /= w.x + w.y + w.z; vec3 q = vOb / ${sz}; vec4 A = texture2D( cry, q.yz ) * w.x + texture2D( cry, q.xz ) * w.y + texture2D( cry, q.xy ) * w.z, B = texture2D( cry, q.zy * 0.23 + 0.31 ) * w.x + texture2D( cry, q.zx * 0.23 + 0.31 ) * w.y + texture2D( cry, q.yx * 0.23 + 0.31 ) * w.z;
+        vec2 t = ( A.xy - 0.5 ) * 1.5 + ( B.xy - 0.5 ) * 1.3; vec3 tx = normalize( cross( normal, vec3( 0.13, 0.2, 1.0 ) ) ); vec3 n0 = normal; normal = normalize( normal + tx * t.x + cross( normal, tx ) * t.y );
+        float gap = mix( 1.0, A.z * ( 0.55 + 0.45 * B.z ) * 1.28, ${dep} ); diffuseColor.rgb *= clamp( gap, 0.0, 1.0 ) * 0.82;
+        float px = max( length( dFdx( vOb ) ), length( dFdy( vOb ) ) ), ce = 0.0003 * exp2( max( 0.0, ceil( log2( px * 1.3 / 0.0003 ) ) ) ); vec3 r = h33( floor( vOb / ce ) + 7.0 ), gn = normalize( n0 + ( r - 0.5 ) * 1.7 ), Rv = reflect( - normalize( vViewPosition ), gn ); vec3 Rw = ( vec4( Rv, 0.0 ) * viewMatrix ).xyz; hqGl = step( 0.78, r.z ) * smoothstep( 0.93, 0.985, dot( normalize( Rw ), normalize( vec3( - 0.28, 0.95, 0.12 ) ) ) ); }`)
+      .replace('#include <opaque_fragment>', `outgoingLight += vec3( ${(gl * 1.6).toFixed(2)} ) * hqGl; outgoingLight += diffuseColor.rgb * 0.05;\n#include <opaque_fragment>`) });
+}
+
+/* ---- shapes ---- */
+const hqMesh = (g, geo, mat, x = 0, y = 0, z = 0, cast = true) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = cast && !mat.transparent; m.receiveShadow = !mat.transparent; m.userData.noRest = true; g.add(m); return m; };
+const hqRRect = (w, h, r) => { const s = new THREE.Shape(), a = w / 2, b = h / 2; s.moveTo(-a + r + (a - r) * 0.02, -b); s.lineTo(a - r, -b); s.absarc(a - r, -b + r, r, -Math.PI / 2, 0); s.lineTo(a, b - r); s.absarc(a - r, b - r, r, 0, Math.PI / 2); s.lineTo(-a + r, b); s.absarc(-a + r, b - r, r, Math.PI / 2, Math.PI); s.lineTo(-a, -b + r); s.absarc(-a + r, -b + r, r, Math.PI, Math.PI * 1.5); return s; };
+/* a plate lying flat, bottom at y = 0, with soft edges */
+const hqSlab = (w, d, h, r, bv = 0.001) => { const g = new THREE.ExtrudeGeometry(hqRRect(w - 2 * bv, d - 2 * bv, Math.max(0.0005, r - bv)), { depth: h - 2 * bv, bevelEnabled: true, bevelSize: bv, bevelThickness: bv, bevelSegments: 4, curveSegments: 10 }); g.translate(0, 0, bv); g.rotateX(-Math.PI / 2); return g; };
+/* glass vessel with a real wall: prof = outside, from the middle of the bottom to the rim */
+function hqVesselGeo(prof, t, spout, n = 72) {
+  const P = [], v = (x, y) => new THREE.Vector2(Math.max(0, x), y), top = prof[prof.length - 1]; prof.forEach(([x, y], i) => { if (i === 1 && prof[0][0] < 1e-4 && x > 0.004) P.push(v(x * 0.9, y)); P.push(v(x, y)); }); const H = top[1], R = top[0];
+  P.push(v(R + t * 0.55, H - t * 0.2), v(R + t * 0.75, H + t * 0.35), v(R + t * 0.35, H + t * 0.8), v(R - t * 0.35, H + t * 0.75), v(R - t * 0.95, H + t * 0.2), v(R - t, H - t));
+  for (let i = prof.length - 2; i > 0; i--) if (prof[i][1] > t * 1.3) P.push(v(prof[i][0] - t, prof[i][1])); P.push(v(prof[Math.min(2, prof.length - 1)][0] - t * 1.2, t * 2), v(prof[1][0] - t * 1.5, t * 1.35), v((prof[1][0] - t * 1.5) * 0.9, t * 1.25), v(0, t * 1.25));
+  const g = new THREE.LatheGeometry(P, n); if (spout) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), l = Math.hypot(x, z); if (y < H - spout * 2.4 || l < 1e-4) continue; let a = Math.atan2(z, x) - Math.PI; a = Math.atan2(Math.sin(a), Math.cos(a)); const k = ((y - H + spout * 2.4) / (spout * 2.4)) ** 2, q = Math.exp(-((a * R / spout / 1.1) ** 2)), sh = 0.35 * Math.exp(-(((Math.abs(a) * R / spout - 2.1) / 0.8) ** 2)); p.setX(i, x * (1 + (q - sh) * k * spout * 0.8 / l)); p.setZ(i, z * (1 + (q - sh) * k * spout * 0.8 / l)); p.setY(i, y - q * k * spout * 0.18); } g.computeVertexNormals(); }
+  return g;
+}
+/* a spoon pressed from one sheet of steel. The bowl is the bowl the powder rules use: half width a, half length b, depth d, middle at zb */
+function hqSpoonGeo(a, b, d, zb, L) {
+  const NZ = 150, NX = 14, z0 = zb - b, z1 = L, P = [], I = [], T = 0.0009; const row = NX * 2 + 2;
+  for (let j = 0; j <= NZ; j++) {
+    const u = j / NZ, z = z0 + (z1 - z0) * (u < 0.5 ? (zb + b - z0) / (z1 - z0) * (1 - Math.cos(u * 2 * Math.PI)) / 2 : ((zb + b - z0) + (z1 - zb - b) * (u - 0.5) * 2) / (z1 - z0));
+    const e = Math.max(0, 1 - ((z - zb) / b) ** 2), wb = a * Math.sqrt(e), s = THREE.MathUtils.smoothstep(z, zb + b * 0.35, zb + b + 0.004), end = Math.max(0, z - (z1 - 0.0045)), wh = (0.0021 + 0.0026 * THREE.MathUtils.smoothstep(z, 0.0, z1)) * Math.sqrt(Math.max(0, 1 - (end / 0.0045) ** 2)), w = Math.max(0.00008, z > zb ? Math.max(wb, wh * s) : wb);
+    const arch = 0.0035 * Math.sin(Math.PI * clamp((z - (zb + b)) / (z1 - zb - b), 0, 1)) * 1 + 0.0011, dep = d * Math.sqrt(e) * (1 - s * 0.6), th = T * (1 + 0.5 * s) * Math.min(1, w / 0.001);
+    for (let q = 0; q <= NX; q++) { const x = -1 + 2 * q / NX, y = arch * s + 0.0008 * (1 - s) - dep * Math.sqrt(Math.max(0, 1 - x * x)) + (1 - s) * 0; P.push(x * w, y + th * (0.5 * Math.sqrt(Math.max(0, 1 - x ** 8)) + 0.0), z); }
+    for (let q = NX; q >= 0; q--) { const x = -1 + 2 * q / NX, y = arch * s + 0.0008 * (1 - s) - dep * Math.sqrt(Math.max(0, 1 - x * x)); P.push(x * w, y - th * 0.5 * Math.sqrt(Math.max(0, 1 - x ** 8)), z); }
+  }
+  for (let j = 0; j < NZ; j++) for (let q = 0; q < row; q++) { const A = j * row + q, B = j * row + (q + 1) % row; I.push(A, A + row, B, B, A + row, B + row); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); return g;
+}
+
+/* a heap of powder: radius 1, height 1, without corners */
+function hqHeapGeo(sm) {
+  const nr = 22, nk = 88, P = [0, 1, 0], I = [], v = hqVal(1, 7), w = hqVal(1, 16), n = (a, r, f) => { const x = 0.5 + Math.cos(a) * r * 0.42, z = 0.5 + Math.sin(a) * r * 0.42; return f(x, z) - 0.5; };
+  for (let j = 1; j <= nr; j++) for (let k = 0; k < nk; k++) { const r = j / nr, a = k / nk * Math.PI * 2, q = r * (1 + (sm ? 0.02 : 0.16) * n(a, 1, v) * r), y = Math.max(0, (Math.sqrt((1 - r) ** 2 + 0.02) - 0.1414 * r) * 0.98 * (1 + 0.3 * n(a, r, v)) + 0.1 * n(a, r, w) * Math.min(1, (1 - r) * 4)); P.push(Math.cos(a) * q, j === nr ? 0 : y, Math.sin(a) * q); }
+  for (let k = 0; k < nk; k++) { const k1 = (k + 1) % nk; I.push(0, 1 + k1, 1 + k); for (let j = 0; j < nr - 1; j++) { const a = 1 + j * nk + k, b = 1 + j * nk + k1; I.push(a, b, a + nk, b, b + nk, a + nk); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); return g;
+}
+/* water is clear: one sees its surface, the bright ring where it climbs the wall, and the bent light at the sides */
+function hqLiquid(m) {
+  if (m.userData.hq) return; m.envMapIntensity = 1; m.clearcoat = 0; m.roughness = 0.02; m.onBeforeCompile = () => {}; delete m.customProgramCacheKey;
+  hqFx(m, { key: 'lq', vert: v => v.replace('#include <common>', '#include <common>\nattribute vec2 aw; varying vec2 vAw;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAw = aw;'), pars: 'varying vec2 vAw;\n',
+    frag: f => f.replace('#include <opaque_fragment>', `{ vec3 V = normalize( vViewPosition ); float c = abs( dot( V, normal ) ), fz = 1.0 - c, top = step( 0.0001, vAw.y ), side = 1.0 - top; float hi = max( diffuseColor.r, max( diffuseColor.g, diffuseColor.b ) ), sat = smoothstep( 0.07, 0.42, ( hi - min( diffuseColor.r, min( diffuseColor.g, diffuseColor.b ) ) ) / max( hi, 0.01 ) ); sat = max( sat, smoothstep( 0.5, 0.85, diffuseColor.a ) );
+        float ring = max( smoothstep( 0.955, 1.0, vAw.x ) * side, smoothstep( 0.93, 1.0, vAw.y ) ); vec3 rd = refract( - V, normal, 0.75 ); vec3 seen = textureCubeUV( envMap, hqBox( normalize( envMapRotation * ( vec4( rd, 0.0 ) * viewMatrix ).xyz ) ), 0.05 ).rgb; vec3 tint = mix( vec3( 1.0, 0.985, 0.96 ), diffuseColor.rgb, 0.1 + 0.9 * sat );
+        float ga = clamp( diffuseColor.a * ( 0.18 + 1.5 * sat ) + side * 0.5 * pow( fz, 2.2 ) + 0.22 * ring, 0.0, 0.96 ); /* a blue poster mirrored in clear water must not look like a blue solution */ vec3 sp = mix( vec3( dot( totalSpecular, vec3( 0.3, 0.5, 0.2 ) ) ), totalSpecular, 0.2 ); seen = mix( vec3( dot( seen, vec3( 0.3, 0.5, 0.2 ) ) ), seen, 0.35 ); float a = clamp( ga + max( sp.r, max( sp.g, sp.b ) ) * 0.9, 0.0, 0.98 );
+        vec3 body = mix( seen * tint, diffuseColor.rgb * ( 0.25 + 0.75 * reflectedLight.indirectDiffuse / max( diffuseColor.rgb, vec3( 0.02 ) ) ), 0.65 * sat ); outgoingLight = ( ( body + vec3( 0.12 ) * ring ) * ga + sp ) / max( a, 0.02 ); diffuseColor.a = a; }\n#include <opaque_fragment>`) });
+}
+/* a glove lying flat: outline of a hand, slightly puffed */
+const hqGloveGeo = (dep, bv) => { const s = new THREE.Shape(), F = [[-0.021, 0.0], [-0.0215, 0.028], [-0.031, 0.045], [-0.040, 0.058, -0.0445, 0.066, -0.037, 0.068], [-0.029, 0.06], [-0.021, 0.055], [-0.0225, 0.083, -0.018, 0.093, -0.0135, 0.083], [-0.0125, 0.064], [-0.0105, 0.064], [-0.0105, 0.09, -0.005, 0.1015, -0.0005, 0.09], [-0.0005, 0.064], [0.0015, 0.064], [0.003, 0.087, 0.0085, 0.096, 0.0115, 0.085], [0.0098, 0.062], [0.0118, 0.061], [0.0155, 0.076, 0.0215, 0.082, 0.0225, 0.072], [0.02, 0.05], [0.0205, 0.028], [0.021, 0.0]]; s.moveTo(-0.021, 0); for (const f of F.slice(1)) f.length === 2 ? s.lineTo(...f) : s.bezierCurveTo(...f); s.closePath(); const q = new THREE.ExtrudeGeometry(s, { depth: dep, bevelEnabled: true, bevelSize: bv * 0.92, bevelThickness: bv, bevelSegments: 5, curveSegments: 10 }); q.rotateX(-Math.PI / 2); return q; };
+/* goggles and nitrile gloves */
+function hqGearMesh(G) {
+  for (const m of G.children) m.visible = false;
+  const lens = new THREE.MeshPhysicalMaterial({ color: 0xffffff }), gm = HQ.glass('0.86,0.95,1.0', 0.13); lens.dispose(); const N = 40, M2 = 12, P = [], I = [], edge = [];
+  const at = (u, v) => { const an = (u - 0.5) * 2.5, R = 0.052, x = Math.sin(an) * R * 1.32, z = Math.cos(an) * R * 0.62, nose = 0.017 * Math.exp(-(((u - 0.5) / 0.075) ** 2)), lo = 0.002 + nose + 0.006 * Math.abs(u - 0.5) ** 2 * 4, hi = 0.044 - 0.012 * Math.abs((u - 0.5) * 2) ** 3; return [x, lo + (hi - lo) * v, z + 0.05 - (0.004 * Math.sin(v * Math.PI))]; };
+  for (let j = 0; j <= M2; j++) for (let i = 0; i <= N; i++) P.push(...at(i / N, j / M2)); for (let j = 0; j < M2; j++) for (let i = 0; i < N; i++) { const a = j * (N + 1) + i; I.push(a, a + 1, a + N + 1, a + 1, a + N + 2, a + N + 1); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); hqMesh(G, g, gm);
+  for (let i = 0; i <= N; i++) edge.push(V3(...at(i / N, 0))); for (let j = 1; j <= 4; j++) edge.push(V3(...at(1, j / 4))); for (let i = N; i >= 0; i--) edge.push(V3(...at(i / N, 1))); for (let j = 3; j > 0; j--) edge.push(V3(...at(0, j / 4))); const soft = hqFx(new THREE.MeshPhysicalMaterial({ color: 0x4c5358, roughness: 0.55 })); hqMesh(G, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(edge, true), 160, 0.0021, 8, true), soft);
+  const band = [at(1, 0.55), [0.071, 0.02, 0.045], [0.055, 0.012, 0.018], [0.0, 0.007, 0.006], [-0.055, 0.012, 0.018], [-0.071, 0.02, 0.045], at(0, 0.55)].map(p => V3(...p)), bg = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(band), 60, 0.0048, 8, false); { const p = bg.attributes.position; void p; } const bm = hqMesh(G, bg, hqFx(new THREE.MeshStandardMaterial({ color: 0x20262b, roughness: 0.9 }))); bm.scale.set(1, 0.9, 1);
+  for (const [x, z, r, y, f] of [[-0.018, 0.012, 0.28, 0.0024, 1], [0.022, 0.018, -0.2, 0.0062, -1]]) { const m = hqMesh(G, hqGloveGeo(0.0004, 0.0012), HM.nitrile, x, y, z); m.rotation.y = r; m.scale.set(f * 0.86, 1, 0.86); if (f < 0) m.material = Object.assign(HM.nitrile, { side: THREE.DoubleSide }); }
+  HQ.occ.push({ o: G, a: 0.045, b: 0.012, r: 0.004, z: 0.066, y: 0.002 }, { o: G, a: 0.028, b: 0.03, r: 0.005, z: -0.02 });
+}
+
+/* ---- the work place: bench top and mat ---- */
+function hqBench() {
+  hqTex(); hqMats(); hqAOInit(); for (const m of HQ.room) room.add(m);
+  const t = HT.epoxy; t.repeat.set(1, 1); const g = hqSlab(1.7, 0.91, 0.035, 0.004, 0.0022), top = new THREE.Mesh(g, hqFx(new THREE.MeshStandardMaterial({ map: t, roughness: 0.25 }), { ao: true })); { const u = g.attributes.uv, p = g.attributes.position; for (let i = 0; i < u.count; i++) u.setXY(i, p.getX(i) * 3.4, p.getZ(i) * 3.4 + p.getY(i) * 3.4); } top.position.set(0, -0.035, -0.165); top.receiveShadow = true; top.userData.keep = true; bench.add(top);
+  const poster = new THREE.Mesh(new THREE.PlaneGeometry(1.12, 0.711), new THREE.MeshBasicMaterial({ map: canvasTex(2048, 1300, drawPT), color: 0xd9d6cf, toneMapped: false })); poster.position.set(1.1, 0.98, -0.6165); HQ.poster = poster; room.add(poster);
+}
+function hqMat() {
+  const g = hqSlab(0.5, 0.37, 0.0016, 0.014, 0.0006), u = g.attributes.uv, p = g.attributes.position; for (let i = 0; i < u.count; i++) u.setXY(i, p.getX(i) / 0.5 + 0.5, -p.getZ(i) / 0.37 + 0.5); const grid = canvasTex(2000, 1480, (q, W, H) => { q.fillStyle = '#4b5a60'; q.fillRect(0, 0, W, H); q.strokeStyle = 'rgba(225,238,240,.16)'; for (let i = 1; i < 50; i++) { q.lineWidth = i % 5 ? 1.2 : 3; q.beginPath(); q.moveTo(i * 40, 40); q.lineTo(i * 40, H - 40); q.stroke(); if (i < 37) { q.beginPath(); q.moveTo(40, i * 40); q.lineTo(W - 40, i * 40); q.stroke(); } } });
+  const n = HT.fine.clone(); n.repeat.set(26, 19); n.needsUpdate = true; const m = new THREE.Mesh(g, hqFx(new THREE.MeshStandardMaterial({ map: grid, roughness: 0.74, normalMap: n, normalScale: new THREE.Vector2(0.28, 0.28) }), { ao: true })); m.position.y = -0.0010; m.receiveShadow = true; labRoot.add(m);
+}
+/* words on paper are lit like paper; everything else that is lit gets the room's reflections */
+function hqAll(L = []) { for (const G of [labRoot, ...L]) G.traverse(o => { if (!o.isMesh && !o.isInstancedMesh) return; for (const m of [].concat(o.material)) hqFx(m); }); }
+
+/* ---- hands ---- */
+/* the hand model is coarse: every triangle is cut in four and the new corners are lifted onto the rounded surface */
+function hqFine(g) {
+  const A = g.attributes, ix = g.index.array, n0 = A.position.count, P = [], N = [], U = [], SI = [], SW = [], I = [], E = new Map(), a = V3(), b = V3(), na = V3(), nb = V3(), m = V3(), q = V3();
+  const get = (t, i, k) => Array.from({ length: k }, (_, j) => t.getComponent(i, j)); for (let i = 0; i < n0; i++) { P.push(...get(A.position, i, 3)); N.push(...get(A.normal, i, 3)); U.push(...get(A.uv, i, 2)); SI.push(...get(A.skinIndex, i, 4)); SW.push(...get(A.skinWeight, i, 4)); }
+  const mid = (i, j) => { const k = i < j ? i * 65536 + j : j * 65536 + i; if (E.has(k)) return E.get(k); a.fromArray(P, i * 3); b.fromArray(P, j * 3); na.fromArray(N, i * 3); nb.fromArray(N, j * 3); m.addVectors(a, b).multiplyScalar(0.5); const ka = q.copy(m).sub(a).dot(na), kb = q.copy(m).sub(b).dot(nb), x = m.clone().addScaledVector(na, -ka); x.add(q.copy(m).addScaledVector(nb, -kb)).multiplyScalar(0.5); m.lerp(x, 0.6); P.push(m.x, m.y, m.z); na.add(nb).normalize(); N.push(na.x, na.y, na.z); U.push((U[i * 2] + U[j * 2]) / 2, (U[i * 2 + 1] + U[j * 2 + 1]) / 2);
+    const w = new Map(); for (const v of [i, j]) for (let e = 0; e < 4; e++) if (SW[v * 4 + e] > 0) w.set(SI[v * 4 + e], (w.get(SI[v * 4 + e]) || 0) + SW[v * 4 + e] / 2); const L = [...w].sort((x, y) => y[1] - x[1]).slice(0, 4), t = L.reduce((x, y) => x + y[1], 0) || 1; for (let e = 0; e < 4; e++) { SI.push(L[e] ? L[e][0] : 0); SW.push(L[e] ? L[e][1] / t : 0); } const r = P.length / 3 - 1; E.set(k, r); return r; };
+  for (let i = 0; i < ix.length; i += 3) { const [x, y, z] = [ix[i], ix[i + 1], ix[i + 2]], p = mid(x, y), r = mid(y, z), s = mid(z, x); I.push(x, p, s, p, y, r, s, r, z, p, r, s); }
+  const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); o.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); o.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); o.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(SI, 4)); o.setAttribute('skinWeight', new THREE.Float32BufferAttribute(SW, 4)); o.setIndex(I); return o;
+}
+function hqHands() {
+  const g = !!(EXP && (EXP.S && EXP.S.f ? EXP.S.f.gear : EXP.gear)), m = g ? HM.nitrile : HM.skin; if (HQ.hm === m && !HQ.hw) return; if (HQ.hw) hqWarmHands(); HQ.hw = false; HQ.hm = m; for (const st of inputs) { st.viz.js.material = st.viz.bs.material = m; } for (const k in handSkin) handSkin[k].g.traverse(o => { if (o.isMesh) { if (o.isSkinnedMesh && !o.userData.fine) { o.userData.fine = true; try { o.geometry = hqFine(o.geometry); } catch (e) { console.warn('hand', e); } } o.material = m; o.castShadow = true; o.receiveShadow = true; } });
+}
+function hqWarmHands() { // both looks are prepared now, so that putting the gloves on does not halt the picture
+  for (const k in handSkin) { const K = handSkin[k]; if (!K.ready || K.warm) continue; K.warm = true; const v = K.g.visible, L = []; K.g.visible = true; K.g.traverse(o => { if (o.isMesh) L.push(o); }); for (const w of [HM.nitrile, HM.skin]) { for (const o of L) { o.material = w; o.receiveShadow = true; } renderer.compile(K.g, camera, scene); } K.g.visible = v; }
+}
+/* taken with the fingers: the thing comes to the fingers, so that they touch it instead of holding it through the air */
+function hqWide(o) { // a beaker or a jar is held at its wall; a tube or a rod between the fingers
+  if (o.hqW != null) return o.hqW; let r = 0; const u = V3(), n = V3().subVectors(o.seg[1], o.seg[0]).normalize(); if (Math.abs(n.y) > 0.9) o.root.traverse(m => { if (!m.isMesh || m.material !== HM.glass) return; const g = m.geometry; if (!g.boundingBox) g.computeBoundingBox(); g.boundingBox.getSize(u); if (u.y > 0.03) r = Math.max(r, Math.min(u.x, u.z) / 2); }); return o.hqW = r > 0.016 ? r : 0;
+}
+function hqTouch(st, o, f) {
+  if (!st.isHand || o.onHeld || o.gripQ || !o.seg) return null; const p = V3().setFromMatrixPosition(f), a = o.seg[0].clone().applyMatrix4(o.root.matrixWorld), b = o.seg[1].clone().applyMatrix4(o.root.matrixWorld), ab = b.sub(a), t = clamp(p.clone().sub(a).dot(ab) / (ab.lengthSq() || 1), 0, 1), q = a.addScaledVector(ab, t).sub(p), d = q.length(), kit = o.v && o.v.rAt, wide = !o.J && !kit ? hqWide(o) : 0, r = o.J ? o.J.r : kit ? o.v.rAt(clamp(t, 0.1, 0.95) * o.v.H) : wide ? wide : o.Q && o.Q.isPaper ? 0.004 : 0.0015; if (d < 1e-4) return null;
+  if (o.J || kit || wide) { const n = ab.normalize(), h = q.dot(n); q.addScaledVector(n, -h); const e = q.length(); return e < 1e-4 ? null : q.multiplyScalar(-(1 - r / e)); } return q.multiplyScalar(-Math.max(0, 1 - r / d));
+}
+
+/* ---- 통합과학 기구의 겉모양 ---- */
+/* a glass thing drawn as one thin sheet gets a real wall, a rounded rim and a thick bottom */
+function hqGlassGeo(o, n = 48) {
+  const g = o.geometry, q = g.parameters; if (!q || g.userData.hq) return; let r = null;
+  if (g.type === 'CylinderGeometry' && q.openEnded && q.radiusTop > 0.006 && q.height < 0.4) {
+    const a = q.radiusBottom, b = q.radiusTop, h = q.height, t = Math.min(0.0012, b * 0.09); let bot = false; for (const s of o.parent.children) if (s !== o && s.isMesh && (s.material === o.material || (s.material.isMeshPhysicalMaterial && s.material.transparent && !s.material.map)) && s.geometry.type === 'CylinderGeometry' && s.geometry.parameters.height < 0.0025 && s.geometry.parameters.radiusTop > a * 0.85) { s.visible = false; bot = true; }
+    r = hqVesselGeo([[0, 0], [a - 0.0016, 0], [a - 0.0004, 0.0005], [a, 0.0016], [(a + b) / 2, h / 2], [b, h]], t, 0, 56); r.translate(0, -h / 2, 0); void bot;
+  } else if (g.type === 'LatheGeometry' && q.points && q.points.length > 3) {
+    const P = q.points, R = P.reduce((m, v) => Math.max(m, v.x), 0); let up = P[0].x < 0.001 && R > 0.006; for (let i = 1; i < P.length; i++) if (P[i].y < P[i - 1].y - 1e-6) up = false; if (up && P[P.length - 1].x > 0.003) r = hqVesselGeo(P.map(v => [v.x, v.y]), Math.min(0.0012, R * 0.09), 0, n);
+  }
+  if (r) { r.userData.hq = true; o.geometry = r; }
+}
+/* wood: long grain with darker late-wood lines, laid along the longest side of each piece */
+function hqWood(o) {
+  if (!HT.wood) { const a = hqVal(512, 5), b = hqVal(512, 34), c = hqVal(512, 90);
+    HT.wood = hqNoise(512, 512, d => { for (let y = 0; y < 512; y++) for (let x = 0; x < 512; x++) { const w = a(x, y) * 1.5 + a((x * 3) & 511, y) * 0.4, l = Math.sin((y / 512 * 11 + w) * 6.283), k = Math.pow(0.5 + 0.5 * l, 3), f = c((x >> 3) & 511, y) - 0.5, e = b((x >> 2) & 511, (y * 3) & 511) - 0.5, v = 222 - 17 * k + 30 * f + 22 * e, i = (y * 512 + x) * 4; d[i] = v; d[i + 1] = v * (0.965 - 0.022 * k); d[i + 2] = v * (0.92 - 0.05 * k); d[i + 3] = 255; } }, { srgb: true, an: 8 }); }
+  const g = o.geometry = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); g.computeBoundingBox(); const s = g.boundingBox.getSize(V3()).toArray(), L = s.indexOf(Math.max(...s)), p = g.attributes.position, nn = g.attributes.normal, U = new Float32Array(p.count * 2), h = hqR();
+  for (let i = 0; i < p.count; i++) { const n = [nn.getX(i), nn.getY(i), nn.getZ(i)].map(Math.abs), D = n.indexOf(Math.max(...n)), q = [p.getX(i), p.getY(i), p.getZ(i)], ax = [0, 1, 2].filter(k => k !== D), u = ax.includes(L) ? L : ax[0], v = ax.find(k => k !== u); U[i * 2] = q[u] / 0.34 + h; U[i * 2 + 1] = q[v] / 0.11 + h * 3 + D * 0.37; }
+  g.setAttribute('uv', new THREE.BufferAttribute(U, 2)); const m = o.material, k = 'wood' + m.color.getHex(); HM[k] = HM[k] || hqFx(new THREE.MeshStandardMaterial({ color: m.color.clone().multiplyScalar(1.12), map: HT.wood, roughness: 0.62 })); o.material = HM[k];
+}
+/* uneven surface: vertices move by a smooth noise of their place, so that corners shared by two faces stay together */
+function hqLump(g, amp, f, seed = 0) {
+  g = g.clone(); const p = g.attributes.position, v = V3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const l = v.length() || 1, a = Math.sin(v.x * f + seed) + Math.sin(v.y * f * 1.3 + seed * 2.1) + Math.sin(v.z * f * 0.9 + seed * 3.7) + 0.5 * Math.sin((v.x - v.z) * f * 2.3 + seed); v.multiplyScalar(1 + amp * a / l); p.setXYZ(i, v.x, v.y, v.z); } g.computeVertexNormals(); return g;
+}
+/* one half of a pair of tweezers: a strip bent outwards, wide at the grip and narrow at the tip (tip at -L/2) */
+function hqTweezers(arms, L, shut = 0) {
+  arms.forEach((m, k) => { const s = k ? 1 : -1, n = 28, P = [], I = [], t = 0.0006; for (let i = 0; i <= n; i++) { const u = i / n, y = -L / 2 + L * u, w = 0.0007 + 0.0023 * Math.min(1, u / 0.42) ** 1.3 - 0.0006 * Math.max(0, u - 0.8) / 0.2, x = s * (0.0034 * Math.sin(Math.PI * Math.min(1, u * 1.02)) ** 0.8 - 0.0006 - (0.0009 + shut) * u); for (const [a, b] of [[-t, -w], [t, -w], [t, w], [-t, w]]) P.push(x + a, y, b); }
+    for (let i = 0; i < n; i++) for (let c = 0; c < 4; c++) { const a = i * 4 + c, b = i * 4 + (c + 1) % 4; I.push(a, a + 4, b, b, a + 4, b + 4); } I.push(0, 1, 2, 0, 2, 3); const e = n * 4; I.push(e, e + 2, e + 1, e, e + 3, e + 2); let g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g = g.toNonIndexed(); g.computeVertexNormals();
+    /* smooth along the length, sharp at the edges */ const N = g.attributes.normal, p = g.attributes.position, M2 = new Map(), key = i => [0, 1, 2].map(j => Math.round(p.getComponent(i, j) * 1e6)).join() + (Math.abs(N.getZ(i)) > 0.7 ? 'z' : N.getX(i) > 0 ? 'x' : 'n'); for (let i = 0; i < p.count; i++) { const q = key(i), v = M2.get(q) || M2.set(q, V3()).get(q); v.x += N.getX(i); v.y += N.getY(i); v.z += N.getZ(i); } for (let i = 0; i < p.count; i++) { const v = M2.get(key(i)).clone().normalize(); N.setXYZ(i, v.x, v.y, v.z); }
+    m.geometry = g; m.material = HM.steel; });
+}
+/* liquids: where on the liquid a point lies (height on the side, distance from the middle on top) tells the shader where the bright rings are */
+function hqWater(o) {
+  const g = o.geometry; if (!g.attributes.aw) { g.computeBoundingBox(); const b = g.boundingBox, p = g.attributes.position, n = g.attributes.normal, A = new Float32Array(p.count * 2), R = b.max.x || 1, H = b.max.y - b.min.y || 1; for (let i = 0; i < p.count; i++) { const top = n.getY(i) > 0.9; A[i * 2] = top ? 0 : Math.max(0.001, (p.getY(i) - b.min.y) / H); A[i * 2 + 1] = top ? Math.max(0.001, Math.hypot(p.getX(i), p.getZ(i)) / R) : 0; } g.setAttribute('aw', new THREE.BufferAttribute(A, 2)); }
+  hqLiquid(o.material);
+}
+/* the spoons: handle and bowl pressed from one sheet, with the same bowl the powder rules use */
+function hqSpoons(E) {
+  E.g.traverse(bar => {
+    if (!bar.isMesh || !bar.visible || bar.geometry.type !== 'BoxGeometry') return; bar.geometry.computeBoundingBox(); const e = bar.geometry.boundingBox.getSize(V3()), q = { width: e.x, height: e.y, depth: e.z }; if (!(q.width > 0.004 && q.width < 0.0075 && q.height < 0.0025 && q.depth >= 0.1)) return;
+    const bowl = bar.parent.children.find(o => o.isMesh && o.geometry.type === 'SphereGeometry' && o.geometry.parameters.thetaStart > 1.5); if (!bowl) return; const r = bowl.geometry.parameters.radius, g = hqSpoonGeo(r * 1.04, r * bowl.scale.z * 1.04, r * bowl.scale.y, -bowl.position.z, q.depth / 2 - bar.position.z); g.rotateY(Math.PI); g.translate(0, 0.0005, 0);
+    bar.geometry = g; bar.position.z = 0; HM.spoon = HM.spoon || hqFx(new THREE.MeshStandardMaterial({ color: 0xcfd0cd, metalness: 1, roughness: 0.2, side: THREE.DoubleSide })); bar.material = HM.spoon; bowl.visible = false;
+  });
+}
+/* what every experiment gets: real glass, wood, paper that is not brighter than the room, reflections of this room */
+function hqCommon(E) {
+  const wood = new Set([0xc9a77c, 0x8a6a48, 0x6d5236, 0x8a5a3a, 0xc9a274, 0xc8a376, 0x5a4632, 0x6e5137, 0x8a6a4a, 0x7a5a3c]), list = []; E.g.traverse(o => { if (o.isMesh || o.isInstancedMesh) list.push(o); });
+  for (const o of list) { const m = o.material; if (Array.isArray(m) || !m) continue; const c = m.color && m.color.getHex();
+    if (m === M.glassHi || m === M.glassLo) { o.material = HM.glass; o.castShadow = false; hqGlassGeo(o); } else if (m === M.pipette) o.material = HM.pip;
+    /* a liquid still without colour is not glass: the rules colour its material later */
+    else if (o.isMesh && m.isMeshPhysicalMaterial && m.transparent && !m.map && !m.normalMap && !m.alphaMap && m.side === THREE.FrontSide && (o.geometry.type === 'CircleGeometry' || (o.geometry.type === 'CylinderGeometry' && !o.geometry.parameters.openEnded && o.geometry.parameters.height >= 0.01 && o.geometry.parameters.radiusTop < 0.08)) && m.opacity < 0.75 && !o.userData.owner) hqWater(o);
+    else if (m.isMeshPhysicalMaterial && m.transparent && !m.map && !m.normalMap && !m.alphaMap && c === 0xffffff && m.opacity < 0.36) { o.material = HM.glass; o.castShadow = false; hqGlassGeo(o); }
+    else if (m.isMeshBasicMaterial && m.map && m.transparent && o.renderOrder === 6 && c === 0xffffff) m.color.setHex(0xe3e1db);
+    else if (o.isMesh && m.isMeshStandardMaterial && !m.map && !m.transparent && wood.has(c)) hqWood(o);
+    else if (o.isMesh && m.isMeshPhysicalMaterial && m.transparent && !m.map && !m.normalMap && !m.alphaMap && m.side === THREE.FrontSide && m.opacity < 0.75 && ((o.geometry.type === 'CylinderGeometry' && !o.geometry.parameters.openEnded && o.geometry.parameters.radiusTop < 0.08) || o.geometry.type === 'LatheGeometry') && !o.userData.owner) hqWater(o);
+    else if (o.isMesh && m.isMeshPhysicalMaterial && m.transparent && !m.map && m.opacity > 0.4 && m.opacity < 0.6 && c === 0xe8f4f4) m.opacity = 0.2;
+    else if (m === M.steel) o.material = HM.steel;
+  }
+}
+/* a school microscope: horseshoe foot, curved arm, turret with three lenses, slanted eyepiece */
+function hqMicroscope(MC, stageY) {
+  const K = MC.children.slice(), keep = o => o.material.isMeshBasicMaterial || (o.geometry.type === 'BoxGeometry' && o.geometry.parameters.width === 0.008); for (const o of K) if (o.isMesh && !keep(o)) o.visible = false;
+  const S = (c, r, x = {}) => hqFx(new THREE.MeshPhysicalMaterial({ color: c, roughness: r, ...x })), white = S(0xdfe1df, 0.32, { clearcoat: 0.4, clearcoatRoughness: 0.2 }), dark = S(0x1f2326, 0.42), cyl = (a, b, h, m, x, y, z, n = 40) => hqMesh(MC, new THREE.CylinderGeometry(a, b, h, n), m, x, y, z), Z = 0.035;
+  hqMesh(MC, hqSlab(0.128, 0.168, 0.022, 0.026, 0.004), white, 0, 0.0016, 0); hqMesh(MC, hqSlab(0.12, 0.16, 0.002, 0.024, 0.0006), HM.rubber, 0, 0, 0);
+  { const s = new THREE.Shape(); s.moveTo(-0.082, 0.02); s.lineTo(-0.036, 0.02); s.bezierCurveTo(-0.044, 0.06, -0.05, 0.1, -0.05, 0.15); s.bezierCurveTo(-0.05, 0.2, -0.04, 0.226, -0.014, 0.236); s.lineTo(0.052, 0.236); s.quadraticCurveTo(0.06, 0.236, 0.06, 0.245); s.lineTo(0.06, 0.262); s.quadraticCurveTo(0.06, 0.272, 0.05, 0.272); s.lineTo(-0.024, 0.272); s.bezierCurveTo(-0.07, 0.268, -0.086, 0.22, -0.086, 0.15); s.closePath();
+    const g = new THREE.ExtrudeGeometry(s, { depth: 0.03, bevelEnabled: true, bevelSize: 0.003, bevelThickness: 0.004, bevelSegments: 4, curveSegments: 18 }); g.translate(0, 0, -0.015); g.rotateY(-Math.PI / 2); hqMesh(MC, g, white); }
+  hqMesh(MC, hqSlab(0.122, 0.104, 0.007, 0.006, 0.001), dark, 0, stageY - 0.0072, Z); hqMesh(MC, hqSlab(0.05, 0.03, 0.02, 0.004), dark, 0, stageY - 0.027, -0.026);
+  cyl(0.016, 0.013, 0.02, HM.steel, 0, stageY - 0.018, Z); cyl(0.0185, 0.0185, 0.006, dark, 0, stageY - 0.018, Z); cyl(0.022, 0.025, 0.014, dark, 0, 0.0245, Z); K.filter(o => o.isMesh && o.material.isMeshBasicMaterial && o.geometry.type === 'CylinderGeometry').forEach(o => { o.position.y = 0.0325; });
+  /* turret */ const T = new THREE.Group(); T.position.set(0, 0.226, Z); T.rotation.x = 0.26; MC.add(T); hqMesh(T, new THREE.CylinderGeometry(0.021, 0.0235, 0.011, 48), dark); hqMesh(T, new THREE.CylinderGeometry(0.0245, 0.0245, 0.0045, 60), HM.steel, 0, -0.0055, 0);
+  for (const [i, h, c] of [[0, 0.044, 0xd8b62a], [1, 0.03, 0xc23a30], [2, 0.036, 0x3a6fc0]]) { const A = new THREE.Group(), an = i * Math.PI * 2 / 3 + Math.PI / 2; if (i === 0) { A.position.set(0, 0.219, Z + 0.0); MC.add(A); } else { A.position.set(Math.cos(an) * 0.013, -0.006, Math.sin(an) * 0.013 - 0.004); A.rotation.set(-Math.sin(an) * 0.5, 0, Math.cos(an) * 0.5); T.add(A); }
+    hqMesh(A, new THREE.CylinderGeometry(0.0088, 0.0085, h * 0.6, 32), HM.steel, 0, -h * 0.3, 0); hqMesh(A, new THREE.CylinderGeometry(0.0089, 0.0089, 0.0018, 32), S(c, 0.4), 0, -h * 0.42, 0); hqMesh(A, new THREE.CylinderGeometry(0.0085, 0.0045, h * 0.28, 32), HM.steel, 0, -h * 0.74, 0); hqMesh(A, new THREE.CylinderGeometry(0.0045, 0.004, h * 0.12, 24), dark, 0, -h * 0.94, 0); }
+  /* head and eyepiece */ const H = new THREE.Group(); H.position.set(0, 0.276, 0.018); MC.add(H); hqMesh(H, new THREE.CylinderGeometry(0.0235, 0.0255, 0.012, 48), dark, 0, 0, 0); hqMesh(H, new THREE.SphereGeometry(0.0235, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2), white, 0, 0.006, 0); const E = new THREE.Group(); E.position.set(0, 0.014, 0.006); E.rotation.x = 0.72; H.add(E); hqMesh(E, new THREE.CylinderGeometry(0.0125, 0.0145, 0.042, 40), white, 0, 0.021, 0); hqMesh(E, new THREE.CylinderGeometry(0.0118, 0.0118, 0.03, 40), HM.steel, 0, 0.05, 0); hqMesh(E, new THREE.CylinderGeometry(0.0148, 0.0135, 0.017, 40), dark, 0, 0.066, 0); hqMesh(E, new THREE.CylinderGeometry(0.0095, 0.0095, 0.0004, 32), HM.bezel, 0, 0.0747, 0, false);
+  /* focus wheels on both sides */ for (const x of [-1, 1]) { const w = new THREE.Group(); w.position.set(x * 0.019, 0.075, -0.063); w.rotation.z = -x * Math.PI / 2; MC.add(w); const kn = (r, h, y, m) => { const g = new THREE.CylinderGeometry(r, r, h, 72, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const l = Math.hypot(p.getX(i), p.getZ(i)); if (l > r * 0.9) { const k = 1 + 0.018 * (i % 2 ? 1 : -1); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } } g.computeVertexNormals(); hqMesh(w, g, m, 0, y, 0); }; kn(0.021, 0.013, 0.0065, dark); kn(0.0125, 0.011, 0.0185, dark); hqMesh(w, new THREE.CylinderGeometry(0.0085, 0.0085, 0.0004, 32), HM.steel, 0, 0.0242, 0); }
+}
+const HQM = f => (E, a = []) => { E.g.traverse(o => { if (o.isMesh && !Array.isArray(o.material) && f(o, o.material, o.geometry, o.geometry.parameters || {})) a.push(o); }); return a; };
+const hqHex = (o, c) => o.material.color && o.material.color.getHex() === c;
+const HQI = {
+  spec(E) { const G = E.grabs.find(o => o.kind === 'gloves'); if (!G) return; for (const m of G.root.children) if (m.isMesh) m.visible = false;
+    const knit = hqFx(new THREE.MeshStandardMaterial({ color: 0xd9d2bf, roughness: 0.95, normalMap: Object.assign(HT.cry.clone(), { needsUpdate: true }), normalScale: new THREE.Vector2(0.35, 0.35) })), cuff = hqFx(new THREE.MeshStandardMaterial({ color: 0x3a6db5, roughness: 0.9 })); knit.normalMap.repeat.set(60, 60); G.root.children.forEach(o => { if (o.isMesh) o.visible = false; });
+    for (const [x, z, r, y, f] of [[-0.03, 0.045, 0.2, 0.0065, 1], [0.034, 0.05, -0.16, 0.0075, -1]]) { const W = new THREE.Group(); W.position.set(x, y, z); W.rotation.y = r; W.scale.set(f, 1, 1); G.root.add(W); const k = f < 0 ? Object.assign(knit.clone(), { side: THREE.DoubleSide }) : knit; hqMesh(W, hqGloveGeo(0.0022, 0.0046), k); const b = hqMesh(W, new THREE.CylinderGeometry(0.0235, 0.0245, 0.026, 40), cuff, 0, 0.0012, 0.008); b.rotation.x = Math.PI / 2; b.scale.set(1, 1, 0.27); } },
+  osm(E) {
+    const TW = E.grabs.filter(o => o.kind === 'ostweez'); for (const T of TW) hqTweezers(T.root.children.filter(m => m.isMesh && m.geometry.type !== 'PlaneGeometry'), 0.11);
+    const a = HQM((o, m, g, q) => g.type === 'RoundedBoxGeometry' && hqHex(o, 0xeef0ef) || (g.type === 'ExtrudeGeometry' && hqHex(o, 0xeef0ef)) || hqHex(o, 0xeef0ef))(E); for (const G of new Set(a.map(o => o.parent))) hqMicroscope(G, OS.stageY);
+    /* onion scales: fine lines run from root to tip */
+    const tex = (c, l) => { const t = canvasTex(512, 256, q => { q.fillStyle = c; q.fillRect(0, 0, 512, 256); for (let i = 0; i < 90; i++) { q.strokeStyle = l[i % l.length]; q.globalAlpha = 0.12 + 0.3 * hqR(); q.lineWidth = 0.8 + 3 * hqR(); const x = hqR() * 512; q.beginPath(); q.moveTo(x, 0); q.bezierCurveTo(x + 8 * hqR(), 80, x - 8 * hqR(), 170, x + 5, 256); q.stroke(); } q.globalAlpha = 1; }); return t; };
+    const o1 = hqFx(new THREE.MeshPhysicalMaterial({ map: tex('#8a2f5e', ['#5d1540', '#c0749c', '#741f4e', '#a8497c']), roughness: 0.28, side: THREE.DoubleSide })), o2 = hqFx(new THREE.MeshPhysicalMaterial({ map: tex('#e9dfe2', ['#cfb4c1', '#f4eef0', '#d8c5cd']), roughness: 0.34, side: THREE.BackSide }));
+    for (const o of HQM(o => hqHex(o, 0x8a2a5a) || hqHex(o, 0xf4eef0))(E)) { if (o.geometry.type !== 'CylinderGeometry') continue; const inn = hqHex(o, 0xf4eef0), g = new THREE.CylinderGeometry(0.03, 0.03, 0.04, 40, 16, true, -0.8, 1.6), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const v = p.getY(i) / 0.02, k = Math.sqrt(1 - 0.32 * v * v) - (inn ? 0.045 : 0); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } g.computeVertexNormals(); o.geometry = g; o.material = inn ? o2 : o1; o.castShadow = true; const up = o.position.x < 0; o.rotation.set(up ? Math.PI / 2 : -Math.PI / 2, up ? 0.5 : -0.35, 0, 'YXZ'); o.position.set(up ? -0.014 : 0.018, up ? 0.0165 : -0.0085, up ? -0.006 : 0.008); }
+    for (const o of HQM((o, m, g, q) => g.type === 'CylinderGeometry' && q.radiusTop === 0.045 && q.height === 0.006)(E)) { o.geometry = new THREE.LatheGeometry([[0, -0.003], [0.026, -0.003], [0.028, -0.0022], [0.036, -0.001], [0.046, 0.0034], [0.0465, 0.0041], [0.0458, 0.0044], [0.035, 0.0004], [0.029, -0.0006], [0, -0.0008]].map(v => new THREE.Vector2(...v)), 72); o.material = hqFx(new THREE.MeshPhysicalMaterial({ color: 0xe6e6e2, roughness: 0.16 })); }
+  },
+  enz(E) {
+    const TW = E.grabs.filter(o => o.kind === 'eztweez'); for (const T of TW) hqTweezers(T.root.children.filter(m => m.isMesh && m.geometry.type !== 'SphereGeometry'), 0.12);
+    const wet = {}, pot = hqFx(new THREE.MeshPhysicalMaterial({ color: 0xdccb93, roughness: 0.42, normalMap: HT.fine, normalScale: new THREE.Vector2(0.45, 0.45) })); let k = 0;
+    for (const o of HQM((o, m, g) => hqHex(o, 0xe8d9a8) || hqHex(o, 0x6e1f22) || hqHex(o, 0x7a6656))(E)) { const c = o.material.color.getHex(); k++; if (c === 0xe8d9a8) { if (o.geometry.type !== 'SphereGeometry') { o.geometry = hqLump(new RoundedBoxGeometry(0.009, 0.007, 0.009, 3, 0.0006), 0.00012, 700, k); o.material = pot; } else o.material = pot; continue; }
+      if (o.geometry.type === 'SphereGeometry') { const r = o.geometry.parameters.radius; o.geometry = hqLump(new THREE.SphereGeometry(r, 28, 20), r * 0.055, 2.6 / r, k * 1.7); } wet[c] = wet[c] || hqFx(new THREE.MeshPhysicalMaterial({ color: c === 0x6e1f22 ? 0x5e1a1c : 0x786555, roughness: c === 0x6e1f22 ? 0.2 : 0.42, normalMap: HT.fine, normalScale: new THREE.Vector2(0.3, 0.3) })); if (!TW.some(T => T.root.children.includes(o))) o.material = wet[c]; }
+    for (const o of HQM(o => hqHex(o, 0xcdbb94))(E)) hqPowder(o.material, 'salt'); for (const o of HQM((o, m) => hqHex(o, 0x6b3a12) && m.transparent)(E)) { o.material = HM.amber; o.castShadow = true; hqGlassGeo(o, 64); }
+  },
+  ion(E) { for (const o of HQM(o => hqHex(o, 0xdfe2e4))(E)) { if (!o.material.userData.hqp) { hqPowder(o.material, 'salt'); o.material.userData.hqp = 1; } } const pm = HQ.glass('0.95,0.98,1.0', 0.09); for (const o of HQM(o => hqHex(o, 0xf2f7fa) || hqHex(o, 0xe6eef3))(E)) if (o.material.transparent) o.material = pm; },
+  ab(E) { const o = ab.tweez; if (!o) return; hqTweezers(o.arms, 0.11, 0.0034); for (const m of o.arms) { m.geometry.rotateX(-Math.PI / 2); } },
+  /* the clock hangs where the emergency door stood: the door goes further along the wall */
+  esc(E) { if (E.doorGroup) E.doorGroup.position.x = -0.42; },
+  cao(E) {
+    for (const o of HQM((o, m, g, q) => g.type === 'CylinderGeometry' && Math.abs(q.radiusTop - 0.05) < 1e-3 && q.height < 0.004)(E)) if (o.material === HM.steel) { o.material = HM.pan; o.geometry = new THREE.LatheGeometry([[0, -0.0015], [0.0492, -0.0015], [0.0504, -0.0006], [0.0508, 0.0008], [0.0502, 0.0014], [0.0494, 0.0012], [0.048, 0.0006], [0, 0.0006]].map(v => new THREE.Vector2(...v)), 72); const p = o.geometry.attributes.position, u = o.geometry.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, p.getX(i) * 6, p.getZ(i) * 14); }
+    const jug = HQ.glass('0.86,0.94,1.0', 0.1); for (const o of HQM(o => hqHex(o, 0xcfe8ff))(E)) if (o.material.transparent) o.material = jug;
+  },
+  dna(E) { HQM((o, m) => { if (m.isMeshStandardMaterial && !m.map) m.roughness = Math.min(m.roughness, 0.34); })(E); },
+  mom(E) {
+    /* tape dispenser: heavy body, roll on a hub, toothed blade */
+    for (const R of HQM((o, m, g, q) => g.type === 'TorusGeometry' && hqHex(o, 0xf6f0d0))(E)) { const B = R.parent.children.find(o => o.isMesh && hqHex(o, 0x2f6fb5)); if (B) { R.visible = B.visible = false; const p = B.position, D = new THREE.Group(); D.position.set(p.x, p.y - 0.015, p.z); B.parent.add(D);
+      const s = new THREE.Shape(); s.moveTo(-0.043, 0.002); s.lineTo(0.043, 0.002); s.lineTo(0.044, 0.036); s.lineTo(0.036, 0.036); s.quadraticCurveTo(0.03, 0.02, 0.022, 0.018); s.lineTo(-0.02, 0.018); s.quadraticCurveTo(-0.04, 0.017, -0.043, 0.008); s.closePath(); const bg = new THREE.ExtrudeGeometry(s, { depth: 0.036, bevelEnabled: true, bevelSize: 0.0018, bevelThickness: 0.002, bevelSegments: 4, curveSegments: 12 }); bg.translate(0, 0, -0.018); hqMesh(D, bg, hqFx(new THREE.MeshPhysicalMaterial({ color: 0x2b5f9c, roughness: 0.38 })));
+      const ring = (a, b, w, m) => { const g = new THREE.LatheGeometry([[a, -w], [b - 0.0004, -w], [b, -w + 0.0004], [b, w - 0.0004], [b - 0.0004, w], [a, w], [a, -w]].map(v => new THREE.Vector2(...v)), 72); g.rotateX(Math.PI / 2); return hqMesh(D, g, m, -0.004, 0.0445, 0); }; ring(0.0155, 0.0255, 0.0065, hqFx(new THREE.MeshPhysicalMaterial({ color: 0xc9bd8a, roughness: 0.14 }))); ring(0.0125, 0.0157, 0.0068, hqFx(new THREE.MeshStandardMaterial({ color: 0xe2e2de, roughness: 0.5 }))); for (const z of [-1, 1]) hqMesh(D, new THREE.CylinderGeometry(0.0118, 0.0118, 0.004, 40), HM.dark, -0.004, 0.0445, z * 0.0075).rotation.x = Math.PI / 2; for (const z of [-1, 1]) hqMesh(D, hqSlab(0.009, 0.003, 0.032, 0.001, 0.0005), hqFx(new THREE.MeshPhysicalMaterial({ color: 0x2b5f9c, roughness: 0.38 })), -0.004, 0.016, z * 0.0115);
+      hqMesh(D, hqSlab(0.003, 0.017, 0.003, 0.0004, 0.0003), HM.steel, 0.0452, 0.0365, 0); const strip = hqMesh(D, new THREE.PlaneGeometry(0.0375, 0.012), hqFx(new THREE.MeshPhysicalMaterial({ color: 0xf2ecd0, transparent: true, opacity: 0.35, roughness: 0.08, side: THREE.DoubleSide, depthWrite: false })), 0.0275, 0.0415, 0, false); strip.rotation.set(-Math.PI / 2, 0.0, 0); strip.rotation.order = 'ZXY'; strip.rotation.z = -0.13; } }
+    for (const o of HQM((o, m, g) => g.type === 'SphereGeometry' && hqHex(o, 0xffffff) && m.isMeshStandardMaterial && !m.transparent)(E)) { const r = o.geometry.parameters.radius; o.geometry = hqLump(new THREE.SphereGeometry(r, 28, 20), r * 0.03, 5 / r, 1); o.material = hqFx(new THREE.MeshStandardMaterial({ color: 0xe4e4e0, roughness: 1, normalMap: HT.fine, normalScale: new THREE.Vector2(0.9, 0.9) })); }
+  }
+};
+HQI.bond = HQI.sil = E => { HQM((o, m, g) => { if (g.type === 'SphereGeometry' && m.isMeshStandardMaterial && !m.transparent) m.roughness = Math.min(m.roughness, 0.26); })(E); };
+function hqDressInt() {
+  for (const k in EXPS) { const E = EXPS[k]; try { hqCommon(E); hqSpoons(E); if (HQI[k]) HQI[k](E); for (const o of E.grabs) if (/gear$/.test(o.kind)) hqGearMesh(o.root); } catch (e) { console.error('hq ' + k, e); } }
+  labRoot.traverse(o => { if (o.isMesh && (o.material === M.glassHi || o.material === M.glassLo)) o.material = HM.glass; }); M.glassHi = M.glassLo = HM.glass; M.pipette = HM.pip;
+  hqAll(Object.values(EXPS).map(E => E.g)); try { loadHandSkin(inputs[0], 'left'); loadHandSkin(inputs[1], 'right'); } catch (e) { console.warn('hand', e); }
+}
+
+/* ---- 화학(kit.js) 기구의 겉모양 ---- */
+/* ---- the balance ---- */
+function hqBalance(X, name) {
+  const B = X.bal[name], g = B.g, c = B.c, w = c.w || 0.13; const [body, plate, face] = g.children; body.visible = plate.visible = false;
+  /* the housing seen from the side: flat under the pan, then sloping down to the front */
+  const s = new THREE.Shape(), z0 = -0.066, z1 = 0.092, yt = 0.0205, yf = 0.0085, k = 0.037; s.moveTo(-z0, 0.0035); s.lineTo(-z0, yt - 0.003); s.quadraticCurveTo(-z0, yt, -z0 - 0.003, yt); s.lineTo(-k - 0.002, yt); s.quadraticCurveTo(-k, yt, -k - 0.002, yt - 0.0004); s.lineTo(-z1 + 0.003, yf + 0.0006); s.quadraticCurveTo(-z1, yf, -z1, yf - 0.0025); s.lineTo(-z1, 0.0035); s.closePath();
+  const bv = 0.0022, hg = new THREE.ExtrudeGeometry(s, { depth: w - 2 * bv, bevelEnabled: true, bevelSize: bv * 0.7, bevelThickness: bv, bevelOffset: -bv * 0.7, bevelSegments: 4, curveSegments: 6 }); hg.translate(0, 0, -w / 2 + bv); hg.rotateY(Math.PI / 2); hqMesh(g, hg, HM.shell);
+  hqMesh(g, hqSlab(w - 0.004, z1 - z0 - 0.004, 0.003, 0.004, 0.0006), HM.dark, 0, 0.0012, (z0 + z1) / 2); for (const x of [-1, 1]) for (const z of [z0 + 0.016, z1 - 0.016]) hqMesh(g, new THREE.CylinderGeometry(0.006, 0.0065, 0.0016, 20), HM.rubber, x * (w / 2 - 0.016), 0.0008, z);
+  /* pan on its holder */
+  hqMesh(g, hqSlab(0.05, 0.05, 0.0035, 0.008), HM.dark, 0, 0.0205, -0.012); const pw = w * 0.86, pg = hqSlab(pw, 0.091, 0.0031, 0.008, 0.0009); { const u = pg.attributes.uv, p = pg.attributes.position; for (let i = 0; i < u.count; i++) u.setXY(i, p.getX(i) * 6, p.getZ(i) * 9); } const pan = hqMesh(g, pg, HM.pan, 0, 0.0244, -0.012); pan.receiveShadow = true;
+  /* keypad: everything on the slope */
+  const a = Math.atan2(yt - yf, z1 - k), P = new THREE.Group(); P.position.set(0, (yt + yf) / 2 + 0.00035, (k + z1) / 2); P.rotation.x = -Math.PI / 2 + a; g.add(P);
+  const bz = hqMesh(P, new THREE.PlaneGeometry(0.082, 0.036), HM.bezel, -0.017, 0.0008, 0.0002, false); { const t = canvasTex(820, 360, q => { q.fillStyle = '#0e1012'; q.fillRect(0, 0, 820, 360); q.fillStyle = '#c4cbcd'; q.font = `700 30px ${FONT}`; q.fillText('전자저울', 28, 338); q.textAlign = 'right'; q.font = `600 27px ${FONT}`; q.fillText('최대 500 g   d = 0.01 g', 792, 338); }); const m = HM.bezel.clone(); m.userData = {}; m.color.setHex(0xffffff); m.map = t; bz.material = hqFx(m); }
+  const L = B.lcdT = canvasTex(760, 250, () => {}), lm = hqFx(new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: L, emissiveIntensity: 0.62, roughness: 0.1 })); const lcd = hqMesh(P, new THREE.PlaneGeometry(0.076, 0.025), lm, -0.017, 0.0038, 0.0004, false); face.visible = false; const old = face.children[0];
+  /* seven strokes a digit; the strokes that are off show faintly, as on a real display */
+  const SEG = { 0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgedc', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg', '-': 'g', ' ': '' }, seg = (q, x, y, W, H, ch) => { const t = W * 0.17, e = t * 0.16, hz = (x0, y0) => { q.beginPath(); q.moveTo(x0 + e, y0); q.lineTo(x0 + t / 2 + e, y0 - t / 2); q.lineTo(x0 + W - t / 2 - e, y0 - t / 2); q.lineTo(x0 + W - e, y0); q.lineTo(x0 + W - t / 2 - e, y0 + t / 2); q.lineTo(x0 + t / 2 + e, y0 + t / 2); q.closePath(); q.fill(); }, vt = (x0, y0, h) => { q.beginPath(); q.moveTo(x0, y0 + e); q.lineTo(x0 + t / 2, y0 + t / 2 + e); q.lineTo(x0 + t / 2, y0 + h - t / 2 - e); q.lineTo(x0, y0 + h - e); q.lineTo(x0 - t / 2, y0 + h - t / 2 - e); q.lineTo(x0 - t / 2, y0 + t / 2 + e); q.closePath(); q.fill(); }; const F = { a: () => hz(x, y), g: () => hz(x, y + H / 2), d: () => hz(x, y + H), f: () => vt(x, y, H / 2), b: () => vt(x + W, y, H / 2), e: () => vt(x, y + H / 2, H / 2), c: () => vt(x + W, y + H / 2, H / 2) }; for (const k of 'abcdefg') { q.fillStyle = SEG[ch].includes(k) ? '#10170f' : 'rgba(20,35,22,.055)'; F[k](); } };
+  X.parts.push({ lv: B.lv, step() { const st = B.steady && B.s; const key = B.t + (st ? 's' : ''); if (B.t == null || key === B.hk) return; B.hk = key; const q = L.userData.g, G = q.createLinearGradient(0, 0, 0, 250); G.addColorStop(0, '#b9c9ae'); G.addColorStop(1, '#a9bb9f'); q.fillStyle = G; q.fillRect(0, 0, 760, 250); q.save(); q.transform(1, 0, -0.1, 1, 24, 0); const t = B.t.padStart(7, ' ').slice(-7); let x = 62; for (const ch of t) { if (ch === '.') { q.fillStyle = '#10170f'; q.fillRect(x - 12, 202, 16, 16); x += 22; continue; } seg(q, x, 48, 58, 162, ch); x += 92; } q.restore(); q.fillStyle = '#10170f'; q.font = `800 66px ${FONT}`; q.fillText('g', 690, 214); if (st) { q.beginPath(); q.arc(38, 56, 11, 0, 7); q.fill(); } L.needsUpdate = true; } });
+  /* the key keeps its place on the bench plan, but lies on the slope */
+  const btn = X.pickables.map(m => m.userData.owner).find(o => o && o.label === '0점' && Math.abs(o.root.parent.position.x - (c.x + w / 2 - 0.018)) < 1e-6); if (btn) { const G = btn.root.parent; G.position.y = (yt + yf) / 2 - 0.0012; G.position.z = c.z + (k + z1) / 2 - 0.001; G.rotation.x = a; btn.root.geometry = hqSlab(0.025, 0.02, 0.0034, 0.004, 0.0009).translate(0, -0.001, 0); btn.root.material = hqFx(new THREE.MeshStandardMaterial({ color: 0x2c62a8, roughness: 0.5, normalMap: HT.fine, normalScale: new THREE.Vector2(0.2, 0.2) })); }
+  /* spirit level at the back corner */
+  hqMesh(g, new THREE.CylinderGeometry(0.0052, 0.0056, 0.0022, 24), HM.dark, -w / 2 + 0.0105, 0.0208, 0.0305); hqMesh(g, new THREE.CylinderGeometry(0.0039, 0.0039, 0.0004, 24), hqFx(new THREE.MeshStandardMaterial({ color: 0x9cb83a, roughness: 0.08 })), -w / 2 + 0.0105, 0.0220, 0.0305); { const r = hqMesh(g, new THREE.RingGeometry(0.0015, 0.0018, 24), HM.rubber, -w / 2 + 0.0105, 0.02225, 0.0305, false); r.rotation.x = -Math.PI / 2; } hqMesh(g, new THREE.SphereGeometry(0.0012, 10, 8), hqFx(new THREE.MeshStandardMaterial({ color: 0xf2ffc0, roughness: 0.1 })), -w / 2 + 0.0108, 0.0219, 0.0303, false);
+  HQ.occ.push({ o: g, a: w / 2 - 0.003, b: (z1 - z0) / 2 - 0.003, z: (z0 + z1) / 2, r: 0.003 });
+}
+/* weighing paper: thin, folded once each way and opened again */
+function hqPaper(Q) {
+  const h = Q.half, n = 36, g = new THREE.PlaneGeometry(h * 2, h * 2, n, n); g.rotateX(-Math.PI / 2); const p = g.attributes.position, c = Q.c.size ? 1.6 : 3.2, v = hqVal(n + 1, 5); for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), r = Math.hypot(x, z), f = THREE.MathUtils.smoothstep(r, h * 0.15, h * 0.7); p.setY(i, 0.0012 + c * x * x + c * 0.4 * z * z + f * (0.0009 * Math.exp(-Math.abs(x) / 0.0022) + 0.0009 * Math.exp(-Math.abs(z) / 0.0022) + 0.0016 * (v(i % (n + 1), Math.floor(i / (n + 1))) - 0.5)) + 0.0045 * THREE.MathUtils.smoothstep((Math.abs(x) + Math.abs(z)) / h, 1.45, 2)); } g.computeVertexNormals();
+  const m = Q.root.children[0]; m.geometry = g; m.receiveShadow = true; m.material = hqFx(new THREE.MeshPhysicalMaterial({ color: 0xc3cacb, roughness: 0.42, side: THREE.DoubleSide, normalMap: HT.fine, normalScale: new THREE.Vector2(0.12, 0.12), specularIntensity: 0.6 }), { key: 'pap', frag: f => f.replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * 0.045;\n#include <opaque_fragment>') });
+  /* the middle sags lowest: a grain under it keeps that point above the mat when the paper is laid down */
+  const gr = new THREE.Mesh(new THREE.BoxGeometry(0.001, 0.0002, 0.001), new THREE.MeshBasicMaterial({ visible: false })); gr.position.y = 0.0001; Q.root.add(gr);
+  HQ.occ.push({ o: Q.root, a: h - 0.004, b: h - 0.004, r: 0.001, y: 0.004 });
+}
+function hqSpoon(Q) {
+  const [bar, bowl] = Q.root.children, s = bowl.geometry.parameters.radius / 0.0095, a = 0.0081 * s, b = 0.0128 * s, d = 0.00475 * s, zb = -0.0225 - 0.0075 * s; const m = new THREE.Mesh(hqSpoonGeo(a * 1.1, b * 1.07, d * 1.04, zb, 0.0835), HM.steel); m.castShadow = m.receiveShadow = true; m.userData.noRest = true; Q.root.add(m); bar.visible = bowl.visible = false; m.material = hqFx(new THREE.MeshStandardMaterial({ color: 0xcfd0cd, metalness: 1, roughness: 0.2, side: THREE.DoubleSide }));
+  HQ.occ.push({ o: Q.root, a: 0.001, b: 0.038, r: 0.0025, z: 0.04, y: 0.0 }, { o: Q.root, r: a, z: zb, y: -d });
+}
+function hqJar(X, J) { const [gl, side, top] = J.g.children, r = J.r, h = J.h; gl.geometry = hqVesselGeo([[0, 0], [r - 0.004, 0], [r - 0.0012, 0.0009], [r, 0.0036], [r, h * 0.35], [r, h * 0.7], [r, h]], 0.0013, 0.0062); gl.material = HM.glass; gl.renderOrder = 5; for (const m of [side, top]) { hqPowder(m.material, /설탕/.test(J.c.lab) ? 'sugar' : 'salt'); m.receiveShadow = true; m.castShadow = false; } gl.castShadow = false; side.castShadow = true; HQ.occ.push({ o: J.g, r: r - 0.001 }); }
+function hqVessel(v) {
+  const c = v.c, r = c.r, h = c.h; v.glass.geometry = c.shape && c.shape !== 'beaker' ? hqVesselGeo(CK_SHAPE[c.shape](r, h).map(([x, y]) => [x + 0.0004, y]), Math.min(0.0011, r * 0.09), c.shape === 'cyl' && r > 0.008 ? 0.0045 : 0, c.shape === 'tube' ? 48 : 64) : hqVesselGeo([[0, 0], [r - 0.004, 0], [r - 0.0012, 0.0009], [r, 0.0036], [r, h * 0.35], [r, h * 0.7], [r, h]], 0.0012, 0.0056); v.glass.material = HM.glass; for (const m of v.root.children) if (m.geometry && m.geometry.type === 'TorusGeometry') m.visible = false; hqLiquid(v.liq.material); HQ.occ.push({ o: v.root, r: r - 0.001 });
+}
+function hqGear(X) { const o = X.grabs.find(q => q.kind === 'cgear'); if (o) hqGearMesh(o.root); }
+/* ---- after the experiment has been built: change how its things look ---- */
+function hqDress(X) {
+  for (const k in X.bal || {}) hqBalance(X, k); for (const k in X.jars || {}) hqJar(X, X.jars[k]); for (const Q of Object.values(X.hd)) { if (Q.isPaper) hqPaper(Q); else hqSpoon(Q); hqPowder(Q.heap.material, 'salt'); Q.heap.geometry = hqHeapGeo(!Q.isPaper); Q.heap.receiveShadow = true; Q.heap.castShadow = true; } for (const k in X.vs) hqVessel(X.vs[k]); hqGear(X);
+  const roots = [X.G, ...Object.values(X.L || {})]; for (const G of roots) G.traverse(o => { if (!o.isMesh || !o.material) return; if (o.material.map === blobTex) o.visible = false; else if (o.renderOrder === 6 && o.material.isMeshBasicMaterial && o.material.opacity === 1) o.material = hqFx(new THREE.MeshStandardMaterial({ map: o.material.map, transparent: true, depthWrite: false, color: 0xf4f3ef, roughness: 0.6, emissive: 0xffffff, emissiveMap: o.material.map, emissiveIntensity: 0.2 })); else if (o.geometry.type === 'LatheGeometry' && Math.abs((o.geometry.boundingBox || (o.geometry.computeBoundingBox(), o.geometry.boundingBox)).max.y - 0.0842) < 0.0004 && (o.material === M.glassLo || o.material.opacity === 0.72)) { if (o.material.opacity === 0.72) { o.material = HM.amber; o.renderOrder = 4; } const B = bottleProfile(1).map(p => [p.x, p.y]); o.geometry = hqVesselGeo([...B.slice(0, 5), [0.02, 0.03], ...B.slice(5, 10), [0.0088, 0.0835]], 0.0012, 0); } });
+  for (const s of screens) if (s.group) HQ.occ.push({ o: s.group.parent === labRoot ? labRoot.children.find(q => q.isMesh && q.geometry.type === 'CylinderGeometry' && q.geometry.parameters.height === 0.006 && Math.hypot(q.position.x - s.group.position.x, q.position.z - s.group.position.z) < 0.08) || s.group : s.group, r: 0.036 });
+  const old = M.glassHi; for (const G of [labRoot, ...roots]) G.traverse(o => { if (!o.isMesh) return; if (o.material === old || o.material === M.glassLo) o.material = HM.glass; else if (o.material === M.pipette) o.material = HM.pip; }); M.glassHi = M.glassLo = HM.glass;
+  hqAll(roots); try { loadHandSkin(inputs[0], 'left'); loadHandSkin(inputs[1], 'right'); } catch (e) { console.warn('hand', e); } // both hands are ready before the headset is put on
+}
+
+/* ---- 화학 36개 실험의 겉모양: 실험마다 다른 기구 ---- */
+/* materials that many experiments share: metal plates with fine scratches, filter paper with fibres. The material itself stays, because the rules change its colour */
+function hqStuff(X) {
+  X.g.traverse(o => { const m = o.material; if (!o.isMesh || !m || !m.isMeshStandardMaterial || m.map || m.normalMap || m.transparent || Object.values(HM).includes(m)) return; const c = m.color.getHex(), box = o.geometry.type === 'BoxGeometry';
+    if (box && m.metalness >= 0.5) { m.normalMap = HT.brushN; m.normalScale = new THREE.Vector2(0.35, 0.35); m.needsUpdate = true; } else if (c === 0xf6f4ea) { m.normalMap = HT.fine; m.normalScale = new THREE.Vector2(0.3, 0.3); m.needsUpdate = true; } });
+}
+const hqOf = (X, ...cs) => { const L = []; X.g.traverse(o => { if (o.isMesh && o.material.color && cs.includes(o.material.color.getHex())) L.push(o); }); return L; };
+const CKQ = {
+  rplat(X) { for (const o of hqOf(X, 0x8b5b3b)) hqPowder(o.material, 'salt'); }, // sandpaper
+  mspon(X) { hqPowder(X.dm.material, 'salt'); X.dm.geometry = hqLump(new THREE.IcosahedronGeometry(0.0165, 6), 0.0009, 260, 2).scale(0.95, 0.66, 0.95); }, // dry ice
+  mbp(X) { for (const o of hqOf(X, 0xf6f1e4)) { const m = o.material; m.normalMap = HT.wrinkle; m.normalScale = new THREE.Vector2(0.45, 0.45); m.needsUpdate = true; } } // paper bag
+};
+function hqDressChem() {
+  const keys = Object.keys(EXPS); for (const k of keys) { const X = EXPS[k]; try { hqDress(X, true); } catch (e) { console.error('look ' + k, e); } try { hqCommon({ g: X.g }); hqStuff(X); if (CKQ[k]) CKQ[k](X); } catch (e) { console.error('hq ' + k, e); } }
+  hqAll(keys.map(k => EXPS[k].g)); try { loadHandSkin(inputs[0], 'left'); loadHandSkin(inputs[1], 'right'); } catch (e) { console.warn('hand', e); } // both hands are ready before the headset is put on
+}
+
+/* HQ-END */
 /* ================= start / switch experiment ================= */
 function startExp(exp, level) {
   level = lvFix(exp, level);
@@ -3128,7 +3545,7 @@ function ptrAim(st, dt) {
 function ptrMiss(st) {
   if (!labRoot.visible || !room.visible) return { point: st.aim.d.clone().multiplyScalar(2.5).add(st.aim.o), dist: 2.5 };
   const o = _ptE.copy(st.aim.o).applyMatrix4(labInv), d = _ptF.copy(st.aim.d).transformDirection(labInv); let t = 6;
-  for (const [k, lo, hi] of [['x', -2.59, 2.59], ['y', FLOOR, CEIL], ['z', -0.6, 3.37]]) if (Math.abs(d[k]) > 1e-5) { const q = ((d[k] > 0 ? hi : lo) - o[k]) / d[k]; if (q > 0) t = Math.min(t, q); }
+  for (const [k, lo, hi] of [['x', -3.59, 3.59], ['y', FLOOR, CEIL], ['z', -0.6, 6.37]]) if (Math.abs(d[k]) > 1e-5) { const q = ((d[k] > 0 ? hi : lo) - o[k]) / d[k]; if (q > 0) t = Math.min(t, q); }
   if (d.y < -1e-5 && o.y > 0) { const q = -o.y / d.y, x = o.x + d.x * q, z = o.z + d.z * q; if (q < t && Math.abs(x) < 0.85 && z > -0.51 && z < 0.29) t = q; }
   return { point: st.aim.d.clone().multiplyScalar(t).add(st.aim.o), dist: t };
 }
@@ -3181,7 +3598,7 @@ function loadHandSkin(st, side) {
   v.side = side; if (v.skin) { v.skin.g.visible = false; v.skin = null; }
   if (!handSkin[side]) {
     const g = new THREE.Group(), K = handSkin[side] = { g, ready: false }; g.visible = false;
-    try { K.model = new XRHandMeshModel(g, { joints: {} }, null, side, null, ob => { ob.traverse(m => { if (m.isMesh) { m.material = handMat; m.castShadow = m.receiveShadow = false; m.frustumCulled = false; } }); K.ready = true; }); } catch (e) { /* capsules stay */ }
+    try { K.model = new XRHandMeshModel(g, { joints: {} }, 'hq/hand/', side, null, ob => { ob.traverse(m => { if (m.isMesh) { m.material = handMat; m.castShadow = m.receiveShadow = false; m.frustumCulled = false; } }); K.ready = true; HQ.hw = true; }); } catch (e) { /* capsules stay */ }
   }
   v.skin = handSkin[side]; st.hand.add(v.skin.g);
 }
@@ -3274,12 +3691,13 @@ function grab(st, o, f, viaRay, b) {
   o.anim = null; o.held = st; if (o.kind === 'thermo') o.well = -1;
   if (o.onHeld) o.lastAng = null;
   holdStart(st, o, f, viaRay);
-  const far = viaRay && !o.onHeld ? { t: 0, p: o.root.position.clone(), q: o.root.quaternion.clone() } : null;
+  const far0 = viaRay && !o.onHeld ? { t: 0, p: o.root.position.clone(), q: o.root.quaternion.clone() } : null;
   if (viaRay && !o.onHeld) {
     const p = labLocal(V3().setFromMatrixPosition(f)), q = o.gripQ ? o.gripQ(p) : o.kind === 'thermo' ? yawFacing(p) : o.kind === 'magnet' ? o.root.quaternion.clone() : new THREE.Quaternion();
     o.root.quaternion.copy(q); o.root.position.copy(p).sub(o.anchor.clone().applyQuaternion(q));
   }
-  o.root.updateMatrixWorld(true);
+  o.root.updateMatrixWorld(true); let far = far0;
+  if (!viaRay) { const q = hqTouch(st, o, f); if (q) { far = { t: 0, p: o.root.position.clone(), q: o.root.quaternion.clone() }; const w = V3().setFromMatrixPosition(o.root.matrixWorld).add(q); o.root.position.copy(o.root.parent.worldToLocal(w)); o.root.updateMatrixWorld(true); } }
   st.offset.copy(f).invert().multiply(o.root.matrixWorld);
   if (far) { o.root.position.copy(far.p); o.root.quaternion.copy(far.q); }
   o.grabL = V3().setFromMatrixPosition(_m.copy(st.offset).invert()); st.midOk = false; st.lost = 0; st.holding = o; st.grabBtn = b; o.smoothed = false; o.flyIn = far; haptic(st, 0.4, 25); tick(1.2);
@@ -3426,7 +3844,7 @@ function updateHeld(dt) {
     else {
       const h = Math.max(dt, 1e-3), kv = lpK(4, h);
       F.v += (_tp.distanceTo(F.lp) / h - F.v) * kv; F.w += (_tq.angleTo(F.lq) / h - F.w) * kv; F.lp.copy(_tp); F.lq.copy(_tq);
-      if (st.isHand) { F.p.lerp(_tp, lpK(2.2 + 45 * F.v, h)); F.q.slerp(_tq, lpK(1.8 + 3.5 * F.w, h)); }
+      if (st.isHand) { F.p.lerp(_tp, lpK(3.2 + 70 * F.v, h)); F.q.slerp(_tq, lpK(2.6 + 5 * F.w, h)); }
       else { F.p.copy(_tp); F.q.copy(_tq); }
     }
     const y = o.flyIn;
@@ -3703,7 +4121,7 @@ async function enterXR(mode) {
   userQuality = highQuality; if (highQuality) setQuality(false);
   perf.ema = 0; perf.lvl = 0; perf.t = 0; perf.good = 0; setShadowSoft(false);
   let nat = 1; try { if (window.XRWebGLLayer && XRWebGLLayer.getNativeFramebufferScaleFactor) nat = XRWebGLLayer.getNativeFramebufferScaleFactor(session) || 1; } catch (e) { /* not reported */ }
-  xrRes = clamp(nat, 1, dynRes.can() ? 1.3 : 1.15) * xrScale.get(); dynRes.reset(); xrLook(true); warmAll();
+  xrRes = clamp(nat, 1, 1.12) * xrScale.get(); dynRes.reset(); xrLook(true); warmAll();
   renderer.xr.setFramebufferScaleFactor(xrRes);
   await renderer.xr.setSession(session); watchWearer(session);
   try { if (session.updateTargetFrameRate && (session.frameRate || 0) > 73 && [...(session.supportedFrameRates || [])].includes(72)) session.updateTargetFrameRate(72).catch(() => {}); } catch (e) { /* the headset decides */ } // a steady 72 looks smoother than a 90 that is missed now and then
@@ -3795,7 +4213,7 @@ function loop(t, frame) {
   if (!xr && EXP && now - lastRead > 120) { lastRead = now; $('#readText').textContent = (IMM.on && IMM.on.C && IMM.on.C.info.userData.t1) || EXP.readingText(); }
   if (!xr) controls.update();
   if (NOTE) NOTE.tick(dt, now);
-  glideBegin(dt); veilTick(dt); markTick(now); texFlush(); renderer.render(scene, camera); glideEnd(); if (!xr) warmTick(now);
+  glideBegin(dt); veilTick(dt); markTick(now); texFlush(); hqFrame(); renderer.render(scene, camera); glideEnd(); if (!xr) warmTick(now);
   if (diag.on || diag.hideAt) diagTick(rawMs, performance.now() - now);
 }
 /* keep the 3-D desk (and its front buttons) inside the part of the window not covered by the bottom tool bar */
@@ -3817,11 +4235,12 @@ setTimeout(fitView, 0);
 /* ================= boot ================= */
 async function boot() {
   try { await Promise.race([document.fonts.load(`700 40px 'Noto Sans KR'`).then(() => document.fonts.load(`900 40px 'Noto Sans KR'`)), new Promise(r => setTimeout(r, 2500))]); } catch (e) { /* fallback font */ }
-  buildRoom(); buildLights(); buildMat(); buildWallBoard(); mergeStatic(room); mergeStatic(bench);
+  try { await hqLoad(k => { const e = $('#loading p'); if (e) e.textContent = `과학실을 불러오고 있어요 ${Math.round(k * 100)} %`; }); } catch (e) { console.error('hq', e); const l = $('#loading'); if (l) l.textContent = '과학실 그림을 받지 못했어요. 인터넷 연결을 확인하고 새로 고쳐 주세요.'; throw e; }
+  hqBench(); buildLights(); hqMat(); buildWallBoard(); mergeStatic(bench);
   const g1 = makeScreen(1200, 800, 0.4, 0.2667, V3(-0.65, 0.19, -0.02), drawGuideScreen); g1.page = 'guide';
   makeScreen(1380, 960, 0.46, 0.32, V3(0.735, 0.2, -0.02), drawResultScreen);
   for (const k in CKX) try { CKX[k].build(); } catch (e) { console.error('build ' + k, e); delete CKX[k]; }
-  EXP = CKX.cmole; EXP.g.visible = true;
+  hqDressChem(); EXP = CKX.cmole; EXP.g.visible = true;
   NOTE = initNote({ THREE, V3, scene, labRoot, labInv, renderer, camera, screens, M, FONT, rr, sbtn, fitFont, wrapText, checkMark, canvasTex, log, tone, tick, clamp, RoundedBoxGeometry, inputs, allGrabs, animTo, restFree, isShown, own, state, conclOf, conclState, cellText, lvName, recordUndo, checkMissions, markScreens, sharpenText, zvClose, roomyText,
     kind: 'chem', trayAt: V3(0.475, 0, 0.16), get EXP() { return EXP; }, get studentName() { return studentName; }, repick() { pickFor = null; }, howtoClose() { if (howto.open) howtoClose(); }, mouseRay() { raycaster.setFromCamera(mouse, camera); return raycaster.ray; } });
   if (Q_EXP) { stSel.exp = Q_EXP; stSel.level = Math.max(0, Math.min(2, parseInt(QP.get('lv'), 10) || 0)); startEl.hidden = true; }

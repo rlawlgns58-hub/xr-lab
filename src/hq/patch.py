@@ -9,7 +9,9 @@ def block(dress):
     return A + f"\nconst HQV = '{ver()}';\n" + open(H + 'hq.js', encoding='utf-8').read() + '\n' + '\n'.join(open(H + d, encoding='utf-8').read() for d in dress) + '\n' + Z
 def put(s, dress, boot):
     if 'geo.js' in dress: s = s.replace("sc.build(sc.G); pickFor = null;", "sc.build(sc.G); hqImm(sc); pickFor = null;") # 몰입 보기의 땅
-    if A in s: i, j = s.index(A), s.index(Z) + len(Z); return s[:i] + block(dress) + s[j:]
+    if A in s: i, j = s.index(A), s.index(Z) + len(Z); s = s[:i] + block(dress) + s[j:]; return s.replace(*boot) if boot else s
+    if 'hqFrame();' in s: # 엔진은 이미 바뀐 쪽(earth.html에서 만든 화학 쪽): 끼워 넣기만
+        i = s.index('/* ================= start / switch experiment'); s = s[:i] + block(dress) + '\n' + s[i:]; assert s.count(boot[0]) == 1; return s.replace(*boot)
     def sub(a, b, n=1):
         nonlocal s
         assert s.count(a) == n, (s.count(a), a[:100]); s = s.replace(a, b)

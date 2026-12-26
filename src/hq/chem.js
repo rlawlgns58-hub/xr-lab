@@ -35,7 +35,7 @@ function hqSpoon(Q) {
 }
 function hqJar(X, J) { const [gl, side, top] = J.g.children, r = J.r, h = J.h; gl.geometry = hqVesselGeo([[0, 0], [r - 0.004, 0], [r - 0.0012, 0.0009], [r, 0.0036], [r, h * 0.35], [r, h * 0.7], [r, h]], 0.0013, 0.0062); gl.material = HM.glass; gl.renderOrder = 5; for (const m of [side, top]) { hqPowder(m.material, /설탕/.test(J.c.lab) ? 'sugar' : 'salt'); m.receiveShadow = true; m.castShadow = false; } gl.castShadow = false; side.castShadow = true; HQ.occ.push({ o: J.g, r: r - 0.001 }); }
 function hqVessel(v) {
-  const c = v.c, r = c.r, h = c.h; v.glass.geometry = c.shape && c.shape !== 'beaker' ? v.glass.geometry : hqVesselGeo([[0, 0], [r - 0.004, 0], [r - 0.0012, 0.0009], [r, 0.0036], [r, h * 0.35], [r, h * 0.7], [r, h]], 0.0012, 0.0056); v.glass.material = HM.glass; for (const m of v.root.children) if (m.geometry && m.geometry.type === 'TorusGeometry') m.visible = false; hqLiquid(v.liq.material); HQ.occ.push({ o: v.root, r: r - 0.001 });
+  const c = v.c, r = c.r, h = c.h; v.glass.geometry = c.shape && c.shape !== 'beaker' ? hqVesselGeo(CK_SHAPE[c.shape](r, h).map(([x, y]) => [x + 0.0004, y]), Math.min(0.0011, r * 0.09), c.shape === 'cyl' && r > 0.008 ? 0.0045 : 0, c.shape === 'tube' ? 48 : 64) : hqVesselGeo([[0, 0], [r - 0.004, 0], [r - 0.0012, 0.0009], [r, 0.0036], [r, h * 0.35], [r, h * 0.7], [r, h]], 0.0012, 0.0056); v.glass.material = HM.glass; for (const m of v.root.children) if (m.geometry && m.geometry.type === 'TorusGeometry') m.visible = false; hqLiquid(v.liq.material); HQ.occ.push({ o: v.root, r: r - 0.001 });
 }
 function hqGear(X) { const o = X.grabs.find(q => q.kind === 'cgear'); if (o) hqGearMesh(o.root); }
 /* ---- after the experiment has been built: change how its things look ---- */

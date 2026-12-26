@@ -1,11 +1,12 @@
 """화학 세 교과 페이지를 만든다: python3 src/chem/build.py
 엔진(실험실·손·화면)은 저장소의 earth.html에서 그대로 가져오고, kit.js와 실험 파일을 붙여
 chemistry.html, reaction.html, matter.html을 쓰고 index.html의 화학 목록을 고친다."""
-import re, os, json
+import re, os, json, sys
 H = os.path.dirname(os.path.abspath(__file__)) + '/'; R = os.path.abspath(H + '../..') + '/'
 rd = lambda p: open(p, encoding='utf-8').read()
 SUBJ = json.loads(rd(H + 'subjects.json'))
 E = rd(R + 'earth.html')
+sys.path.insert(0, R + 'src/hq'); from patch import put # 고품질 방과 재질(src/hq)
 
 def cut(s, a, b, start=0):
     i = s.index(a, start); return s[i:s.index(b, i)]
@@ -50,6 +51,7 @@ def page(S):
     rx(r"if \(Q_EXP && HUB\[Q_EXP\]\.startsWith\('space/'\)\).*?\n", '\n')
     sub("kind: 'sci', trayAt: V3(0.55, 0, 0.255)", "kind: 'chem', trayAt: V3(0.475, 0, 0.16)")
     assert "deep" not in re.sub(r'hist\.|rdeep', '', cut(s, '/* ================= start / switch', '/* ================= boot'))
+    s = put(s, ['int.js', 'chem.js', 'ckx.js'], (f"  EXP = CKX.{f}; EXP.g.visible = true;\n", f"  hqDressChem(); EXP = CKX.{f}; EXP.g.visible = true;\n"))
     open(R + S['file'], 'w', encoding='utf-8').write(s); print(S['file'], len(s), keys); return meta
 
 def index(metas):
