@@ -8,6 +8,7 @@ def ver():
 def block(dress):
     return A + f"\nconst HQV = '{ver()}';\n" + open(H + 'hq.js', encoding='utf-8').read() + '\n' + '\n'.join(open(H + d, encoding='utf-8').read() for d in dress) + '\n' + Z
 def put(s, dress, boot):
+    if 'geo.js' in dress: s = s.replace("sc.build(sc.G); pickFor = null;", "sc.build(sc.G); hqImm(sc); pickFor = null;") # 몰입 보기의 땅
     if A in s: i, j = s.index(A), s.index(Z) + len(Z); return s[:i] + block(dress) + s[j:]
     def sub(a, b, n=1):
         nonlocal s

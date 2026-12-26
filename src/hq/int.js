@@ -44,15 +44,15 @@ function hqSpoons(E) {
 }
 /* what every experiment gets: real glass, wood, paper that is not brighter than the room, reflections of this room */
 function hqCommon(E) {
-  const wood = new Set([0xc9a77c, 0x8a6a48, 0x6d5236, 0x8a5a3a, 0xc9a274, 0xc8a376, 0x5a4632]), list = []; E.g.traverse(o => { if (o.isMesh || o.isInstancedMesh) list.push(o); });
+  const wood = new Set([0xc9a77c, 0x8a6a48, 0x6d5236, 0x8a5a3a, 0xc9a274, 0xc8a376, 0x5a4632, 0x6e5137, 0x8a6a4a, 0x7a5a3c]), list = []; E.g.traverse(o => { if (o.isMesh || o.isInstancedMesh) list.push(o); });
   for (const o of list) { const m = o.material; if (Array.isArray(m) || !m) continue; const c = m.color && m.color.getHex();
     if (m === M.glassHi || m === M.glassLo) { o.material = HM.glass; o.castShadow = false; hqGlassGeo(o); } else if (m === M.pipette) o.material = HM.pip;
     /* a liquid still without colour is not glass: the rules colour its material later */
-    else if (o.isMesh && m.isMeshPhysicalMaterial && m.transparent && !m.map && !m.alphaMap && m.side === THREE.FrontSide && (o.geometry.type === 'CircleGeometry' || (o.geometry.type === 'CylinderGeometry' && !o.geometry.parameters.openEnded && o.geometry.parameters.height >= 0.01 && o.geometry.parameters.radiusTop < 0.08)) && m.opacity < 0.75 && !o.userData.owner) hqWater(o);
-    else if (m.isMeshPhysicalMaterial && m.transparent && !m.map && c === 0xffffff && m.opacity < 0.36) { o.material = HM.glass; o.castShadow = false; hqGlassGeo(o); }
+    else if (o.isMesh && m.isMeshPhysicalMaterial && m.transparent && !m.map && !m.normalMap && !m.alphaMap && m.side === THREE.FrontSide && (o.geometry.type === 'CircleGeometry' || (o.geometry.type === 'CylinderGeometry' && !o.geometry.parameters.openEnded && o.geometry.parameters.height >= 0.01 && o.geometry.parameters.radiusTop < 0.08)) && m.opacity < 0.75 && !o.userData.owner) hqWater(o);
+    else if (m.isMeshPhysicalMaterial && m.transparent && !m.map && !m.normalMap && !m.alphaMap && c === 0xffffff && m.opacity < 0.36) { o.material = HM.glass; o.castShadow = false; hqGlassGeo(o); }
     else if (m.isMeshBasicMaterial && m.map && m.transparent && o.renderOrder === 6 && c === 0xffffff) m.color.setHex(0xe3e1db);
     else if (o.isMesh && m.isMeshStandardMaterial && !m.map && !m.transparent && wood.has(c)) hqWood(o);
-    else if (o.isMesh && m.isMeshPhysicalMaterial && m.transparent && !m.map && !m.alphaMap && m.side === THREE.FrontSide && m.opacity < 0.75 && ((o.geometry.type === 'CylinderGeometry' && !o.geometry.parameters.openEnded && o.geometry.parameters.radiusTop < 0.08) || o.geometry.type === 'LatheGeometry') && !o.userData.owner) hqWater(o);
+    else if (o.isMesh && m.isMeshPhysicalMaterial && m.transparent && !m.map && !m.normalMap && !m.alphaMap && m.side === THREE.FrontSide && m.opacity < 0.75 && ((o.geometry.type === 'CylinderGeometry' && !o.geometry.parameters.openEnded && o.geometry.parameters.radiusTop < 0.08) || o.geometry.type === 'LatheGeometry') && !o.userData.owner) hqWater(o);
     else if (o.isMesh && m.isMeshPhysicalMaterial && m.transparent && !m.map && m.opacity > 0.4 && m.opacity < 0.6 && c === 0xe8f4f4) m.opacity = 0.2;
     else if (m === M.steel) o.material = HM.steel;
   }
