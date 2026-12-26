@@ -2812,7 +2812,7 @@ const EXPS = CKX, LVMAP = CKLV;
 function buildHands() { for (const k in CKX) CKX[k].finishHowto(); }
 
 /* HQ-BEGIN: src/hq 에서 만든 부분. 여기를 고치지 말고 src/hq 를 고친 뒤 다시 만든다 */
-const HQV = 'b9c6f76c';
+const HQV = '77f2f249';
 /* ======================================================================
    고품질 견본(sample): 빛을 미리 계산해 둔 과학실, 실제 모양의 기구, 실제 재질
    실험의 규칙(kit.js, cmole.js)은 그대로 두고 보이는 것만 바꾼다. 방은 src/hq/room의 Blender 스크립트로 만든다.
@@ -3065,6 +3065,8 @@ function hqBalance(X, name) {
 function hqPaper(Q) {
   const h = Q.half, n = 36, g = new THREE.PlaneGeometry(h * 2, h * 2, n, n); g.rotateX(-Math.PI / 2); const p = g.attributes.position, c = Q.c.size ? 1.6 : 3.2, v = hqVal(n + 1, 5); for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), r = Math.hypot(x, z), f = THREE.MathUtils.smoothstep(r, h * 0.15, h * 0.7); p.setY(i, 0.0012 + c * x * x + c * 0.4 * z * z + f * (0.0009 * Math.exp(-Math.abs(x) / 0.0022) + 0.0009 * Math.exp(-Math.abs(z) / 0.0022) + 0.0016 * (v(i % (n + 1), Math.floor(i / (n + 1))) - 0.5)) + 0.0045 * THREE.MathUtils.smoothstep((Math.abs(x) + Math.abs(z)) / h, 1.45, 2)); } g.computeVertexNormals();
   const m = Q.root.children[0]; m.geometry = g; m.receiveShadow = true; m.material = hqFx(new THREE.MeshPhysicalMaterial({ color: 0xc3cacb, roughness: 0.42, side: THREE.DoubleSide, normalMap: HT.fine, normalScale: new THREE.Vector2(0.12, 0.12), specularIntensity: 0.6 }), { key: 'pap', frag: f => f.replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * 0.045;\n#include <opaque_fragment>') });
+  /* the middle sags lowest: a grain under it keeps that point above the mat when the paper is laid down */
+  const gr = new THREE.Mesh(new THREE.BoxGeometry(0.001, 0.0002, 0.001), new THREE.MeshBasicMaterial({ visible: false })); gr.position.y = 0.0001; Q.root.add(gr);
   HQ.occ.push({ o: Q.root, a: h - 0.004, b: h - 0.004, r: 0.001, y: 0.004 });
 }
 function hqSpoon(Q) {
@@ -3089,8 +3091,6 @@ function hqDress(X) {
 function t2Dress() {
   for (const k in EXPS) {
     const X = EXPS[k]; try { hqDress(X); } catch (e) { console.error('look ' + k, e); }
-    /* the paper sags to its lowest point in the middle: a grain under it keeps that point above the mat when it is laid down */
-    for (const Q of Object.values(X.hd || {})) if (Q.isPaper) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.001, 0.0002, 0.001), new THREE.MeshBasicMaterial({ visible: false })); m.position.y = 0.0001; Q.root.add(m); }
     for (const v of Object.values(X.vs || {})) { const c = v.c; if (c.shape === 'cyl') { const r = c.r, h = c.h, foot = c.foot !== false; v.glass.geometry = hqVesselGeo([[0, 0], [r + 0.0002, 0], [r + 0.0008, 0.001], [r + 0.0008, h * 0.4], [r + 0.0008, h * 0.7], [r + 0.0008, h]], 0.0008, foot ? 0.0042 : 0, 64);
       if (foot) { for (const m of v.root.children) if (m.geometry && m.geometry.type === 'CylinderGeometry' && m.geometry.parameters.height === 0.004) m.visible = false; const b = hqMesh(v.root, new THREE.LatheGeometry([[0, -0.003], [0.0232, -0.003], [0.0238, -0.0022], [0.0238, 0.0012], [0.0225, 0.0024], [0.0138, 0.0052], [0.0126, 0.0075], [r + 0.0009, 0.0078]].map(p => new THREE.Vector2(...p)), 6), t2Mat(0x2f66b0, 0.4)); b.geometry = b.geometry.toNonIndexed(); b.geometry.computeVertexNormals(); b.userData.noRest = false; } }
       else if (c.shape === 'erlen') v.glass.geometry = hqVesselGeo([[0, 0], [c.r - 0.004, 0], [c.r - 0.001, 0.001], [c.r, 0.004], [c.r * 0.97, c.h * 0.12], [c.r * 0.4, c.h * 0.74], [c.r * 0.38, c.h * 0.8], [c.r * 0.4, c.h]], 0.0011, 0, 64); }
@@ -3753,6 +3753,7 @@ async function enterXR(mode) {
   xrRes = clamp(nat, 1, 1.12) * xrScale.get(); dynRes.reset(); xrLook(true); warmAll();
   renderer.xr.setFramebufferScaleFactor(xrRes);
   await renderer.xr.setSession(session); watchWearer(session);
+  try { if (session.updateTargetFrameRate && (session.frameRate || 0) > 73 && [...(session.supportedFrameRates || [])].includes(72)) session.updateTargetFrameRate(72).catch(() => {}); } catch (e) { /* the headset decides */ } // a steady 72 looks smoother than a 90 that is missed now and then
   if (QP.get('diag')) setTimeout(() => { if (renderer.xr.isPresenting) diagStart(); }, 5000);
   else setTimeout(() => { if (renderer.xr.isPresenting) howtoOpen(false); }, 1200);
   placed = false; markScreens();
