@@ -11,7 +11,7 @@ def dn(col, alb):
     d = pyoidn.Device(); d.commit(); f = pyoidn.Filter(d, 'RT'); out = np.zeros_like(col); f.set_image('color', col, pyoidn.OIDN_FORMAT_FLOAT3, col.shape[1], col.shape[0]); f.set_image('albedo', alb, pyoidn.OIDN_FORMAT_FLOAT3, col.shape[1], col.shape[0]); f.set_image('output', out, pyoidn.OIDN_FORMAT_FLOAT3, col.shape[1], col.shape[0]); f.set_bool('hdr', True); f.commit(); f.execute(); e = d.get_error() if hasattr(d, 'get_error') else None; print('oidn', e); return out
 if __name__ == "__main__":
     EXPO = float(sys.argv[1]) if len(sys.argv) > 1 else 1.2
-    for t in (sys.argv[2].split(',') if len(sys.argv) > 2 else ('near','front','room')):
+    for t in (sys.argv[2].split(',') if len(sys.argv) > 2 else ('near','room')):
         c = np.ascontiguousarray(np.load(O+t+'C.npy').astype('f4')); a = np.ascontiguousarray(np.clip(np.load(O+t+'A.npy').astype('f4'), 0, 1)); o = dn(c, a); print(t, c.mean(), o.mean())
         g = np.load(O+t+'_geo.npz'); u = g['u']; vm = u[:, 1].max(); H = o.shape[0]; crop = int(np.ceil((vm*H+4)/64)*64) if vm < .8 else H; o = o[:crop]; u = u.copy(); u[:, 1] *= H/crop
         with open(O+t+'.bin', 'wb') as f: p = g['p'].astype('<f4'); i = g['i'].astype('<u4'); np.array([len(p), len(i)], '<u4').tofile(f); p.tofile(f); np.round(np.clip(u, 0, 1)*65535).astype('<u2').tofile(f); i.tofile(f)

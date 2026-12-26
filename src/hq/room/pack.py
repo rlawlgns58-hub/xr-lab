@@ -9,5 +9,5 @@ def outdoor(k=2.1, ex=1.2):
     a = load('outdoor.exr')*k*ex; g = a.mean(-1, keepdims=True); a = g+(a-g)*.86; Image.fromarray((srgb(neutral(a))*255+.5).astype('u1')[::-1]).resize((3072, 1024), Image.LANCZOS).save(D+'outdoor.webp', quality=88, method=5)
 if __name__ == '__main__':
     env = load(O+'env.exr')*WB; print('env', env.shape, env.mean(), env.max()); np.minimum(env, 60).shape; e9(np.minimum(env, 60)).astype('<u4').tofile(D+'env.bin'); outdoor()
-    for t in ('near', 'front', 'room'):
+    for t in ('near', 'room'):
         for x in ('.webp', '.bin'): shutil.copy((sys.argv[1] if len(sys.argv) > 1 else O)+t+x, D)

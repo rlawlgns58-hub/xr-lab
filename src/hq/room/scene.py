@@ -1,4 +1,4 @@
-"""the school laboratory. build() makes every object; tags: 'front' (near the work place, dense texture) and 'room'."""
+"""the school laboratory. build() makes every object; tags: 'near' (behind the work place, dense texture) and 'room' ('front' joins it)."""
 from lib import *
 X0, X1, Z0, Z1, F, C = -3.6, 3.6, -.62, 6.4, -.9, 1.9
 def co(t, scale=(1,1,1), rot=(0,0,0)):
@@ -120,10 +120,6 @@ def build(font):
     o = add(me, mat('outdoors', build=outdoors), 'outdoor', 1, 'none'); o.visible_diffuse = False; o.visible_shadow = False
     # ------- work place: cabinet under the top (the top itself is drawn live; a stand-in is kept for light and reflections)
     cabinet(-.82, .82, -.6, .22, F, -.035, M, 4, '+z', .5, 'front', drawers=True); st = box(0, -.0175, -.165, 1.7, .035, .91, M['epoxy'], .004, 2, 1, 'none'); st.name = 'worktop'
-    # ------- counters along the front wall
-    for s in (-1, 1):
-        a, b = (X0, -.853) if s < 0 else (.853, X1); cabinet(a, b, Z0, -.06, F, -.035, M, 5, '+z', .4, 'front', drawers=True)
-        sx = -1.95 if s < 0 else 2.75; topslab(a, b, Z0, -.03, -.0, M, .55, 'front', (sx-.25, sx+.25, -.48, -.14)); sink(sx, 0, -.31, .5, .34, M, .4, 'front'); tap(sx+.0, 0, -.55, M, .6, 'front')
     # shelf over the work place
     box(0, .43, -.515, 1.5, .022, .2, M['wood'], .003, 2, 1, 'near')
     for x in (-.55, 0, .55): box(x, .36, -.608, .024, .12, .006, M['steel'], .001, 1, 1, 'near'); tube([(x, .31, -.6), (x, .4, -.47), (x, .417, -.44)], .005, M['steel'], 8, 1, 'near')
@@ -148,7 +144,6 @@ def build(font):
                 elif k < .75: beaker(x, yy, q, .036, .1, M, dens, tag)
                 else: flask(x, yy, q, 1.05, M, r.choice([0x2f6fe0, 0x31a06a, 0xf0b81c, 0xffffff]), dens, tag, .3)
                 x += .1+r.random()*.05
-    wallcab(-3.42, -1.42, .62, 1.34, 5); wallcab(1.86, 3.46, .62, 1.34, 9)
     # sockets, clock, things on the side counters
     for x in (-1.2, 1.25, -.95): box(x, .24, Z0+.012, .12, .075, .012, M['white'], .004, 2, .8, 'near', drop=('-z',)); [lathe(x+dx, .24, 0, [(0,0)], M['black'], 3) if 0 else box(x+dx, .24, Z0+.0185, .026, .026, .002, M['kick'], .0009, 1, .8, 'near') for dx in (-.027, .027)]
     cx, cy, cz = -.78, 1.13, Z0+.02
@@ -158,24 +153,12 @@ def build(font):
     for i in range(60):
         a = math.pi*2*i/60; L = .016 if i % 5 == 0 else .006; w = .0042 if i % 5 == 0 else .0014; r = .124; p = lambda rr, s: (cx+rr*math.sin(a)+s*math.cos(a), cy+rr*math.cos(a)-s*math.sin(a), cz+.0052); quad([p(r-L, -w/2), p(r-L, w/2), p(r, w/2), p(r, -w/2)], M['black'], .8, 'near')
     for a, L, w in [(math.radians(305+5), .07, .0065), (math.radians(60), .104, .0045)]: p = lambda rr, s: (cx+rr*math.sin(a)+s*math.cos(a), cy+rr*math.cos(a)-s*math.sin(a), cz+.008); quad([p(-.018, -w/2), p(-.018, w/2), p(L, w/2), p(L, -w/2)], M['black'], .8, 'near')
-    # test tube rack, drying rack, microscope-like covers on the side counters
-    for x in (-1.32,): 
-        box(x, .012, -.38, .24, .012, .07, M['wood'], .002, 1, .7, 'front'); box(x, .085, -.38, .24, .01, .07, M['wood'], .002, 1, .7, 'front'); [box(x+s*.115, .05, -.38, .01, .09, .07, M['wood'], .001, 1, .7, 'front') for s in (-1, 1)]
-        for i in range(6): lathe(x-.09+i*.036, .02, -.38, [(0,0),(.006,.002),(.009,.009),(.009,.13),(.0105,.132),(.008,.131),(.008,.01),(0,.003)], M['glass'], 20, .7, 'front'); lathe(x-.09+i*.036, .0225, -.38, [(0,0),(.0055,.001),(.0078,.008),(.0078,.05),(0,.05)], mat('tl%d' % i, hexc([0xd23b3b,0xe08a2b,0xe0c72b,0x3b9e55,0x2f6fd0,0x6b45b5][i]), .02, trans=1), 20, .7, 'front')
-    lathe(-2.6, 0, -.33, [(.06,0),(.07,.004),(.07,.19),(.066,.2),(0,.2)], M['white'], 36, .5, 'front'); box(1.35, .09, -.42, .27, .18, .2, M['white'], .012, 3, .6, 'front'); box(1.35, .12, -.3185, .16, .06, .003, M['black'], .001, 1, .6, 'front'); lathe(1.30, .18, -.42, [(.06,0),(.07,.002),(.07,.012),(.066,.014),(0,.014)], M['steel'], 40, .6, 'front'); beaker(1.72, 0, -.35, .045, .12, M, .6, 'front'); beaker(1.86, 0, -.42, .035, .095, M, .6, 'front'); beaker(1.80, 0, -.25, .028, .075, M, .6, 'front')
     # ------- ceiling: LED panels, air conditioner, sprinklers
     for z in (.3, 2.1, 3.9, 5.7):
         for x in (-2.1, 0, 2.1): box(x, C-.006, z, 1.24, .012, .34, M['white'], .002, 1, .7, drop=('+y',)); quad([(x-.6,C-.0125,z-.15),(x+.6,C-.0125,z-.15),(x+.6,C-.0125,z+.15),(x-.6,C-.0125,z+.15)], M['led'], .3)
     box(0, C-.018, 3.0, .95, .036, .95, M['white'], .012, 3, .8, drop=('+y',)); box(0, C-.04, 3.0, .5, .01, .5, M['lam'], .004, 2, .8)
     for s in (-1, 1): box(s*.36, C-.0375, 3.0, .06, .004, .62, M['kick'], .001, 1, .8); box(0, C-.0375, 3.0+s*.36, .62, .004, .06, M['kick'], .001, 1, .8)
     for x, z in [(-1.1, 1.2), (1.1, 1.2), (-1.1, 4.8), (1.1, 4.8)]: lathe(x, C-.03, z, [(0,0),(.02,.002),(.024,.014),(.045,.028),(.045,.03)], M['white'], 24, .8)
-    # ------- student benches
-    for cz in (2.45, 4.45):
-        for cx in (-1.75, 1.75):
-            topslab(cx-.95, cx+.95, cz-.45, cz+.45, -.06, M, 1.1, 'room', (cx-.2, cx+.2, cz-.15, cz+.15)); sink(cx, -.06, cz, .4, .3, M, .7, 'room'); tap(cx+.27, -.06, cz, M, 1, 'room', 1); cabinet(cx-.85, cx+.85, cz-.3, cz+.3, F, -.095, M, 4, '-z', .9, 'room'); box(cx, -.49, cz+.3095, 1.69, .73, .018, M['door'], .002, 1, .6)
-            for i in range(3): stool(cx-.6+.6*i, cz-.62+R.uniform(-.04,.04), M); stool(cx-.6+.6*i, cz+.62+R.uniform(-.04,.04), M)
-            r = random.Random(cz*10+cx); beaker(cx-.5, -.06, cz+.1, .04, .11, M, 1.2, 'room'); flask(cx-.63, -.06, cz-.05, 1.2, M, r.choice([0x2f6fe0,0x31a06a,0xd8357f]), 1.2, 'room')
-            x, z = cx+.62, cz-.02; box(x, -.054, z, .2, .012, .13, M['black'], .002, 1, 1.1); tube([(x-.06, -.05, z), (x-.06, .5, z)], .006, M['steel'], 8, 1.1); tube([(x-.075, .22, z), (x+.05, .22, z)], .005, M['steel'], 8, 1.1); tube([(x+.05+.035*math.cos(a), .22, z+.035*math.sin(a)) for a in [math.pi*i/8 for i in range(17)]], .003, M['steel'], 8, 1.1, 'room', 3)
     # ------- back wall: chalkboard; right wall: door, notice board, tall cabinet
     z = Z1-.03; box(0, .45, z, 3.9, 1.22, .03, M['chalk'], .002, 1, 1, drop=('+z',))
     for (x, y, w, h) in [(0, 1.075, 4.0, .04), (0, -.175, 4.0, .04), (-1.98, .45, .04, 1.25), (1.98, .45, .04, 1.25)]: box(x, y, z, w, h, .05, M['alu'], .003, 1, .9)
@@ -183,20 +166,9 @@ def build(font):
     x = X1; ry = lambda y0, y1, z0, z1, d, m, b=.003, dn=.9: box(x-d/2, (y0+y1)/2, (z0+z1)/2, d, y1-y0, z1-z0, m, b, 1, dn, 'room', drop=('+x',))
     doorm = mat('doorw', rough=.45, build=wood(hexc(0xb98f62), hexc(0xcba57a), 'y')); ry(F, F+2.12, 4.95, 6.05, .05, M['alu']); ry(F+.01, F+2.06, 5.0, 6.0, .06, doorm); ry(.15, .75, 5.25, 5.5, .064, M['black']); tube([(x-.06, -.0, 5.1), (x-.1, -.0, 5.1), (x-.1, .0, 5.22)], .009, M['steel'], 8, 1); ry(-.05, 1.05, 2.6, 4.4, .03, M['cork']); [ry(q0, q1, z0, z1, .034, mat('pp%d' % i, hexc([0xf7f5ec,0xdfeaf5,0xf6e7b8,0xf5f5f5,0xd7ecd9][i]), .8), 0) for i, (q0, q1, z0, z1) in enumerate([(.45,.85,2.75,3.05),(.35,.78,3.2,3.5),(.5,.9,3.65,3.95),(.02,.35,2.85,3.1),(.05,.4,3.75,4.2)])]
     for (y, z, h, d) in [(1.05, 3.5, .03, 1.86), (-.05, 3.5, .03, 1.86), (.5, 2.6, 1.13, .03), (.5, 4.4, 1.13, .03)]: box(x-.02, y, z, .04, h, d, M['alu'], .002, 1, .9)
-    cabinet(X1-.45, X1, .15, 2.1, F, -.0, M, 4, '-x', .8); 
-    for (y, h) in [(.9, .02), (.012, .02)]: box(X1-.225, y, 1.125, .45, h, 1.95, M['lam'], .002, 1, .8)
-    for z_ in (.16, 1.125, 2.09): box(X1-.225, .46, z_, .44, .88, .018, M['lam'], .001, 1, .8)
-    box(X1-.24, .46, 1.125, .4, .016, 1.9, M['lam'], .001, 1, .8)
-    r = random.Random(4)
-    for yy in (.024, .47):
-        z_ = .3
-        while z_ < 2.0:
-            if abs(z_-1.125) > .07: h = r.uniform(.16, .3); box(X1-.2, yy+h/2, z_, r.uniform(.18,.26), h, .035+r.random()*.03, mat('bk%d' % r.randrange(7), hexc([0x9c3b35,0x2d5f8f,0x3d7a57,0xd2a93e,0x6a5a88,0xe5e0d2,0x44525c][r.randrange(7)]), .6), .002, 1, .8)
-            z_ += .07
     lathe(X1-.14, F, 4.72, [(.07,0),(.08,.01),(.08,.4),(.06,.46),(.025,.49),(.02,.52),(0,.52)], M['red'], 32, 1); box(X1-.14, F+.54, 4.72, .03, .05, .1, M['black'], .005, 2, 1)
-    box(X0+.09, F+.42, 1.15, .1, .55, 1.5, M['white'], .01, 2, .8); [box(X0+.145, F+.42, .45+i*.05, .012, .5, .03, M['white'], .004, 1, .8) for i in range(29)]
     # skirting
-    for (cx, cz, w, d) in [(0, Z1-.006, 7.2, .012), (X1-.006, 3.5, .012, 5.8), (X0+.006, 3.1, .012, 6.6)]: box(cx, F+.05, cz, w, .1, d, M['rub'], .002, 1, .7)
+    for (cx, cz, w, d) in [((X0-.82)/2, Z0+.006, 2.78, .012), ((X1+.82)/2, Z0+.006, 2.78, .012), (0, Z1-.006, 7.2, .012), (X1-.006, 2.89, .012, 7.02), (X0+.006, 2.89, .012, 7.02)]: box(cx, F+.05, cz, w, .1, d, M['rub'], .002, 1, .7)
     return M
 def light(sky=1, sun=1):
     S = bpy.context.scene; W = bpy.data.worlds.new('w'); S.world = W; W.use_nodes = True; W.node_tree.nodes['Background'].inputs[0].default_value = (0,0,0,1)

@@ -25,6 +25,8 @@ function hqBalance(X, name) {
 function hqPaper(Q) {
   const h = Q.half, n = 36, g = new THREE.PlaneGeometry(h * 2, h * 2, n, n); g.rotateX(-Math.PI / 2); const p = g.attributes.position, c = Q.c.size ? 1.6 : 3.2, v = hqVal(n + 1, 5); for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), r = Math.hypot(x, z), f = THREE.MathUtils.smoothstep(r, h * 0.15, h * 0.7); p.setY(i, 0.0012 + c * x * x + c * 0.4 * z * z + f * (0.0009 * Math.exp(-Math.abs(x) / 0.0022) + 0.0009 * Math.exp(-Math.abs(z) / 0.0022) + 0.0016 * (v(i % (n + 1), Math.floor(i / (n + 1))) - 0.5)) + 0.0045 * THREE.MathUtils.smoothstep((Math.abs(x) + Math.abs(z)) / h, 1.45, 2)); } g.computeVertexNormals();
   const m = Q.root.children[0]; m.geometry = g; m.receiveShadow = true; m.material = hqFx(new THREE.MeshPhysicalMaterial({ color: 0xc3cacb, roughness: 0.42, side: THREE.DoubleSide, normalMap: HT.fine, normalScale: new THREE.Vector2(0.12, 0.12), specularIntensity: 0.6 }), { key: 'pap', frag: f => f.replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * 0.045;\n#include <opaque_fragment>') });
+  /* the middle sags lowest: a grain under it keeps that point above the mat when the paper is laid down */
+  const gr = new THREE.Mesh(new THREE.BoxGeometry(0.001, 0.0002, 0.001), new THREE.MeshBasicMaterial({ visible: false })); gr.position.y = 0.0001; Q.root.add(gr);
   HQ.occ.push({ o: Q.root, a: h - 0.004, b: h - 0.004, r: 0.001, y: 0.004 });
 }
 function hqSpoon(Q) {

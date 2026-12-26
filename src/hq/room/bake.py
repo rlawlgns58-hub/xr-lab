@@ -6,7 +6,9 @@ SZ0, SP = int(sys.argv[2]), int(sys.argv[3]); OUT = 'out/'; os.makedirs(OUT, exi
 bpy.ops.wm.read_factory_settings(use_empty=True); S = bpy.context.scene; S.render.engine = 'CYCLES'; build(sys.argv[1]); light(); vl = bpy.context.view_layer
 c = bpy.data.cameras.new('c'); co_ = bpy.data.objects.new('c', c); S.collection.objects.link(co_); co_.location = B(0, .42, .5); S.camera = co_
 S.cycles.max_bounces = 10; S.cycles.sample_clamp_indirect = 5; S.cycles.caustics_reflective = False; S.cycles.use_adaptive_sampling = False
-J = {}; LS = {t: [o for o in OBJ if o['tag'] == t] for t in ('near', 'front', 'room')}
+for o in OBJ:
+    if o['tag'] == 'front': o['tag'] = 'room'; o['dens'] = o['dens']*2.2
+J = {}; LS = {t: [o for o in OBJ if o['tag'] == t] for t in ('near', 'room')}
 for tag, os_ in LS.items():
     for o in os_:
         me = o.data
