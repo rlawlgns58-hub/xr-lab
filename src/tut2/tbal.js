@@ -20,7 +20,7 @@
     step(X, dt) {
       const S = X.S, F = S.f, [a, b] = bub(S), l = Math.hypot(a, b), k = l > 1.9 ? 1.9 / l : 1; X.bb.position.x += (a * k * 0.0043 - X.bb.position.x) * Math.min(1, dt * 6); X.bb.position.z += (b * k * 0.0043 - X.bb.position.z) * Math.min(1, dt * 6);
       X.lt = level(S) ? (X.lt || 0) + dt : 0; if (X.lt > 0.6 && !F.lev) { chime(); X.flag('lev', '공기 방울이 원 가운데에 왔어요. 저울이 수평이에요'); }
-      const B = X.bal.b, on = B.items(); if (!F.tare && B.s.tare > 0.1 && on.length && Math.abs(B.raw) < 0.03 && on.some(o => o.Q && o.Q.isPaper && o.Q.s.g < 0.004)) X.flag('tare', '0점을 맞췄어요. 이제 시약의 질량만 표시돼요'); if (!F.move && (X.vs.bk.s.n.NaCl || 0) * 0.0584 > 1.2 && S.recs.length) { chime(); X.flag('move', '시약을 비커에 옮겼어요. 종이에 남은 가루는 톡톡 털어 넣어요'); }
+      const B = X.bal.b, on = B.items(); if (!F.tare && B.s.tare > 0.1 && on.length && Math.abs(B.raw) < 0.03 && on.some(o => o.Q && o.Q.isPaper && o.Q.s.g < 0.004)) X.flag('tare', '0점을 맞췄어요. 이제 시약의 질량만 표시돼요'); if (!F.move && (q => q > 1.2 || (q > 0.4 && S.hd.pp.g < 0.004))((X.vs.bk.s.n.NaCl || 0) * 0.0584) && S.recs.length) { chime(); X.flag('move', '시약을 비커에 옮겼어요. 종이에 남은 가루는 톡톡 털어 넣어요'); }
     },
     steps: X => { const S = X.S, F = S.f, B = X.bal.b; return [['보안경·실험용 장갑 착용하기', F.gear], ['수평 조절 나사로 공기 방울을 가운데로', F.lev], ['시약포지를 올리고 [0점] 누르기', F.tare], ['염화 나트륨 2.00 g을 재어 기록하기', S.recs.some(r => r.k === 0), F.tare ? `${B.val.toFixed(2)} g` : ''], ['1.50 g이 되도록 덜어 내어 기록하기', S.recs.some(r => r.k === 1)], ['시약포지를 들어 비커에 옮기기', F.move]]; },
     mis: [[['2.00 g 정확히 재기', 3], ['1.50 g이 되게 덜어 내기', 4]]],
