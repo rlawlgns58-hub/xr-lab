@@ -300,11 +300,11 @@ function dragPart(X, meshes, opt) {
   o.at = opt.at || (() => root.getWorldPosition(V3()).applyMatrix4(labInv));
   const step = (p, dt) => {
     const now = performance.now(), first = !o.on; if (first) { o.on = true; o.und = { done: false }; o.p0 = p.clone(); o.t0 = now; o.far = 0; }
-    o.far = Math.max(o.far, p.distanceTo(o.p0)); hist.drag = o.und; try { opt.move(p, dt, first, o); } finally { hist.drag = null; }
+    o.far = Math.max(o.far, p.distanceTo(o.p0)); o.hnd = !!(o.held && !o.held.rayD); hist.drag = o.und; try { opt.move(p, dt, first, o); } finally { hist.drag = null; }
   };
   o.onHeld = step;
   o.deskMoveFn = () => { const p = deskHold(o, opt.plane), n = performance.now(), dt = o.dgT ? Math.min(0.1, (n - o.dgT) / 1000) : 0.016; o.dgT = n; if (p) step(p, dt); };
-  o.settle = () => { const tap = o.on && opt.tap && o.far < 0.012 && performance.now() - o.t0 < 450; o.on = false; o.anim = null; o.dg = null; o.dgT = 0; if (opt.done) opt.done(o); if (tap) opt.tap(); };
+  o.settle = () => { const tap = o.on && opt.tap && o.far < (o.hnd ? 0.02 : 0.012) && performance.now() - o.t0 < 450; o.on = false; o.anim = null; o.dg = null; o.dgT = 0; if (opt.done) opt.done(o); if (tap) opt.tap(); };
   own(o, meshes, X.pickables); X.grabs.push(o); allGrabs.push(o); return o;
 }
 /* turned by hand around an axis through c() (lab space). A small knob also follows the twist of the wrist. turn(angle, dt, o) */
@@ -316,6 +316,7 @@ function turnPart(X, meshes, opt) {
   const knobTurn = (p, dt, first) => {
     const [u, v] = uv(p), r = Math.hypot(u, v), hand = o.held && !o.held.rayD; if (r > 0.007) L = [u / r, v / r]; else if (first) L = opt.lever ? opt.lever() : [0, 1];
     let d = first || !P0 ? 0 : (L[0] * (v - P0[1]) - L[1] * (u - P0[0])) / Math.max(r, opt.arm || 0.03); P0 = [u, v];
+    if (first) o.mid = r < 0.012; if (!hand && o.mid) { const m = p.x + (ax === 'y' ? -p.z : p.y); d = first ? 0 : (ax === 'y' ? 1 : -1) * (m - o.pm) / (opt.arm || 0.03); o.pm = m; } // mouse or beam: turned by how far it is pulled, to the right or away, when it was caught in the middle, where there is no rim to follow
     if (hand) { _q1.setFromRotationMatrix(_m2.extractRotation(o.held.frame)); if (!first) { const q = _q0.invert().premultiply(_q1), t = 2 * Math.atan2(q[ax], q.w), tw = Math.atan2(Math.sin(t), Math.cos(t)); if (Math.abs(tw) > Math.abs(d)) d = tw; } _q0.copy(_q1); }
     if (first) { H.length = 0; o.vw = 0; return 0; } o.vw += (Math.abs(d) / Math.max(dt, 1e-3) - o.vw) * Math.min(1, dt * 14); d *= 0.5 + 0.5 * clamp((o.vw - 0.1) / 0.8, 0, 1); const now = performance.now(); H.push([now, d, opt.snap && opt.snap()]); while (H.length && now - H[0][0] > 300) H.shift(); return d;
   };

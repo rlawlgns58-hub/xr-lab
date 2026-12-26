@@ -241,11 +241,11 @@ function dragPart(X, meshes, opt) {
   o.at = opt.at || (() => root.getWorldPosition(V3()).applyMatrix4(labInv));
   const step = (p, dt) => {
     const now = performance.now(), first = !o.on; if (first) { o.on = true; o.und = { done: false }; o.p0 = p.clone(); o.t0 = now; o.far = 0; }
-    o.far = Math.max(o.far, p.distanceTo(o.p0)); hist.drag = o.und; try { opt.move(p, dt, first, o); } finally { hist.drag = null; }
+    o.far = Math.max(o.far, p.distanceTo(o.p0)); o.hnd = !!(o.held && !o.held.rayD); hist.drag = o.und; try { opt.move(p, dt, first, o); } finally { hist.drag = null; }
   };
   o.onHeld = step;
   o.deskMoveFn = () => { const p = deskHold(o, opt.plane), n = performance.now(), dt = o.dgT ? Math.min(0.1, (n - o.dgT) / 1000) : 0.016; o.dgT = n; if (p) step(p, dt); };
-  o.settle = () => { const tap = o.on && opt.tap && o.far < 0.012 && performance.now() - o.t0 < 450; o.on = false; o.anim = null; o.dg = null; o.dgT = 0; if (opt.done) opt.done(o); if (tap) opt.tap(); };
+  o.settle = () => { const tap = o.on && opt.tap && o.far < (o.hnd ? 0.02 : 0.012) && performance.now() - o.t0 < 450; o.on = false; o.anim = null; o.dg = null; o.dgT = 0; if (opt.done) opt.done(o); if (tap) opt.tap(); };
   own(o, meshes, X.pickables); X.grabs.push(o); allGrabs.push(o); return o;
 }
 /* turned by hand around an axis through c() (lab space). A small knob also follows the twist of the wrist. turn(angle, dt, o) */

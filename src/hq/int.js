@@ -47,6 +47,8 @@ function hqCommon(E) {
   const wood = new Set([0xc9a77c, 0x8a6a48, 0x6d5236, 0x8a5a3a, 0xc9a274, 0xc8a376, 0x5a4632]), list = []; E.g.traverse(o => { if (o.isMesh || o.isInstancedMesh) list.push(o); });
   for (const o of list) { const m = o.material; if (Array.isArray(m) || !m) continue; const c = m.color && m.color.getHex();
     if (m === M.glassHi || m === M.glassLo) { o.material = HM.glass; o.castShadow = false; hqGlassGeo(o); } else if (m === M.pipette) o.material = HM.pip;
+    /* a liquid still without colour is not glass: the rules colour its material later */
+    else if (o.isMesh && m.isMeshPhysicalMaterial && m.transparent && !m.map && !m.alphaMap && m.side === THREE.FrontSide && (o.geometry.type === 'CircleGeometry' || (o.geometry.type === 'CylinderGeometry' && !o.geometry.parameters.openEnded && o.geometry.parameters.height >= 0.01 && o.geometry.parameters.radiusTop < 0.08)) && m.opacity < 0.75 && !o.userData.owner) hqWater(o);
     else if (m.isMeshPhysicalMaterial && m.transparent && !m.map && c === 0xffffff && m.opacity < 0.36) { o.material = HM.glass; o.castShadow = false; hqGlassGeo(o); }
     else if (m.isMeshBasicMaterial && m.map && m.transparent && o.renderOrder === 6 && c === 0xffffff) m.color.setHex(0xe3e1db);
     else if (o.isMesh && m.isMeshStandardMaterial && !m.map && !m.transparent && wood.has(c)) hqWood(o);
@@ -94,6 +96,12 @@ const HQI = {
   },
   ion(E) { for (const o of HQM(o => hqHex(o, 0xdfe2e4))(E)) { if (!o.material.userData.hqp) { hqPowder(o.material, 'salt'); o.material.userData.hqp = 1; } } const pm = HQ.glass('0.95,0.98,1.0', 0.09); for (const o of HQM(o => hqHex(o, 0xf2f7fa) || hqHex(o, 0xe6eef3))(E)) if (o.material.transparent) o.material = pm; },
   ab(E) { const o = ab.tweez; if (!o) return; hqTweezers(o.arms, 0.11, 0.0034); for (const m of o.arms) { m.geometry.rotateX(-Math.PI / 2); } },
+  /* the clock hangs where the emergency door stood: the door goes further along the wall */
+  esc(E) { if (E.doorGroup) E.doorGroup.position.x = -0.42; },
+  cao(E) {
+    for (const o of HQM((o, m, g, q) => g.type === 'CylinderGeometry' && Math.abs(q.radiusTop - 0.05) < 1e-3 && q.height < 0.004)(E)) if (o.material === HM.steel) { o.material = HM.pan; o.geometry = new THREE.LatheGeometry([[0, -0.0015], [0.0492, -0.0015], [0.0504, -0.0006], [0.0508, 0.0008], [0.0502, 0.0014], [0.0494, 0.0012], [0.048, 0.0006], [0, 0.0006]].map(v => new THREE.Vector2(...v)), 72); const p = o.geometry.attributes.position, u = o.geometry.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, p.getX(i) * 6, p.getZ(i) * 14); }
+    const jug = HQ.glass('0.86,0.94,1.0', 0.1); for (const o of HQM(o => hqHex(o, 0xcfe8ff))(E)) if (o.material.transparent) o.material = jug;
+  },
   dna(E) { HQM((o, m) => { if (m.isMeshStandardMaterial && !m.map) m.roughness = Math.min(m.roughness, 0.34); })(E); },
   mom(E) {
     /* tape dispenser: heavy body, roll on a hub, toothed blade */
